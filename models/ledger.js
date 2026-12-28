@@ -43,6 +43,7 @@ function createLedger(db) {
     partyId: entries.partyId,
     partyName: parties.name,
     partyPhone: parties.phone,
+    partyAddress: parties.address,
     productId: entries.productId,
     productName: products.name,
     unit: products.unit,

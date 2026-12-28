@@ -2,9 +2,11 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { createWhatsapp, normalisePhone } from '../electron/whatsapp';
 import { openLedger } from '../models';
+
+vi.mock('electron', () => ({ app: {}, BrowserWindow: {}, dialog: {}, session: {} }));
 
 let directory;
 let ledger;
@@ -15,12 +17,14 @@ let sessionReply;
 let settings;
 let whatsapp;
 let sale;
+let bills;
 
 const json = (response, status, body) => {
   response.writeHead(status, { 'Content-Type': 'application/json' });
   response.end(JSON.stringify(body));
 };
-const sends = () => requests.filter((request) => request.url === '/api/sendText');
+const sends = () => requests.filter((request) => request.method === 'POST');
+const outgoing = (change) => ({ entryId: sale.id, kind: 'bill', text: 'Hello', attachBill: false, askReply: false, ...change });
 
 beforeEach(async () => {
   directory = mkdtempSync(path.join(tmpdir(), 'vyapar-'));
@@ -38,11 +42,12 @@ beforeEach(async () => {
     for await (const chunk of request) body += chunk;
     requests.push({ method: request.method, url: request.url, headers: request.headers, body: body && JSON.parse(body) });
     if (request.url === '/api/sessions/shop') sessionReply(response);
-    else sendReply(response);
+    else sendReply(response, request.url);
   });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   settings = { businessName: 'Shree Stores', countryCode: '91', whatsappUrl: `http://127.0.0.1:${server.address().port}`, whatsappSession: 'shop' };
-  whatsapp = createWhatsapp({ ledger, config: { getPublic: () => settings, getSecret: () => 'waha-key' }, timeoutMs: 500 });
+  bills = { render: vi.fn(async () => ({ fileName: 'Bill-1.pdf', data: Buffer.from('%PDF-test') })) };
+  whatsapp = createWhatsapp({ ledger, bills, config: { getPublic: () => settings, getSecret: () => 'waha-key' }, timeoutMs: 500 });
 });
 
 afterEach(async () => {
@@ -82,12 +87,53 @@ test('bill and reminder carry the ledger figures', () => {
   ledger.addPayment({ entryId: sale.id, amountPaise: 5525, paidOn: '2026-01-12', method: 'cash', note: '' });
   const bill = whatsapp.preview({ entryId: sale.id, kind: 'bill' });
   expect(bill.to).toBe('+919876543210');
-  for (const part of ['Shree Stores', `Bill No. ${sale.id}`, '10 Jan 2026', 'Feruza', '2.5 kg', '₹100.10', '₹5.00', '₹255.25', '₹55.25', '₹200.00']) {
-    expect(bill.text).toContain(part);
-  }
+  expect(bill.fileName).toBe(`Bill-${sale.id}.pdf`);
+  expect(bill.text).toBe(
+    [
+      '*Shree Stores*', `*Bill No. ${sale.id}* dated 10 Jan 2026`, '', 'Dear Ram Traders, here are your bill details.', '',
+      '*Feruza*', '2.5 kg × ₹100.10 = ₹250.25', 'Loading charge: ₹5.00', '',
+      '*Total: ₹255.25*', 'Paid: ₹55.25', '*Balance due: ₹200.00*', 'Due date: 20 Jan 2026', '', 'Thank you for your business.',
+    ].join('\n'),
+  );
   const reminder = whatsapp.preview({ entryId: sale.id, kind: 'reminder' });
-  expect(reminder.text).toContain('₹200.00 is pending');
-  expect(reminder.text).toContain('Due date: 20 Jan 2026');
+  expect(reminder.text).toContain(`*₹200.00* is pending on Bill No. ${sale.id} dated 10 Jan 2026.`);
+  expect(reminder.text).toMatch(/(It was due on|Due date:) 20 Jan 2026/);
+});
+
+const purchaseFrom = (partyId, productId, change) =>
+  ledger.saveEntry({ type: 'purchase', partyId, productId, quantity: 1, unitPricePaise: 100, loadingChargePaise: 0, orderDate: '2026-01-10', ...change });
+
+test('a purchase order says where to deliver', () => {
+  const order = purchaseFrom(sale.partyId, sale.productId, { deliveryLocation: 'Plot 22', contactName: 'Suresh', contactPhone: '98280 11223', dispatchDate: '2026-01-12' });
+  const { text, fileName } = whatsapp.preview({ entryId: order.id, kind: 'bill' });
+  expect(fileName).toBe(`Purchase-order-${order.id}.pdf`);
+  expect(text).toContain(`*Purchase order No. ${order.id}* dated 10 Jan 2026`);
+  expect(text).toContain('Dispatch date: 12 Jan 2026\nDeliver to: Plot 22\nContact: Suresh, 98280 11223');
+});
+
+test('names cannot restyle the message, add lines or reveal notes', () => {
+  const lineCount = whatsapp.preview({ entryId: sale.id, kind: 'bill' }).text.split('\n').length;
+  ledger.saveParty({ id: sale.partyId, name: 'Ram*\n\n*Paid* _in_ ~full~ `x`\u2028\u202eT', phone: '9876543210', address: '' });
+  settings.businessName = 'Shree*\nStores_';
+  const { text } = whatsapp.preview({ entryId: sale.id, kind: 'bill' });
+  expect(text.split('\n')).toHaveLength(lineCount);
+  expect(text).toContain('*Shree Stores*');
+  expect(text).toContain('Dear Ram Paid in full x T, here');
+});
+
+test('the longest possible message fits the caption limit', () => {
+  const wide = '😀'.repeat(60);
+  settings.businessName = wide;
+  const party = ledger.saveParty({ name: wide, phone: '9876543210', address: '' });
+  const product = ledger.saveProduct({ name: wide, unit: 'u'.repeat(20), unitPricePaise: 1 });
+  const order = purchaseFrom(party.id, product.id, {
+    quantity: 999999.123456789, unitPricePaise: 8e9, loadingChargePaise: 1e13, dueDate: '2026-01-20', dispatchDate: '2026-01-20', deliveryLocation: 'd'.repeat(300), contactName: wide, contactPhone: '+91 98765 43210 1234', notes: 'secret',
+  });
+  ledger.addPayment({ entryId: order.id, amountPaise: 1e13, paidOn: '2026-01-12', method: 'cash', note: '' });
+  const { text } = whatsapp.preview({ entryId: order.id, kind: 'bill' });
+  expect(text.length).toBeLessThanOrEqual(1000);
+  expect(text.isWellFormed()).toBe(true);
+  expect(text).not.toContain('secret');
 });
 
 test('a reminder needs a sale with a balance, and every message needs a clear number', () => {
@@ -102,13 +148,67 @@ test('a reminder needs a sale with a balance, and every message needs a clear nu
 });
 
 test('send posts the chat id, session, text and key', async () => {
-  await expect(whatsapp.send({ entryId: sale.id, text: 'Hello' })).resolves.toEqual({ to: '+919876543210' });
+  await expect(whatsapp.send(outgoing())).resolves.toEqual({ to: '+919876543210' });
   expect(sends()).toHaveLength(1);
   expect(sends()[0]).toMatchObject({
     method: 'POST',
     headers: { 'x-api-key': 'waha-key', 'content-type': 'application/json' },
     body: { session: 'shop', chatId: '919876543210@c.us', text: 'Hello' },
   });
+});
+
+test('the bill goes first as a PDF with the caption, then the poll', async () => {
+  await expect(whatsapp.send(outgoing({ attachBill: true, askReply: true }))).resolves.toEqual({ to: '+919876543210' });
+  expect(bills.render).toHaveBeenCalledExactlyOnceWith(sale.id);
+  const chat = { session: 'shop', chatId: '919876543210@c.us' };
+  expect(sends().map(({ url, body }) => [url, body])).toEqual([
+    ['/api/sendFile', { ...chat, caption: 'Hello', file: { mimetype: 'application/pdf', filename: 'Bill-1.pdf', data: Buffer.from('%PDF-test').toString('base64') } }],
+    [
+      '/api/sendPoll',
+      { ...chat, poll: { name: `Bill No. ${sale.id}: did you receive it?`, options: ['Received, thank you', 'Query about this bill', 'Please call me'], multipleAnswers: false } },
+    ],
+  ]);
+});
+
+test('the poll shown in the preview is the poll that is sent, for every kind', async () => {
+  const order = purchaseFrom(sale.partyId, sale.productId);
+  const cases = [
+    [order.id, 'bill', ['Confirmed', 'Need a change', 'Please call me']],
+    [sale.id, 'reminder', ['Paid already', 'Will pay by due date', 'Please call me']],
+  ];
+  for (const [entryId, kind, options] of cases) {
+    const { poll } = whatsapp.preview({ entryId, kind });
+    expect(poll.options).toEqual(options);
+    expect(poll.name).toContain(`No. ${entryId}`);
+    await whatsapp.send(outgoing({ entryId, kind, askReply: true }));
+    expect(sends().at(-1).body.poll).toEqual({ ...poll, multipleAnswers: false });
+  }
+});
+
+test.each([
+  ['an error', (response) => json(response, 500, { message: 'boom' }), 'could not send the one-tap question (500). boom'],
+  ['a timeout', () => {}, 'did not confirm the one-tap question'],
+])('a poll that fails with %s is a warning, because the bill has gone', async (_name, reply, reason) => {
+  sendReply = (response, url) => (url === '/api/sendPoll' ? reply(response) : json(response, 201, {}));
+  const { warning } = await whatsapp.send(outgoing({ attachBill: true, askReply: true }));
+  expect(warning).toContain('The document was sent, so do not send it again.');
+  expect(warning).toContain(reason);
+  expect(sends().map(({ url }) => url)).toEqual(['/api/sendFile', '/api/sendPoll']);
+});
+
+test('no poll follows a bill that failed, and nothing is sent when the PDF fails', async () => {
+  sendReply = (response) => json(response, 500, { message: 'boom' });
+  await expect(whatsapp.send(outgoing({ attachBill: true, askReply: true }))).rejects.toThrow('could not send the document (500)');
+  expect(sends()).toHaveLength(1);
+  bills.render.mockRejectedValue(new Error('no PDF'));
+  await expect(whatsapp.send(outgoing({ attachBill: true, askReply: true }))).rejects.toThrow('no PDF');
+  expect(sends()).toHaveLength(1);
+});
+
+test('a reminder for a bill that is now paid is not sent', async () => {
+  ledger.addPayment({ entryId: sale.id, amountPaise: sale.totalPaise, paidOn: '2026-01-12', method: 'cash', note: '' });
+  await expect(whatsapp.send(outgoing({ kind: 'reminder' }))).rejects.toThrow('fully paid');
+  expect(requests).toHaveLength(0);
 });
 
 test.each([
@@ -120,7 +220,7 @@ test.each([
   ['a redirect', (response) => response.writeHead(307, { location: '/elsewhere' }).end(), 'redirects to another address'],
 ])('send reports %s and never retries', async (_name, reply, message) => {
   sendReply = reply;
-  await expect(whatsapp.send({ entryId: sale.id, text: 'Hello' })).rejects.toThrow(message);
+  await expect(whatsapp.send(outgoing())).rejects.toThrow(message);
   expect(requests).toHaveLength(2);
 });
 
@@ -135,7 +235,7 @@ test.each([
 ])('session status %s is explained and blocks sending', async (status, message) => {
   sessionReply = (response) => json(response, 200, { status });
   await expect(whatsapp.status()).resolves.toMatchObject({ configured: true, status, message: expect.stringContaining(message) });
-  await expect(whatsapp.send({ entryId: sale.id, text: 'Hello' })).rejects.toThrow(message);
+  await expect(whatsapp.send(outgoing())).rejects.toThrow(message);
   expect(sends()).toHaveLength(0);
 });
 
@@ -158,5 +258,10 @@ test('status explains a missing address and a server that is not running', async
   await expect(whatsapp.status()).rejects.toThrow('not reachable');
   settings.whatsappUrl = '';
   await expect(whatsapp.status()).resolves.toMatchObject({ configured: false });
-  await expect(whatsapp.send({ entryId: sale.id, text: 'Hello' })).rejects.toThrow('not set up');
+  await expect(whatsapp.send(outgoing())).rejects.toThrow('not set up');
+});
+
+test('a bill needs a business name first', () => {
+  settings.businessName = '';
+  expect(() => whatsapp.preview({ entryId: sale.id, kind: 'bill' })).toThrow('Add your business name');
 });

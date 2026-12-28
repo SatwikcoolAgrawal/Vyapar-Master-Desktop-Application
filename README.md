@@ -58,7 +58,7 @@ A restore keeps the WhatsApp and AI settings of this computer and ignores those 
 
 ## WhatsApp
 
-Messages go through [WAHA](https://waha.devlike.pro), a WhatsApp gateway that you run yourself. It needs Docker.
+Messages go through [WAHA](https://waha.devlike.pro), a WhatsApp gateway that you run yourself. It needs Docker and WAHA 2026.6.1 or later, because older free versions cannot send files. On an Apple silicon Mac, use the image `devlikeapro/waha:arm` in the command below.
 
 1. Start WAHA with a long key of your own:
 
