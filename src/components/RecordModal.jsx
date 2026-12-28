@@ -8,7 +8,7 @@ export default function RecordModal({ title, save, onSaved, onClose, children })
     const saved = await save(values);
     toast.success('Saved');
     onSaved(saved);
-  }, toast.error);
+  });
 
   const submit = (event) => {
     event.preventDefault();
@@ -16,12 +16,12 @@ export default function RecordModal({ title, save, onSaved, onClose, children })
   };
 
   return (
-    <Modal title={title} onClose={onClose}>
+    <Modal title={title} busy={busy} onClose={onClose}>
       <form onSubmit={submit} className="space-y-4">
         {children}
         <FormError error={error} />
         <div className="flex justify-end gap-2">
-          <Button variant="secondary" onClick={onClose}>
+          <Button variant="secondary" disabled={busy} onClick={onClose}>
             Cancel
           </Button>
           <Button type="submit" disabled={busy}>

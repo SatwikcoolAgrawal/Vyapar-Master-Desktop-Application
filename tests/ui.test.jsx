@@ -59,6 +59,7 @@ const emptyApi = () => ({
     })),
     analytics: vi.fn(async () => ({ totals: { salePaise: 0, purchasePaise: 0, count: 0 }, monthly: [], topProducts: [], topParties: [] })),
   },
+  bills: { save: vi.fn(async () => ({ saved: false })) },
   files: { exportCsv: vi.fn(async () => ({ saved: false })), backup: vi.fn(), restore: vi.fn() },
   settings: {
     get: vi.fn(async () => ({
@@ -75,10 +76,17 @@ const emptyApi = () => ({
     })),
     save: vi.fn(async () => ({})),
   },
-  whatsapp: { status: vi.fn(async () => ({})), preview: vi.fn(async () => ({ to: '919876543210', text: 'Bill No. 5' })), send: vi.fn(async () => ({})) },
+  whatsapp: { status: vi.fn(async () => ({})), preview: vi.fn(async () => preview), send: vi.fn(async () => ({})) },
   assistant: { ask: vi.fn() },
   app: { info: vi.fn(async () => ({ name: 'vyapar-master', version: '1.0.1' })) },
 });
+
+const preview = {
+  to: '919876543210',
+  text: 'Bill No. 5',
+  fileName: 'Bill-5.pdf',
+  poll: { name: 'Bill No. 5: did you receive it?', options: ['Received, thank you', 'Query about this bill', 'Please call me'] },
+};
 
 const open = (path) =>
   render(
@@ -114,7 +122,7 @@ test('a double click saves one entry, with rupees converted to paise', async () 
   type(/^Rate/, '19.99');
   type(/^Loading charge/, '10.1');
   type(/^Order date/, '2026-01-10');
-  expect(screen.getByText('₹60.08')).toBeTruthy();
+  expect(screen.getByRole('status', { name: 'Total' }).textContent).toBe('₹60.08');
 
   const save = screen.getByRole('button', { name: 'Save entry' });
   fireEvent.click(save);
@@ -190,7 +198,7 @@ test('an assistant draft fills a new entry, keeps its rate and is not saved', as
   expect((await screen.findByLabelText(/^Rate/)).value).toBe('99');
   expect(screen.getByLabelText(/^Product/).value).toBe('4');
   expect(screen.getByLabelText(/^Party/).value).toBe('');
-  expect(screen.getByRole('radio', { name: 'Purchase' }).checked).toBe(true);
+  expect(screen.getByRole('radio', { name: /^Purchase/ }).checked).toBe(true);
   expect(screen.queryByRole('button', { name: 'Add this product' })).toBeNull();
 
   fireEvent.click(screen.getByRole('button', { name: 'Add this party' }));
@@ -204,6 +212,30 @@ test('an assistant draft fills a new entry, keeps its rate and is not saved', as
 
   fireEvent.click(within(screen.getByRole('navigation', { name: 'Main' })).getByRole('link', { name: 'New entry' }));
   await waitFor(() => expect(screen.getByLabelText('Notes').value).toBe(''));
+});
+
+test('the dashboard spread lists the largest balances on each side and opens a statement', async () => {
+  const other = { ...party, id: 6, name: 'Gupta & Sons', receivablePaise: 900000, payablePaise: 50000 };
+  window.UserAPI.parties.list.mockResolvedValue([{ ...party, receivablePaise: 250000 }, other]);
+  open('/dashboard');
+  const get = within(await screen.findByRole('region', { name: 'You will get' }));
+  const give = within(screen.getByRole('region', { name: 'You will give' }));
+  expect(get.getAllByRole('link').map((link) => link.textContent)).toEqual(['Gupta & Sons', 'Ram Traders']);
+  expect(give.getAllByRole('link').map((link) => link.textContent)).toEqual(['Gupta & Sons']);
+  fireEvent.click(get.getByRole('link', { name: 'Ram Traders' }));
+  await waitFor(() => expect(window.UserAPI.parties.statement).toHaveBeenCalledWith(3));
+});
+
+test('Ctrl+S saves the entry and Ctrl+N opens a new one', async () => {
+  window.UserAPI.parties.list.mockResolvedValue([party]);
+  window.UserAPI.products.list.mockResolvedValue([product]);
+  open('/form/5');
+  await screen.findByRole('heading', { name: 'Bill #5' });
+  type(/^Quantity/, '7');
+  fireEvent.keyDown(window, { key: 's', ctrlKey: true });
+  await waitFor(() => expect(window.UserAPI.entries.save).toHaveBeenCalledWith(expect.objectContaining({ id: 5, quantity: 7 })));
+  fireEvent.keyDown(window, { key: 'n', ctrlKey: true });
+  await screen.findByRole('heading', { name: 'New entry' });
 });
 
 test('a payment defaults to the balance and is sent in paise', async () => {
@@ -228,7 +260,7 @@ test('a WhatsApp message is sent only after Send, with the edited text', async (
   fireEvent.click(send);
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   expect(window.UserAPI.whatsapp.send).toHaveBeenCalledTimes(1);
-  expect(window.UserAPI.whatsapp.send).toHaveBeenCalledWith({ entryId: 5, text: 'Namaste' });
+  expect(window.UserAPI.whatsapp.send).toHaveBeenCalledWith({ entryId: 5, kind: 'bill', text: 'Namaste', attachBill: true, askReply: true });
 });
 
 test('history filters and paging reach entries.list', async () => {
@@ -296,4 +328,19 @@ test.each([
 test.each(['/assistant', '/settings'])('%s renders without throwing', async (path) => {
   open(path);
   await waitFor(() => expect(screen.getByRole('main').textContent).not.toMatch(/^(Loading…)?$/));
+});
+
+test('a dialog cannot be dismissed while its message is being sent', async () => {
+  let finish;
+  window.UserAPI.whatsapp.send.mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)));
+  open('/form/5');
+  fireEvent.click(await screen.findByRole('button', { name: 'WhatsApp' }));
+  await waitFor(() => expect(screen.getByLabelText('Message').value).toBe('Bill No. 5'));
+  fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+  const dialog = screen.getByRole('dialog');
+  expect(dialog.getAttribute('closedby')).toBe('none');
+  fireEvent(dialog, new Event('cancel', { cancelable: true }));
+  expect(screen.queryByRole('dialog')).not.toBeNull();
+  finish({});
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 });

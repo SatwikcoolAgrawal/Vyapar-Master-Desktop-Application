@@ -11,20 +11,20 @@ const FEATURES = [
 export default function About() {
   const request = useApi(() => window.UserAPI.app.info());
   return (
-    <div className="max-w-2xl space-y-4">
+    <div className="max-w-2xl">
       <PageHeader title="About" description="A desktop ledger for small trading businesses" />
       <Card title="Version">
         <Loadable request={request}>{({ version }) => <p className="text-sm tabular-nums">Vyapar Master {version}</p>}</Loadable>
       </Card>
       <Card title="What it does">
-        <ul className="list-disc space-y-1.5 pl-5 text-sm text-slate-700">
+        <ul className="list-disc space-y-1.5 pl-5 text-sm text-ink-soft">
           {FEATURES.map((feature) => (
             <li key={feature}>{feature}</li>
           ))}
         </ul>
       </Card>
       <Card title="Where your data lives">
-        <div className="space-y-2 text-sm text-slate-700">
+        <div className="space-y-2 text-sm text-ink-soft">
           <p>Your ledger is a database file on this computer, in your user account&apos;s application data folder. The app has no cloud account.</p>
           <p>Data leaves this computer only when you send a WhatsApp message or ask the assistant, and it goes to the servers set in Settings.</p>
           <p>Because the ledger is on one computer, back it up regularly and keep a copy somewhere else.</p>

@@ -27,9 +27,9 @@ function createMainWindow() {
     height: 760,
     minWidth: 720,
     minHeight: 480,
-    backgroundColor: '#0f172a',
+    backgroundColor: '#7E1621',
     titleBarStyle: 'hidden',
-    titleBarOverlay: { color: '#0f172a', height: 40, symbolColor: '#ffffff' },
+    titleBarOverlay: { color: '#7E1621', height: 40, symbolColor: '#ffffff' },
     webPreferences: {
       devTools: !app.isPackaged,
       nodeIntegration: false,

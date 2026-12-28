@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react';
+import { useId, useState } from 'react';
 import { useToast } from '../../components/Toast';
 import { Button, Field, FormError, Loadable, Modal } from '../../components/ui';
 import { useAction } from '../../components/useAction';
@@ -11,7 +11,7 @@ function Choice({ label, hint, checked, disabled, onChange, children }) {
       <input
         id={id}
         type="checkbox"
-        className="mt-0.5 h-5 w-5 shrink-0 accent-cover"
+        className="mt-0.5 h-5 w-5 shrink-0 accent-ink"
         aria-describedby={`${id}-hint`}
         checked={checked}
         disabled={disabled}
@@ -65,18 +65,7 @@ export default function WhatsappModal({ entry, onClose }) {
     }
     toast.success('Sent on WhatsApp');
     onClose();
-  }, toast.error);
-
-  // Closing cannot stop a message that is on its way, and reopening would offer to send it twice.
-  const close = () => !busy && onClose();
-
-  useEffect(() => {
-    if (!busy) return undefined;
-    // Chromium closes a dialog on repeated Esc presses even when its cancel event is refused, which would hide the result.
-    const ignoreEscape = (event) => event.key === 'Escape' && event.preventDefault();
-    window.addEventListener('keydown', ignoreEscape);
-    return () => window.removeEventListener('keydown', ignoreEscape);
-  }, [busy]);
+  });
 
   if (warning) {
     return (
@@ -92,7 +81,7 @@ export default function WhatsappModal({ entry, onClose }) {
   }
 
   return (
-    <Modal title="Send on WhatsApp" onClose={close}>
+    <Modal title="Send on WhatsApp" busy={busy} onClose={onClose}>
       <div className="space-y-4">
         <Field
           label="Message type"
@@ -138,7 +127,7 @@ export default function WhatsappModal({ entry, onClose }) {
         </Loadable>
         <FormError error={error} />
         <div className="flex justify-end gap-2">
-          <Button variant="secondary" disabled={busy} onClick={close}>
+          <Button variant="secondary" disabled={busy} onClick={onClose}>
             Cancel
           </Button>
           <Button disabled={busy || !ready} onClick={run}>

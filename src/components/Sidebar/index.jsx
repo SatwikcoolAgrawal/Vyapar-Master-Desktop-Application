@@ -3,23 +3,25 @@ import {
   LuBot,
   LuBuilding2,
   LuChartColumn,
-  LuChevronLeft,
   LuFilePlus2,
   LuHistory,
   LuInfo,
   LuLayoutDashboard,
   LuPackage,
+  LuPanelLeftClose,
+  LuPanelLeftOpen,
   LuSettings,
   LuUsers,
 } from 'react-icons/lu';
 import { NavLink } from 'react-router-dom';
 import LogoIcon from '../../assets/logo.svg';
 import { useApi } from '../../lib/useApi';
+import { shortcutLabel } from '../useShortcut';
 
 const SECTIONS = [
   [
     { to: '/dashboard', label: 'Dashboard', Icon: LuLayoutDashboard },
-    { to: '/form', label: 'New entry', Icon: LuFilePlus2, end: true },
+    { to: '/form', label: 'New entry', Icon: LuFilePlus2, end: true, shortcut: 'n' },
     { to: '/history', label: 'History', Icon: LuHistory },
     { to: '/parties', label: 'Parties', Icon: LuUsers },
     { to: '/products', label: 'Products', Icon: LuPackage },
@@ -33,17 +35,28 @@ const SECTIONS = [
   ],
 ];
 
-const linkClass = ({ isActive }) =>
-  `flex items-center gap-3 rounded-md border-l-2 px-3 py-2 text-sm ${
-    isActive ? 'border-teal-400 bg-slate-700 text-white' : 'border-transparent text-slate-300 hover:bg-slate-800 hover:text-white'
-  }`;
+const ITEM = 'flex min-h-9 w-full items-center gap-3 rounded-r border-l-[3px] px-3 text-sm';
 
-function SidebarLink({ to, label, Icon, end, open }) {
+const linkClass = ({ isActive }) =>
+  `${ITEM} ${isActive ? 'border-thread bg-cover-deep font-semibold text-paper' : 'border-transparent text-cover-text hover:bg-cover-deep'}`;
+
+function SidebarLink({ to, label, Icon, end, shortcut, open }) {
   return (
     <li>
-      <NavLink to={to} end={end} title={open ? undefined : label} className={linkClass}>
+      <NavLink
+        to={to}
+        end={end}
+        title={open ? undefined : label}
+        aria-keyshortcuts={shortcut && `Control+${shortcut.toUpperCase()} Meta+${shortcut.toUpperCase()}`}
+        className={linkClass}
+      >
         <Icon size={18} aria-hidden="true" className="shrink-0" />
         <span className={open ? 'truncate' : 'sr-only'}>{label}</span>
+        {open && shortcut && (
+          <kbd aria-hidden="true" className="ml-auto font-sans text-xs font-normal">
+            {shortcutLabel(shortcut)}
+          </kbd>
+        )}
       </NavLink>
     </li>
   );
@@ -53,6 +66,7 @@ export default function Sidebar() {
   const [open, setOpen] = useState(true);
   const { data: settings, reload } = useApi(() => window.UserAPI.settings.get());
   const toggleLabel = open ? 'Collapse sidebar' : 'Expand sidebar';
+  const ToggleIcon = open ? LuPanelLeftClose : LuPanelLeftOpen;
 
   useEffect(() => {
     window.addEventListener('business-profile-saved', reload);
@@ -60,34 +74,39 @@ export default function Sidebar() {
   }, [reload]);
 
   return (
-    <aside className={`relative z-10 flex shrink-0 flex-col bg-slate-900 transition-[width] ${open ? 'w-56' : 'w-16'}`}>
-      <button
-        type="button"
-        aria-label={toggleLabel}
-        aria-expanded={open}
-        title={toggleLabel}
-        onClick={() => setOpen(!open)}
-        className="absolute -right-3 top-7 rounded-full border border-slate-300 bg-white p-1 text-teal-700 hover:bg-teal-50"
-      >
-        <LuChevronLeft size={16} aria-hidden="true" className={open ? '' : 'rotate-180'} />
-      </button>
-      <div className="flex h-20 shrink-0 items-center gap-3 px-3">
-        <img src={LogoIcon} alt="" className="h-10 w-10 shrink-0" />
+    <aside className={`on-cover flex shrink-0 flex-col bg-cover transition-[width] ${open ? 'w-56' : 'w-16'}`}>
+      <div className={`flex shrink-0 items-center gap-3 pb-5 pt-3 ${open ? 'px-5' : 'px-3'}`}>
+        <span className="shrink-0 rounded-full bg-field p-1">
+          <img src={LogoIcon} alt="" className="h-8 w-8" />
+        </span>
         {open && settings?.businessName && (
-          <p title={settings.businessName} className="line-clamp-2 min-w-0 break-words pr-2 text-sm font-medium text-teal-100">
+          <p title={settings.businessName} className="line-clamp-2 min-w-0 break-words text-base font-semibold leading-5 text-paper">
             {settings.businessName}
           </p>
         )}
       </div>
-      <nav aria-label="Main" className="min-h-0 flex-1 overflow-y-auto px-2 pb-4 [scrollbar-width:none]">
+      <nav aria-label="Main" className="min-h-0 flex-1 overflow-y-auto pr-2 [scrollbar-width:none]">
         {SECTIONS.map((links) => (
-          <ul key={links[0].to} className="space-y-1 border-slate-700 [&+&]:mt-4 [&+&]:border-t [&+&]:pt-4">
+          <ul key={links[0].to} className="space-y-0.5 border-cover-line [&+&]:mt-4 [&+&]:border-t [&+&]:pt-4">
             {links.map((link) => (
               <SidebarLink key={link.to} {...link} open={open} />
             ))}
           </ul>
         ))}
       </nav>
+      <div className="shrink-0 py-3 pr-2">
+        <button
+          type="button"
+          aria-label={toggleLabel}
+          aria-expanded={open}
+          title={toggleLabel}
+          onClick={() => setOpen(!open)}
+          className={`${ITEM} border-transparent text-cover-text hover:bg-cover-deep`}
+        >
+          <ToggleIcon size={18} aria-hidden="true" className="shrink-0" />
+          {open && 'Collapse'}
+        </button>
+      </div>
     </aside>
   );
 }

@@ -1,32 +1,34 @@
 import { useId, useState } from 'react';
 import { FaWhatsapp } from 'react-icons/fa';
+import { LuFileDown } from 'react-icons/lu';
 import { useNavigate } from 'react-router-dom';
 import DeleteModal from '../../components/DeleteModal';
+import Money from '../../components/Money';
 import { useToast } from '../../components/Toast';
-import { Button, Card, LinkButton, PageHeader, StatusBadge } from '../../components/ui';
+import { Button, PageHeader, StatusBadge } from '../../components/ui';
 import { useAction } from '../../components/useAction';
-import { formatMoney } from '../../lib/format';
+import { shortcutLabel, useShortcut } from '../../components/useShortcut';
 import EntryFields from './EntryFields';
 import Payments from './Payments';
 import WhatsappModal from './WhatsappModal';
 import { fieldsOf, isChanged, newFields, toInput, totalOf } from './fields';
 
-function SaveBar({ formId, fields, changed, disabled, isNew }) {
+function SaveBar({ formId, fields, note, disabled, isNew }) {
   return (
-    <Card className="sticky -bottom-6 mt-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p>
-          <span className="text-sm text-slate-600">Total </span>
-          <output className="text-xl font-semibold tabular-nums">{formatMoney(totalOf(fields))}</output>
-        </p>
-        <div className="flex items-center gap-3">
-          {changed && <span className="text-sm text-slate-600">Unsaved changes</span>}
-          <Button type="submit" form={formId} disabled={disabled}>
-            {isNew ? 'Save entry' : 'Save changes'}
-          </Button>
-        </div>
+    <div className="sticky bottom-[calc(var(--gutter)*-1)] flex flex-wrap items-center justify-between gap-3 border-t-[3px] border-double border-ink bg-paper py-4">
+      <p>
+        <span className="block text-xs text-ink-soft">Total</span>
+        <output aria-label="Total" className={`block text-2xl font-semibold ${fields.type === 'sale' ? 'text-in' : 'text-out'}`}>
+          <Money paise={totalOf(fields)} />
+        </output>
+      </p>
+      <div className="flex items-center gap-4">
+        <span className="text-sm text-ink-soft">{note}</span>
+        <Button type="submit" form={formId} disabled={disabled}>
+          {isNew ? 'Save entry' : 'Save changes'}
+        </Button>
       </div>
-    </Card>
+    </div>
   );
 }
 
@@ -39,6 +41,7 @@ export default function EntryEditor({ partyList, productList, entry: loaded, dra
   const [created, setCreated] = useState(false);
   const [dialog, setDialog] = useState(null);
   const changed = Boolean(entry) && isChanged(fields, entry);
+  const saved = Boolean(entry) && !changed;
 
   const { run: save, busy } = useAction(async () => {
     const saved = await window.UserAPI.entries.save({ ...toInput(fields), ...(entry && { id: entry.id }) });
@@ -53,10 +56,19 @@ export default function EntryEditor({ partyList, productList, entry: loaded, dra
     }
   }, toast.error);
 
+  const { run: savePdf, busy: savingPdf } = useAction(async () => {
+    const { saved, path } = await window.UserAPI.bills.save(entry.id);
+    if (saved) toast.success(`Saved to ${path}`);
+  }, toast.error);
+
   const submit = (event) => {
     event.preventDefault();
     if (!created) save();
   };
+
+  useShortcut('s', () => {
+    if (!saved) document.getElementById(formId).requestSubmit();
+  });
 
   return (
     <>
@@ -70,16 +82,17 @@ export default function EntryEditor({ partyList, productList, entry: loaded, dra
               <FaWhatsapp aria-hidden="true" />
               WhatsApp
             </Button>
+            <Button variant="secondary" disabled={changed || savingPdf} title={changed ? 'Save your changes first' : undefined} onClick={() => savePdf()}>
+              <LuFileDown aria-hidden="true" />
+              Save PDF
+            </Button>
             <Button variant="secondary" onClick={() => setDialog('delete')}>
               Delete
             </Button>
-            <LinkButton to="/form" variant="secondary">
-              New entry
-            </LinkButton>
           </>
         )}
       </PageHeader>
-      <div className={entry ? 'grid items-start gap-4 [&>*]:min-w-0 xl:grid-cols-[3fr_2fr]' : 'max-w-4xl'}>
+      <div className={entry ? 'grid items-start gap-x-10 gap-y-4 [&>*]:min-w-0 xl:grid-cols-[3fr_2fr]' : 'max-w-4xl'}>
         <div>
           <EntryFields
             formId={formId}
@@ -89,8 +102,15 @@ export default function EntryEditor({ partyList, productList, entry: loaded, dra
             partyList={partyList}
             productList={productList}
             draft={draft}
+            autoFocus={!entry}
           />
-          <SaveBar formId={formId} fields={fields} changed={changed} disabled={busy || created} isNew={!entry} />
+          <SaveBar
+            formId={formId}
+            fields={fields}
+            note={saved ? 'All changes saved' : `${shortcutLabel('s')} to save`}
+            disabled={busy || created || saved}
+            isNew={!entry}
+          />
         </div>
         {entry && <Payments entry={entry} onChange={setEntry} />}
       </div>

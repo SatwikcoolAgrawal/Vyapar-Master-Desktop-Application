@@ -10,7 +10,7 @@ import { useApi } from '../lib/useApi';
 const PAGE_SIZE = 25;
 const SEARCH_DELAY_MS = 250;
 const NO_FILTERS = { search: '', type: '', status: '', from: '', to: '' };
-const COLUMNS = ['bill', 'date', 'type', 'party', 'product', 'total', 'balance', 'due', 'status'];
+const COLUMNS = ['bill', 'date', 'type', 'party', 'product', 'due', 'status', 'total', 'balance'];
 
 const withoutBlanks = (filters) => Object.fromEntries(Object.entries(filters).filter(([, value]) => value));
 
@@ -26,29 +26,27 @@ function useDebounced(value, delay) {
 function Filters({ filters, onChange }) {
   const bind = (name) => ({ value: filters[name], onChange: (event) => onChange({ ...filters, [name]: event.target.value }) });
   return (
-    <Card className="mb-4">
-      <div role="search" className="grid grid-cols-[repeat(auto-fit,minmax(9rem,1fr))] items-end gap-3">
-        <Field label="Search" type="search" maxLength={120} placeholder="Party, product, note or bill no." className="col-span-full lg:col-span-2" {...bind('search')} />
-        <Field label="Type" as="select" {...bind('type')}>
-          <option value="">All</option>
-          <option value="sale">Sale</option>
-          <option value="purchase">Purchase</option>
-        </Field>
-        <Field label="Status" as="select" {...bind('status')}>
-          <option value="">All</option>
-          <option value="pending">Pending (any balance)</option>
-          <option value="unpaid">Unpaid</option>
-          <option value="partial">Partly paid</option>
-          <option value="overdue">Overdue</option>
-          <option value="paid">Paid</option>
-        </Field>
-        <Field label="From" type="date" max={filters.to || undefined} {...bind('from')} />
-        <Field label="To" type="date" min={filters.from || undefined} {...bind('to')} />
-        <Button variant="secondary" onClick={() => onChange(NO_FILTERS)}>
-          Clear filters
-        </Button>
-      </div>
-    </Card>
+    <div role="search" className="mb-8 grid grid-cols-[repeat(auto-fit,minmax(9rem,1fr))] items-end gap-x-3 gap-y-4">
+      <Field label="Search" type="search" maxLength={120} placeholder="Party, product, note or bill no." className="col-span-full lg:col-span-2" {...bind('search')} />
+      <Field label="Type" as="select" {...bind('type')}>
+        <option value="">All</option>
+        <option value="sale">Sale</option>
+        <option value="purchase">Purchase</option>
+      </Field>
+      <Field label="Status" as="select" {...bind('status')}>
+        <option value="">All</option>
+        <option value="pending">Pending (any balance)</option>
+        <option value="unpaid">Unpaid</option>
+        <option value="partial">Partly paid</option>
+        <option value="overdue">Overdue</option>
+        <option value="paid">Paid</option>
+      </Field>
+      <Field label="From" type="date" max={filters.to || undefined} {...bind('from')} />
+      <Field label="To" type="date" min={filters.from || undefined} {...bind('to')} />
+      <Button variant="secondary" onClick={() => onChange(NO_FILTERS)}>
+        Clear filters
+      </Button>
+    </div>
   );
 }
 
@@ -56,7 +54,7 @@ function Pager({ page, count, onPage }) {
   const first = page * PAGE_SIZE + 1;
   const last = Math.min(count, first + PAGE_SIZE - 1);
   return (
-    <nav aria-label="Pages" className="mt-3 flex items-center justify-between gap-3 text-sm text-slate-600">
+    <nav aria-label="Pages" className="mt-3 flex items-center justify-between gap-3 text-sm text-ink-soft">
       <p role="status" className="tabular-nums">
         {first}–{last} of {count}
       </p>
@@ -89,10 +87,10 @@ function Results({ result, page, onPage, filtered }) {
   return (
     <>
       <StatGrid>
-        <Stat label="Sales" value={formatMoney(result.salePaise)} />
-        <Stat label="Purchases" value={formatMoney(result.purchasePaise)} />
-        <Stat label="To receive" value={formatMoney(result.receivablePaise)} hint="Unpaid on these sales" />
-        <Stat label="To pay" value={formatMoney(result.payablePaise)} hint="Unpaid on these purchases" />
+        <Stat label="Sales" value={formatMoney(result.salePaise)} tone="text-in" />
+        <Stat label="Purchases" value={formatMoney(result.purchasePaise)} tone="text-out" />
+        <Stat label="You will get" value={formatMoney(result.receivablePaise)} tone="text-in" hint="Unpaid on these sales" />
+        <Stat label="You will give" value={formatMoney(result.payablePaise)} tone="text-out" hint="Unpaid on these purchases" />
       </StatGrid>
       <Card>
         <EntryTable label="Entries" rows={result.rows} columns={COLUMNS} />

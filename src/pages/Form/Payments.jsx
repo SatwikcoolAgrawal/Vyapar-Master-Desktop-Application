@@ -30,9 +30,9 @@ function PaymentForm({ entry, onAdded }) {
 
   const balance = toRupees(entry.balancePaise);
   return (
-    <form onSubmit={submit} className="mt-4 space-y-3 border-t border-slate-200 pt-4">
-      <h3 className="text-sm font-semibold text-slate-700">{entry.type === 'sale' ? 'Record payment received' : 'Record payment made'}</h3>
-      <div className="grid grid-cols-2 gap-3">
+    <form onSubmit={submit} className="mt-6 space-y-4">
+      <h3 className="text-sm font-semibold">{entry.type === 'sale' ? 'Record payment received' : 'Record payment made'}</h3>
+      <div className="grid grid-cols-2 gap-x-4 gap-y-3">
         <NumberField label="Amount (₹)" name="amount" required min="0.01" max={balance} defaultValue={balance} />
         <Field label="Date" name="paidOn" type="date" required defaultValue={localDate()} />
         <Field label="Method" name="method" as="select">
@@ -61,7 +61,7 @@ function PaymentList({ payments, onRemove }) {
           <Cell className="whitespace-nowrap">{formatDate(payment.paidOn)}</Cell>
           <Cell className="break-words">
             {METHODS[payment.method]}
-            {payment.note && <span className="block text-xs text-slate-500">{payment.note}</span>}
+            {payment.note && <span className="block text-xs text-ink-faint">{payment.note}</span>}
           </Cell>
           <Cell numeric>{formatMoney(payment.amountPaise)}</Cell>
           <Cell numeric>
@@ -85,14 +85,14 @@ export default function Payments({ entry, onChange }) {
   const [removing, setRemoving] = useState(null);
   return (
     <Card title="Payments">
-      <dl className="mb-3 grid grid-cols-3 gap-3 text-sm">
+      <dl className="mb-4 grid grid-cols-3 gap-x-4 text-sm">
         {[
           ['Total', entry.totalPaise],
           ['Paid', entry.paidPaise],
           ['Balance', entry.balancePaise],
         ].map(([label, paise]) => (
           <div key={label}>
-            <dt className="text-slate-600">{label}</dt>
+            <dt className="text-xs text-ink-soft">{label}</dt>
             <dd className="break-words font-semibold tabular-nums">{formatMoney(paise)}</dd>
           </div>
         ))}
@@ -100,7 +100,7 @@ export default function Payments({ entry, onChange }) {
       {entry.payments.length ? (
         <PaymentList payments={entry.payments} onRemove={setRemoving} />
       ) : (
-        <p className="text-sm text-slate-600">No payments recorded yet.</p>
+        <p className="text-sm text-ink-soft">No payments recorded yet.</p>
       )}
       {entry.balancePaise > 0 && <PaymentForm key={`${entry.payments.length}-${entry.balancePaise}`} entry={entry} onAdded={onChange} />}
       {removing && (

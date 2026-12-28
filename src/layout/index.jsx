@@ -1,8 +1,9 @@
 import { Component, Suspense, useLayoutEffect, useRef } from 'react';
-import { Outlet, useLocation } from 'react-router-dom';
+import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import Sidebar from '../components/Sidebar';
 import Titlebar from '../components/Titlebar';
 import { ErrorState, Loading } from '../components/ui';
+import { useShortcut } from '../components/useShortcut';
 
 class ErrorBoundary extends Component {
   state = { error: null };
@@ -20,17 +21,20 @@ class ErrorBoundary extends Component {
 export default function Layout() {
   const { pathname } = useLocation();
   const main = useRef(null);
+  const navigate = useNavigate();
+
+  useShortcut('n', () => navigate('/form'));
 
   useLayoutEffect(() => {
     main.current.scrollTop = 0;
   }, [pathname]);
 
   return (
-    <div className="flex h-screen flex-col">
+    <div className="flex h-screen flex-col bg-cover">
       <Titlebar />
       <div className="flex min-h-0 flex-1">
         <Sidebar />
-        <main ref={main} className="min-w-0 flex-1 overflow-y-auto p-6">
+        <main ref={main} className="mb-2 mr-2 min-w-0 flex-1 overflow-y-auto overflow-x-hidden rounded bg-paper p-[var(--gutter)]">
           <ErrorBoundary key={pathname}>
             <Suspense fallback={<Loading />}>
               <Outlet />

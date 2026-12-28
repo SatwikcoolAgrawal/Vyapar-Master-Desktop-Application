@@ -10,8 +10,8 @@ import { useApi } from '../lib/useApi';
 const COLUMNS = [
   { key: 'name', label: 'Name' },
   { key: 'phone', label: 'Phone' },
-  { key: 'receivable', label: 'They owe you', numeric: true },
-  { key: 'payable', label: 'You owe them', numeric: true },
+  { key: 'receivable', label: 'You will get', numeric: true },
+  { key: 'payable', label: 'You will give', numeric: true },
   { key: 'entries', label: 'Entries', numeric: true },
   { key: 'actions', label: 'Actions', hidden: true },
 ];
@@ -22,15 +22,19 @@ function PartyTable({ parties, onEdit, onDelete }) {
   return (
     <Table label="Parties" columns={COLUMNS}>
       {parties.map((party) => (
-        <tr key={party.id} className="relative hover:bg-slate-50">
+        <tr key={party.id} className="relative group hover:bg-wash">
           <Cell className="min-w-40 break-words">
-            <Link to={`/parties/${party.id}`} className="font-medium text-teal-800 after:absolute after:inset-0">
+            <Link to={`/parties/${party.id}`} className="font-medium underline-offset-4 after:absolute after:inset-0 group-hover:underline">
               {party.name}
             </Link>
           </Cell>
           <Cell className="whitespace-nowrap">{party.phone || '–'}</Cell>
-          <Cell numeric>{formatMoney(party.receivablePaise)}</Cell>
-          <Cell numeric>{formatMoney(party.payablePaise)}</Cell>
+          <Cell numeric className={party.receivablePaise ? 'text-in' : 'text-ink-faint'}>
+            {formatMoney(party.receivablePaise)}
+          </Cell>
+          <Cell numeric className={party.payablePaise ? 'text-out' : 'text-ink-faint'}>
+            {formatMoney(party.payablePaise)}
+          </Cell>
           <Cell numeric>{party.entryCount}</Cell>
           <Cell>
             <RowActions name={party.name} onEdit={() => onEdit(party)} onDelete={() => onDelete(party)} />
@@ -70,7 +74,7 @@ export default function Parties() {
           }
           return (
             <Card>
-              <Field label="Search" type="search" placeholder="Name, phone or address" className="mb-3 max-w-xs" value={search} onChange={(event) => setSearch(event.target.value)} />
+              <Field label="Search" type="search" placeholder="Name, phone or address" className="mb-5 max-w-xs" value={search} onChange={(event) => setSearch(event.target.value)} />
               {shown.length ? <PartyTable parties={shown} onEdit={setEditing} onDelete={setDeleting} /> : <EmptyState title="No parties match" />}
             </Card>
           );

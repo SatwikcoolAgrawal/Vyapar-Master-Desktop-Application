@@ -1,19 +1,34 @@
 import { useState } from 'react';
+import { LuPlus } from 'react-icons/lu';
 import PartyModal from '../../components/PartyModal';
 import ProductModal from '../../components/ProductModal';
 import { Button, Card, Field, NumberField, TypeLabel } from '../../components/ui';
 import { toPaise, toRupees } from '../../lib/format';
 
-function TypeToggle({ value, onChange }) {
+const TYPES = {
+  sale: { hint: 'Money comes in', checked: 'peer-checked:border-in peer-checked:bg-in-wash' },
+  purchase: { hint: 'Money goes out', checked: 'peer-checked:border-out peer-checked:bg-out-wash' },
+};
+
+function TypeToggle({ value, onChange, autoFocus }) {
   return (
     <fieldset>
-      <legend className="mb-1 text-sm font-medium text-slate-700">Type</legend>
-      <div className="inline-flex gap-1 rounded-lg bg-slate-100 p-1">
-        {['sale', 'purchase'].map((type) => (
+      <legend className="sr-only">Type</legend>
+      <div className="grid grid-cols-2 gap-3">
+        {Object.entries(TYPES).map(([type, { hint, checked }]) => (
           <label key={type} className="relative cursor-pointer">
-            <input type="radio" name="type" value={type} checked={value === type} onChange={() => onChange(type)} className="peer sr-only" />
-            <span className="block rounded-md border border-transparent px-4 py-1.5 text-sm peer-checked:border-slate-300 peer-checked:bg-white peer-focus-visible:ring-2 peer-focus-visible:ring-teal-500">
+            <input
+              type="radio"
+              name="type"
+              value={type}
+              autoFocus={autoFocus && value === type}
+              checked={value === type}
+              onChange={() => onChange(type)}
+              className="peer sr-only"
+            />
+            <span className={`block rounded border border-rule-strong bg-field px-4 py-2.5 text-sm hover:border-ink peer-focus:ring-[3px] peer-focus:ring-thread ${checked}`}>
               <TypeLabel type={type} />
+              <span className="block text-xs text-ink-soft">{hint}</span>
             </span>
           </label>
         ))}
@@ -24,7 +39,7 @@ function TypeToggle({ value, onChange }) {
 
 function MissingRecord({ kind, name, onAdd }) {
   return (
-    <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
+    <div role="status" className="flex flex-wrap items-center justify-between gap-2 border-l-2 border-warn bg-warn-wash px-3 py-2 text-sm text-warn">
       <p className="min-w-0 break-words">
         The draft names the {kind} “{name}”, which is not saved yet. Add it, or choose another {kind} below.
       </p>
@@ -46,14 +61,14 @@ function RecordSelect({ label, records, onAdd, ...props }) {
           </option>
         ))}
       </Field>
-      <Button variant="secondary" aria-label={`Add new ${label.toLowerCase()}`} onClick={onAdd}>
-        Add new
+      <Button variant="secondary" className="!px-3" aria-label={`Add new ${label.toLowerCase()}`} title={`Add new ${label.toLowerCase()}`} onClick={onAdd}>
+        <LuPlus aria-hidden="true" />
       </Button>
     </div>
   );
 }
 
-export default function EntryFields({ formId, fields, onChange, onSubmit, partyList, productList, draft }) {
+export default function EntryFields({ formId, fields, onChange, onSubmit, partyList, productList, draft, autoFocus }) {
   const [parties, setParties] = useState(partyList);
   const [products, setProducts] = useState(productList);
   const [adding, setAdding] = useState(null);
@@ -69,9 +84,9 @@ export default function EntryFields({ formId, fields, onChange, onSubmit, partyL
 
   return (
     <>
-      <form id={formId} onSubmit={onSubmit} className="space-y-4">
-        <Card className="space-y-4">
-          <TypeToggle value={fields.type} onChange={(type) => onChange({ type })} />
+      <form id={formId} onSubmit={onSubmit} className="space-y-2">
+        <Card title="What was traded" className="space-y-5">
+          <TypeToggle autoFocus={autoFocus} value={fields.type} onChange={(type) => onChange({ type })} />
           {draft && !fields.partyId && (
             <MissingRecord kind="party" name={draft.partyName} onAdd={() => setAdding({ kind: 'party', defaults: { name: draft.partyName } })} />
           )}
@@ -82,7 +97,7 @@ export default function EntryFields({ formId, fields, onChange, onSubmit, partyL
               onAdd={() => setAdding({ kind: 'product', defaults: { name: draft.productName, unit: draft.unit, unitPricePaise: toPaise(fields.rate) } })}
             />
           )}
-          <div className="grid gap-4 lg:grid-cols-2">
+          <div className="grid gap-x-6 gap-y-5 lg:grid-cols-[3fr_2fr]">
             <RecordSelect label="Party" records={parties} onAdd={() => setAdding({ kind: 'party' })} {...bind('partyId')} />
             <RecordSelect
               label="Product"
@@ -98,7 +113,7 @@ export default function EntryFields({ formId, fields, onChange, onSubmit, partyL
             <NumberField label="Loading charge (₹)" {...bind('loadingCharge')} />
           </div>
         </Card>
-        <Card title="Dates and delivery" className="space-y-4">
+        <Card title="Dates and delivery" className="space-y-5">
           <div className="grid grid-cols-2 gap-4 lg:grid-cols-3">
             <Field label="Order date" type="date" required {...bind('orderDate')} />
             <Field label="Due date" type="date" min={fields.orderDate} {...bind('dueDate')} />

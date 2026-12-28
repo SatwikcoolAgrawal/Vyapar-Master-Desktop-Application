@@ -1,19 +1,19 @@
 import { useEffect, useId, useRef } from 'react';
-import { LuArrowDownLeft, LuArrowUpRight } from 'react-icons/lu';
+import { LuArrowDownLeft, LuArrowUpRight, LuCheck, LuChevronDown, LuCircle, LuClockAlert, LuContrast } from 'react-icons/lu';
 import { Link } from 'react-router-dom';
 
 const VARIANTS = {
-  primary: 'bg-teal-700 text-white hover:bg-teal-800',
-  secondary: 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-50',
-  danger: 'bg-rose-700 text-white hover:bg-rose-800',
-  ghost: 'text-slate-600 hover:bg-slate-200',
+  primary: 'border border-ink bg-ink text-paper hover:bg-ink-soft',
+  secondary: 'border border-rule-strong bg-field text-ink hover:border-ink hover:bg-wash',
+  danger: 'border border-warn bg-warn text-paper hover:bg-ink',
+  ghost: 'text-ink-soft hover:bg-wash hover:text-ink',
 };
 
 const CONTROL =
-  'min-h-10 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 disabled:bg-slate-100 disabled:text-slate-500';
+  'control min-h-10 w-full rounded border border-rule-strong bg-field px-3 py-2 text-sm text-ink placeholder:text-ink-faint hover:border-ink disabled:border-rule disabled:bg-wash disabled:text-ink-faint';
 
 const BUTTON =
-  'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg px-3.5 py-2 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50';
+  'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded min-h-10 px-4 py-2 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50';
 
 export function Button({ variant = 'primary', className = '', type = 'button', ...props }) {
   return <button type={type} className={`${BUTTON} ${VARIANTS[variant]} ${className}`} {...props} />;
@@ -23,13 +23,19 @@ export function LinkButton({ variant = 'primary', className = '', ...props }) {
   return <Link className={`${BUTTON} ${VARIANTS[variant]} ${className}`} {...props} />;
 }
 
+export function PageTitle({ title, description }) {
+  return (
+    <div className="min-w-0">
+      <h1 className="break-words text-2xl font-semibold">{title}</h1>
+      {description && <p className="mt-0.5 text-sm text-ink-soft">{description}</p>}
+    </div>
+  );
+}
+
 export function PageHeader({ title, description, children }) {
   return (
-    <header className="mb-5 flex flex-wrap items-end justify-between gap-3">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
-        {description && <p className="mt-1 text-sm text-slate-600">{description}</p>}
-      </div>
+    <header className="mb-6 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+      <PageTitle title={title} description={description} />
       {children && <div className="flex flex-wrap gap-2">{children}</div>}
     </header>
   );
@@ -37,10 +43,10 @@ export function PageHeader({ title, description, children }) {
 
 export function Card({ title, action, className = '', children }) {
   return (
-    <section className={`rounded-xl border border-slate-200 bg-white p-4 ${className}`}>
+    <section className={`border-t border-ink pb-6 pt-3 ${className}`}>
       {(title || action) && (
-        <div className="mb-3 flex items-center justify-between gap-2">
-          <h2 className="text-sm font-semibold text-slate-700">{title}</h2>
+        <div className="mb-3 flex items-baseline justify-between gap-4">
+          <h2 className="text-lg font-semibold">{title}</h2>
           {action}
         </div>
       )}
@@ -51,17 +57,21 @@ export function Card({ title, action, className = '', children }) {
 
 export function Field({ label, hint, as: Control = 'input', className = '', children, ...props }) {
   const id = useId();
+  const isSelect = Control === 'select';
   return (
     <div className={className}>
-      <label htmlFor={id} className="mb-1 block text-sm font-medium text-slate-700">
+      <label htmlFor={id} className="mb-1 block text-xs font-medium text-ink-soft">
         {label}
-        {props.required && <span className="text-rose-700"> *</span>}
+        {props.required && <span className="text-warn"> *</span>}
       </label>
-      <Control id={id} aria-describedby={hint ? `${id}-hint` : undefined} className={CONTROL} {...props}>
-        {children}
-      </Control>
+      <div className="relative">
+        <Control id={id} aria-describedby={hint ? `${id}-hint` : undefined} className={`${CONTROL} ${isSelect ? 'appearance-none truncate !pr-9' : ''}`} {...props}>
+          {children}
+        </Control>
+        {isSelect && <LuChevronDown aria-hidden="true" className="pointer-events-none absolute right-3 top-3 text-ink-soft" />}
+      </div>
       {hint && (
-        <p id={`${id}-hint`} className="mt-1 text-xs text-slate-500">
+        <p id={`${id}-hint`} className="mt-1 text-xs text-ink-faint">
           {hint}
         </p>
       )}
@@ -76,26 +86,30 @@ export function NumberField(props) {
   return <Field type="number" inputMode="decimal" min="0" step="0.01" onWheel={blurOnWheel} {...props} />;
 }
 
-export function Modal({ title, onClose, children }) {
+export function Modal({ title, busy = false, onClose, children }) {
   const dialog = useRef(null);
   const titleId = useId();
 
   useEffect(() => {
+    const opener = document.activeElement;
     dialog.current.showModal();
+    return () => opener.focus();
   }, []);
 
   return (
     <dialog
       ref={dialog}
       aria-labelledby={titleId}
+      // Chromium closes a dialog on repeated Esc presses even when its cancel event is refused, which would hide the result.
+      closedby={busy ? 'none' : 'closerequest'}
       onCancel={(event) => {
         event.preventDefault();
-        onClose();
+        if (!busy) onClose();
       }}
       onClose={onClose}
-      className="w-full max-w-lg rounded-xl p-5 shadow-xl backdrop:bg-slate-900/50"
+      className="w-[calc(100%-3rem)] max-w-lg rounded border-t-4 border-ink bg-paper p-6 text-ink backdrop:bg-ink/60"
     >
-      <h2 id={titleId} className="mb-4 text-lg font-semibold">
+      <h2 id={titleId} className="mb-4 text-xl font-semibold">
         {title}
       </h2>
       {children}
@@ -105,10 +119,10 @@ export function Modal({ title, onClose, children }) {
 
 export function ConfirmModal({ title, message, confirmLabel = 'Delete', busy, onConfirm, onClose }) {
   return (
-    <Modal title={title} onClose={onClose}>
-      <p className="text-sm text-slate-600">{message}</p>
-      <div className="mt-5 flex justify-end gap-2">
-        <Button variant="secondary" onClick={onClose}>
+    <Modal title={title} busy={busy} onClose={onClose}>
+      <p className="text-sm text-ink-soft">{message}</p>
+      <div className="mt-6 flex justify-end gap-2">
+        <Button variant="secondary" disabled={busy} onClick={onClose}>
           Cancel
         </Button>
         <Button variant="danger" disabled={busy} onClick={onConfirm}>
@@ -120,43 +134,44 @@ export function ConfirmModal({ title, message, confirmLabel = 'Delete', busy, on
 }
 
 const STATUS = {
-  paid: 'bg-emerald-100 text-emerald-800',
-  partial: 'bg-amber-100 text-amber-900',
-  unpaid: 'bg-slate-200 text-slate-700',
-  overdue: 'bg-rose-100 text-rose-800',
+  paid: { label: 'Paid', Icon: LuCheck, className: 'text-ink-faint' },
+  partial: { label: 'Partial', Icon: LuContrast, className: 'text-ink-soft' },
+  unpaid: { label: 'Unpaid', Icon: LuCircle, className: 'text-ink-soft' },
+  overdue: { label: 'Overdue', Icon: LuClockAlert, className: 'font-semibold text-warn' },
 };
 
-export function StatusBadge({ status }) {
-  return <span className={`inline-block rounded-full px-2 py-0.5 text-xs font-medium capitalize ${STATUS[status]}`}>{status}</span>;
-}
-
-const TYPES = {
-  sale: { label: 'Sale', Icon: LuArrowUpRight, className: 'text-teal-800' },
-  purchase: { label: 'Purchase', Icon: LuArrowDownLeft, className: 'text-amber-800' },
-};
-
-export function TypeLabel({ type }) {
-  const { label, Icon, className } = TYPES[type];
+function IconLabel({ label, Icon, className }) {
   return (
-    <span className={`inline-flex items-center gap-1 align-bottom font-medium ${className}`}>
-      <Icon aria-hidden="true" />
+    <span className={`inline-flex items-center gap-1.5 whitespace-nowrap align-bottom ${className}`}>
+      <Icon size={14} aria-hidden="true" className="shrink-0" />
       {label}
     </span>
   );
 }
 
-export function Stat({ label, value, hint, className = '' }) {
+export const StatusBadge = ({ status }) => <IconLabel {...STATUS[status]} />;
+
+const TYPES = {
+  sale: { label: 'Sale', Icon: LuArrowDownLeft, className: 'font-medium text-in' },
+  purchase: { label: 'Purchase', Icon: LuArrowUpRight, className: 'font-medium text-out' },
+  received: { label: 'Payment received', Icon: LuArrowDownLeft, className: 'font-medium text-in' },
+  made: { label: 'Payment made', Icon: LuArrowUpRight, className: 'font-medium text-out' },
+};
+
+export const TypeLabel = ({ type }) => <IconLabel {...TYPES[type]} />;
+
+export function Stat({ label, value, hint, tone = 'text-ink', className = '' }) {
   return (
-    <div className={`rounded-xl border border-slate-200 bg-white p-4 ${className}`}>
-      <dt className="text-sm text-slate-600">{label}</dt>
-      <dd className="mt-1 break-words text-lg font-semibold tabular-nums">{value}</dd>
-      {hint && <dd className="mt-0.5 text-xs text-slate-500">{hint}</dd>}
+    <div className={`border-t border-ink pt-2 ${className}`}>
+      <dt className="text-xs text-ink-soft">{label}</dt>
+      <dd className={`mt-0.5 break-words text-xl font-semibold tabular-nums ${tone}`}>{value}</dd>
+      {hint && <dd className="text-xs text-ink-faint">{hint}</dd>}
     </div>
   );
 }
 
 export function StatGrid({ children }) {
-  return <dl className="mb-4 grid grid-cols-[repeat(auto-fit,minmax(10rem,1fr))] gap-3">{children}</dl>;
+  return <dl className="mb-8 grid grid-cols-[repeat(auto-fit,minmax(10rem,1fr))] gap-x-6 gap-y-5">{children}</dl>;
 }
 
 export function Table({ label, columns, children }) {
@@ -164,30 +179,30 @@ export function Table({ label, columns, children }) {
     <div role="region" aria-label={label} tabIndex={0} className="relative overflow-x-auto">
       <table className="w-full text-left text-sm">
         <thead>
-          <tr className="border-b border-slate-200 text-xs text-slate-600">
+          <tr className="border-b border-rule-strong text-xs text-ink-soft">
             {columns.map(({ key, label: heading, numeric, hidden }) => (
-              <th key={key} scope="col" className={`whitespace-nowrap px-3 py-2 font-medium ${numeric ? 'text-right' : ''}`}>
+              <th key={key} scope="col" className={`whitespace-nowrap px-3 pb-1.5 font-medium first:pl-0 last:pr-0 ${numeric ? 'text-right' : ''}`}>
                 {hidden ? <span className="sr-only">{heading}</span> : heading}
               </th>
             ))}
           </tr>
         </thead>
-        <tbody className="divide-y divide-slate-100">{children}</tbody>
+        <tbody className="divide-y divide-rule">{children}</tbody>
       </table>
     </div>
   );
 }
 
 export function Cell({ numeric, className = '', children }) {
-  return <td className={`px-3 py-2 ${numeric ? 'whitespace-nowrap text-right tabular-nums' : ''} ${className}`}>{children}</td>;
+  return <td className={`px-3 py-2.5 first:pl-0 last:pr-0 ${numeric ? 'whitespace-nowrap text-right tabular-nums' : ''} ${className}`}>{children}</td>;
 }
 
 export function EmptyState({ title, message, children }) {
   return (
-    <div className="px-4 py-10 text-center">
-      <p className="font-medium text-slate-800">{title}</p>
-      {message && <p className="mx-auto mt-1 max-w-sm text-sm text-slate-600">{message}</p>}
-      {children && <div className="mt-4 flex justify-center gap-2">{children}</div>}
+    <div className="py-8">
+      <p className="text-lg font-semibold">{title}</p>
+      {message && <p className="mt-1 max-w-md text-sm text-ink-soft">{message}</p>}
+      {children && <div className="mt-4 flex flex-wrap gap-2">{children}</div>}
     </div>
   );
 }
@@ -204,7 +219,7 @@ export function ErrorState({ error, onRetry }) {
 
 export function Loading() {
   return (
-    <p role="status" className="py-10 text-center text-sm text-slate-500">
+    <p role="status" className="py-8 text-sm text-ink-faint">
       Loading…
     </p>
   );
@@ -219,7 +234,7 @@ export function Loadable({ request: { data, error, reload }, children }) {
 export function FormError({ error }) {
   if (!error) return null;
   return (
-    <p role="alert" className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-800">
+    <p role="alert" className="border-l-2 border-warn bg-warn-wash px-3 py-2 text-sm text-warn">
       {error.message}
     </p>
   );

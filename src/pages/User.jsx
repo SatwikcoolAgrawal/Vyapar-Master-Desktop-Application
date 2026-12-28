@@ -31,7 +31,7 @@ function ProfileForm({ settings }) {
           defaultValue={settings.countryCode}
         />
       </div>
-      <p className="text-xs text-slate-500">The country code is added to party phone numbers saved without one, when you send WhatsApp messages.</p>
+      <p className="text-xs text-ink-faint">The country code is added to party phone numbers saved without one, when you send WhatsApp messages.</p>
       <Field label="Address" name="businessAddress" as="textarea" rows={3} maxLength={300} defaultValue={settings.businessAddress} />
       <div className="flex justify-end">
         <Button type="submit" disabled={busy}>

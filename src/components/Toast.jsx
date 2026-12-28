@@ -19,9 +19,9 @@ export function ToastProvider({ children }) {
   return (
     <ToastContext.Provider value={api}>
       {children}
-      <div className="fixed bottom-4 right-4 z-50 flex w-80 flex-col gap-2" role="status" aria-live="polite">
+      <div className="fixed bottom-6 right-6 z-50 flex w-80 flex-col gap-2" role="status" aria-live="polite">
         {toasts.map(({ id, message, tone }) => (
-          <p key={id} className={`rounded-lg px-4 py-3 text-sm text-white shadow-lg ${tone === 'error' ? 'bg-rose-700' : 'bg-slate-800'}`}>
+          <p key={id} className={`rounded px-4 py-3 text-sm text-paper ring-1 ring-paper ${tone === 'error' ? 'bg-warn' : 'bg-ink'}`}>
             {message}
           </p>
         ))}

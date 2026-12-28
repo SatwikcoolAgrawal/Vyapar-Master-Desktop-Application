@@ -46,7 +46,7 @@ function RankCard({ title, nameLabel, rows, salePaise }) {
           ))}
         </Table>
       ) : (
-        <p className="py-6 text-center text-sm text-slate-600">No sales in this period.</p>
+        <p className="py-2 text-sm text-ink-soft">No sales in this period.</p>
       )}
     </Card>
   );
@@ -65,12 +65,12 @@ function Report({ report: { range, totals, monthly, topProducts, topParties } })
   return (
     <>
       <StatGrid>
-        <Stat label="Sales" value={formatMoney(totals.salePaise)} />
-        <Stat label="Purchases" value={formatMoney(totals.purchasePaise)} />
+        <Stat label="Sales" value={formatMoney(totals.salePaise)} tone="text-in" />
+        <Stat label="Purchases" value={formatMoney(totals.purchasePaise)} tone="text-out" />
         <Stat label="Sales minus purchases" value={formatMoney(totals.salePaise - totals.purchasePaise)} hint="Not profit: stock and expenses are not counted" />
         <Stat label="Entries" value={totals.count.toLocaleString('en-IN')} />
       </StatGrid>
-      <div className="grid gap-4 [&>*]:min-w-0 xl:grid-cols-2">
+      <div className="grid gap-x-10 gap-y-4 [&>*]:min-w-0 xl:grid-cols-2">
         <Card title="Sales and purchases by month" className="xl:col-span-2">
           <SalesPurchasesChart rows={fillPeriods(monthly, range, 7)} />
         </Card>

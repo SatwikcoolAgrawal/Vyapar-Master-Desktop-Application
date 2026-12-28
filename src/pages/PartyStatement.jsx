@@ -10,27 +10,43 @@ const COLUMNS = [
   { key: 'debit', label: 'Debit', numeric: true },
   { key: 'credit', label: 'Credit', numeric: true },
   { key: 'balance', label: 'Balance', numeric: true },
+  { key: 'side', label: 'Dr or Cr', hidden: true },
 ];
 
 const PAYMENT_METHODS = { cash: 'Cash', upi: 'UPI', bank: 'Bank', cheque: 'Cheque', other: 'Other' };
 
 const standing = (paise) => {
   if (paise === 0) return 'Settled';
-  return paise > 0 ? 'They owe you' : 'You owe them';
+  return paise > 0 ? 'You will get' : 'You will give';
 };
 
-function LineDetails({ line }) {
-  if (line.kind !== 'payment') {
-    return (
-      <>
-        <TypeLabel type={line.kind} /> <span className="text-slate-600">{line.description}</span>
-      </>
-    );
-  }
+const RULED = 'border-l border-rule';
+const CLOSING = 'border-b-[3px] [border-bottom-style:double] border-b-ink pt-3 font-semibold';
+
+const sumOf = (lines, sign) => lines.reduce((sum, { amountPaise }) => (amountPaise * sign > 0 ? sum + Math.abs(amountPaise) : sum), 0);
+
+const sideOf = (paise) => {
+  if (paise === 0) return '';
+  return paise > 0 ? 'Dr' : 'Cr';
+};
+
+function BalanceCells({ paise, className }) {
   return (
     <>
-      <span className="font-medium">{line.amountPaise < 0 ? 'Payment received' : 'Payment made'}</span>{' '}
-      <span className="text-slate-600">{PAYMENT_METHODS[line.description] ?? line.description}</span>
+      <Cell numeric className={`${RULED} ${className}`}>
+        {formatMoney(Math.abs(paise))}
+      </Cell>
+      <Cell className={`w-8 !pl-0 text-xs text-ink-soft ${className}`}>{sideOf(paise)}</Cell>
+    </>
+  );
+}
+
+function LineDetails({ line: { kind, amountPaise, description } }) {
+  const paymentType = amountPaise < 0 ? 'received' : 'made';
+  return (
+    <>
+      <TypeLabel type={kind === 'payment' ? paymentType : kind} />{' '}
+      <span className="text-ink-soft">{kind === 'payment' ? (PAYMENT_METHODS[description] ?? description) : description}</span>
     </>
   );
 }
@@ -45,33 +61,47 @@ function Statement({ party, lines }) {
         </LinkButton>
       </PageHeader>
       <StatGrid>
-        <Stat label="They owe you" value={formatMoney(party.receivablePaise)} />
-        <Stat label="You owe them" value={formatMoney(party.payablePaise)} />
-        <Stat label="Net balance" value={formatMoney(balancePaise)} hint={standing(balancePaise)} />
+        <Stat label="You will get" value={formatMoney(party.receivablePaise)} tone="text-in" />
+        <Stat label="You will give" value={formatMoney(party.payablePaise)} tone="text-out" />
+        <Stat label="Net balance" value={formatMoney(Math.abs(balancePaise))} hint={standing(balancePaise)} />
       </StatGrid>
       <Card title="Statement">
         {lines.length ? (
           <>
-            <p className="mb-2 text-sm text-slate-600">A positive balance means they owe you. A negative balance means you owe them.</p>
+            <p className="mb-4 text-sm text-ink-soft">A Dr balance means they owe you. A Cr balance means you owe them.</p>
             <Table label="Statement" columns={COLUMNS}>
               {lines.map((line, index) => (
                 <tr key={index}>
                   <Cell className="whitespace-nowrap">{formatDate(line.date)}</Cell>
                   <Cell>
-                    <Link to={`/form/${line.entryId}`} aria-label={`Open bill ${line.entryId}`} className="font-medium text-teal-800 hover:underline">
+                    <Link to={`/form/${line.entryId}`} aria-label={`Open bill ${line.entryId}`} className="font-medium tabular-nums underline-offset-4 hover:underline">
                       #{line.entryId}
                     </Link>
                   </Cell>
-                  <Cell className="min-w-44 break-words">
+                  <Cell className="min-w-60 break-words">
                     <LineDetails line={line} />
                   </Cell>
-                  <Cell numeric>{line.amountPaise > 0 && formatMoney(line.amountPaise)}</Cell>
-                  <Cell numeric>{line.amountPaise < 0 && formatMoney(-line.amountPaise)}</Cell>
-                  <Cell numeric className="font-medium">
-                    {formatMoney(line.balancePaise)}
+                  <Cell numeric className={RULED}>
+                    {line.amountPaise > 0 && formatMoney(line.amountPaise)}
                   </Cell>
+                  <Cell numeric className={RULED}>
+                    {line.amountPaise < 0 && formatMoney(-line.amountPaise)}
+                  </Cell>
+                  <BalanceCells paise={line.balancePaise} className="font-medium" />
                 </tr>
               ))}
+              <tr className="border-t !border-ink">
+                <td colSpan={3} className="py-2.5 pt-3 font-semibold">
+                  Closing balance
+                </td>
+                <Cell numeric className={`${RULED} ${CLOSING}`}>
+                  {formatMoney(sumOf(lines, 1))}
+                </Cell>
+                <Cell numeric className={`${RULED} ${CLOSING}`}>
+                  {formatMoney(sumOf(lines, -1))}
+                </Cell>
+                <BalanceCells paise={lines.at(-1).balancePaise} className={CLOSING} />
+              </tr>
             </Table>
           </>
         ) : (

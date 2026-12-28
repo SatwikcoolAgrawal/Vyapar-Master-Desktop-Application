@@ -17,7 +17,7 @@ function ProductTable({ products, onEdit, onDelete }) {
   return (
     <Table label="Products" columns={COLUMNS}>
       {products.map((product) => (
-        <tr key={product.id} className="hover:bg-slate-50">
+        <tr key={product.id} className="hover:bg-wash">
           <Cell className="min-w-40 break-words font-medium">{product.name}</Cell>
           <Cell>{product.unit}</Cell>
           <Cell numeric>{formatMoney(product.unitPricePaise)}</Cell>
@@ -59,7 +59,7 @@ export default function Products() {
           }
           return (
             <Card>
-              <Field label="Search" type="search" placeholder="Product name" className="mb-3 max-w-xs" value={search} onChange={(event) => setSearch(event.target.value)} />
+              <Field label="Search" type="search" placeholder="Product name" className="mb-5 max-w-xs" value={search} onChange={(event) => setSearch(event.target.value)} />
               {shown.length ? <ProductTable products={shown} onEdit={setEditing} onDelete={setDeleting} /> : <EmptyState title="No products match" />}
             </Card>
           );
