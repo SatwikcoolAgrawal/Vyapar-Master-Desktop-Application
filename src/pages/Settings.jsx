@@ -199,7 +199,7 @@ export default function Settings() {
   const request = useApi(() => window.UserAPI.settings.get());
 
   return (
-    <div className="mx-auto max-w-3xl">
+    <div className="max-w-3xl">
       <PageHeader title="Settings" description="Connections and backups" />
       <Loadable request={request}>
         {(settings) => (

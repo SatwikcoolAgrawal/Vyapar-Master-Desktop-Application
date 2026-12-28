@@ -160,7 +160,7 @@ export default function Assistant() {
   const request = useApi(() => window.UserAPI.settings.get());
 
   return (
-    <div className="mx-auto flex h-full max-w-3xl flex-col">
+    <div className="flex h-full max-w-3xl flex-col">
       <Loadable request={request}>
         {(settings) => {
           const ready = settings.aiUrl && settings.aiModel;

@@ -13,7 +13,7 @@ import { fieldsOf, isChanged, newFields, toInput, totalOf } from './fields';
 
 function SaveBar({ formId, fields, changed, disabled, isNew }) {
   return (
-    <Card className="sticky bottom-0 mt-4">
+    <Card className="sticky -bottom-6 mt-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p>
           <span className="text-sm text-slate-600">Total </span>

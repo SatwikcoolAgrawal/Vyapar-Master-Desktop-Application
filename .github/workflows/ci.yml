@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - run: npm test
+      - run: npm run build
+      - name: Check migrations
+        run: npx drizzle-kit check
+      - name: Check that the schema has no missing migration
+        # drizzle-kit exits 0 even when it cannot generate, so only this message proves nothing is missing.
+        run: npm run db:generate | tee /dev/stderr | grep 'No schema changes'
+
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # A newly published advisory must not stop a release that is already tagged.
+    continue-on-error: ${{ github.workflow == 'Release' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: npm audit --audit-level=high

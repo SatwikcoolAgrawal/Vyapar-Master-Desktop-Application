@@ -13,10 +13,10 @@ const COLUMNS = {
   },
   date: { label: 'Date', className: 'whitespace-nowrap', render: ({ orderDate }) => formatDate(orderDate) },
   type: { label: 'Type', render: ({ type }) => <TypeLabel type={type} /> },
-  party: { label: 'Party', className: 'min-w-32 break-words', render: ({ partyName }) => partyName },
+  party: { label: 'Party', className: 'min-w-24 break-words', render: ({ partyName }) => partyName },
   product: {
     label: 'Product',
-    className: 'min-w-32 break-words',
+    className: 'min-w-24 break-words',
     render: ({ productName, quantity, unit }) => (
       <>
         {productName}

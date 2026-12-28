@@ -33,13 +33,17 @@
       "!node_modules/better-sqlite3/{deps,src}/**",
       "!node_modules/better-sqlite3/binding.gyp"
     ],
+    "artifactName": "${productName}-${version}-${os}-${arch}.${ext}",
     "directories": {
       "buildResources": "public",
       "output": "dist"
     },
     "mac": {
       "target": "dmg",
-      "artifactName": "${productName}-setup-mac.${ext}",
+      "files": [
+        "package.json",
+        "!node_modules/better-sqlite3/prebuilds/!(darwin-${arch}).node"
+      ],
       "category": "public.app-category.finance",
       "icon": "public/logo512x512.png"
     },
@@ -47,16 +51,24 @@
       "target": [
         "nsis"
       ],
+      "files": [
+        "package.json",
+        "!node_modules/better-sqlite3/prebuilds/!(win32-${arch}).node"
+      ],
       "icon": "public/logo512x512.png"
     },
     "nsis": {
       "oneClick": false,
-      "artifactName": "${productName}-setup-win.${ext}",
       "license": "LICENSE",
       "allowToChangeInstallationDirectory": true
     },
     "linux": {
       "target": "deb",
+      "files": [
+        "package.json",
+        "!node_modules/better-sqlite3/prebuilds/!(linux-${arch}).node"
+      ],
+      "category": "Office",
       "icon": "public/logo512x512.png"
     },
     "npmRebuild": false,

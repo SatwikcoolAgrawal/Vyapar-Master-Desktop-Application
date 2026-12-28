@@ -1,2 +1,122 @@
-# entry-management-app
-Desktop Application for Entry Management &amp; Whatapp API Integration 
+# Vyapar Master
+
+A desktop ledger for a small trading business. It runs on macOS, Windows and Linux.
+
+- Record sales and purchases, and the payments against them.
+- Keep parties and products, and see the statement of each party.
+- See what is receivable, payable and overdue, with charts by month, product and party.
+- Export entries to CSV. Back up and restore the whole ledger.
+- Send bills and payment reminders on WhatsApp (optional).
+- Ask questions about the ledger and draft entries with an AI model (optional).
+
+## Install
+
+Download the file for your computer from [Releases](https://github.com/SatwikcoolAgrawal/Vyapar-Master-Desktop-Application/releases).
+
+| Computer | File |
+| --- | --- |
+| Mac with Apple silicon | `vyapar-master-<version>-mac-arm64.dmg` |
+| Mac with Intel | `vyapar-master-<version>-mac-x64.dmg` |
+| Windows, 64-bit | `vyapar-master-<version>-win-x64.exe` |
+| Debian or Ubuntu, 64-bit | `vyapar-master-<version>-linux-amd64.deb` |
+
+### Check the download
+
+The installers are not signed with an Apple or Microsoft certificate, so check the file first. Compare its SHA-256 with the line in `SHA256SUMS.txt` on the same release page.
+
+```sh
+shasum -a 256 vyapar-master-*.dmg                  # macOS
+Get-FileHash vyapar-master-*.exe                   # Windows PowerShell
+sha256sum --check --ignore-missing SHA256SUMS.txt  # Linux
+```
+
+### Open it the first time
+
+- **macOS**: drag the app to Applications and open it. macOS blocks it. Open System Settings > Privacy & Security, scroll down and click **Open Anyway**.
+- **Windows**: if SmartScreen shows a warning, click **More info**, then **Run anyway**.
+- **Linux**: run `sudo apt install ./vyapar-master-<version>-linux-amd64.deb`.
+
+The app does not update itself. To update, install the newer version over the old one. Your data stays.
+
+## Your data
+
+The ledger is one SQLite file, `vyapar.sqlite3`, on your computer:
+
+| System | Folder |
+| --- | --- |
+| macOS | `~/Library/Application Support/vyapar-master` |
+| Windows | `%APPDATA%\vyapar-master` |
+| Linux | `~/.config/vyapar-master` |
+
+To back up, open **Settings** and click **Back up ledger**. Keep the file on another disk. It holds customer names and phone numbers and is not encrypted.
+
+**Restore from backup** replaces the current ledger and restarts the app. The ledger you had is first saved in the folder above, as `vyapar.sqlite3.before-restore-<time>.sqlite3`.
+
+Saved API keys are encrypted for this computer. After restoring on another computer, enter them again.
+
+## WhatsApp
+
+Messages go through [WAHA](https://waha.devlike.pro), a WhatsApp gateway that you run yourself. It needs Docker.
+
+1. Start WAHA with a long key of your own:
+
+   ```sh
+   docker run -it --rm -p 127.0.0.1:3000:3000 -v waha-sessions:/app/.sessions -e WAHA_API_KEY=<your key> --name waha devlikeapro/waha
+   ```
+
+   The volume keeps WhatsApp linked after a restart.
+2. Open http://localhost:3000/dashboard. Sign in with the username and password that WAHA prints in its startup log.
+3. Start the `default` session and scan the QR code from WhatsApp > Linked devices on your phone.
+4. In the app, open **Settings**, enter `http://localhost:3000` and the key, save, and click **Test connection**.
+
+WAHA automates WhatsApp Web. It is not an official WhatsApp service. Sending in bulk can get your number restricted.
+
+## AI assistant
+
+The assistant works with any server that has an OpenAI-compatible API and a model that can use tools. To run it on your own computer:
+
+1. Install [Ollama](https://ollama.com) and run `ollama pull qwen3:4b`.
+2. In the Ollama app's settings, raise the context length to 16k or more. Long lists can be cut off at the default. A longer context uses more memory.
+3. In the app, open **Settings**, enter `http://localhost:11434/v1` as the address and `qwen3:4b` as the model, save, and click **Test connection**.
+
+Your questions, and the ledger data needed to answer them, go to the server you enter. With Ollama on this computer they stay here. With another company's server they go to that company.
+
+The assistant cannot save, change or delete anything. It drafts an entry and you save it.
+
+## Develop
+
+You need Node 24.
+
+```sh
+npm install
+npm run dev      # app with live reload
+npm test
+npm start        # build the pages, then run the app
+npm run package  # installer for your system, in dist/
+```
+
+Development runs use a separate `vyapar-master-dev` data folder, so they never open your real ledger.
+
+To change the database, edit `models/schema.js`, run `npm run db:generate`, and commit the new files in `models/migrations`. The app applies them when it starts. CI fails if a migration is missing.
+
+## Release
+
+On an up-to-date `main` with nothing uncommitted:
+
+```sh
+npm version patch        # or minor, or major
+git push --follow-tags
+```
+
+`npm version` updates `package.json`, commits, and creates the tag. The [Release workflow](.github/workflows/release.yml) then:
+
+1. checks that the tag matches `package.json` and is on `main`,
+2. runs the tests,
+3. builds the four installers,
+4. publishes the release with the installers and `SHA256SUMS.txt`, only if every build passed.
+
+If it fails for a temporary reason, use **Re-run failed jobs** in GitHub Actions. If the code needs a fix, commit it and release the next version.
+
+For a test version, run `npm version prerelease --preid beta`. GitHub marks it as a pre-release.
+
+To test the builds without releasing, open Actions > Release > **Run workflow**. The installers are kept with that run for 7 days.
