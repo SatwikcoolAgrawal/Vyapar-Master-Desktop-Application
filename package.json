@@ -1,6 +1,6 @@
 {
   "name": "vyapar-master",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "description": "Desktop ledger for sales, purchases and payments, with WhatsApp reminders and a local AI assistant",
   "private": true,
   "homepage": "https://github.com/SatwikcoolAgrawal/Vyapar-Master-Desktop-Application",
@@ -17,7 +17,8 @@
     "start": "npm run build && electron .",
     "test": "vitest run",
     "db:generate": "drizzle-kit generate",
-    "package": "npm run build && electron-builder --publish never"
+    "package": "npm run build && electron-builder --publish never",
+    "smoke": "node scripts/smoke.mjs"
   },
   "browserslist": [
     "last 1 electron version"
@@ -31,7 +32,9 @@
       "models/**/*",
       "package.json",
       "!node_modules/better-sqlite3/{deps,src}/**",
-      "!node_modules/better-sqlite3/binding.gyp"
+      "!node_modules/better-sqlite3/binding.gyp",
+      "!node_modules/{drizzle-orm,zod}/**/*.{js,ts,cts,mts,map}",
+      "!node_modules/zod/src/**"
     ],
     "artifactName": "${productName}-${version}-${os}-${arch}.${ext}",
     "directories": {
@@ -45,7 +48,8 @@
         "!node_modules/better-sqlite3/prebuilds/!(darwin-${arch}).node"
       ],
       "category": "public.app-category.finance",
-      "icon": "public/logo512x512.png"
+      "icon": "public/logo512x512.png",
+      "artifactName": "${productName}-${version}-mac-${arch}.${ext}"
     },
     "win": {
       "target": [
@@ -79,6 +83,14 @@
       "enableEmbeddedAsarIntegrityValidation": true,
       "onlyLoadAppFromAsar": true,
       "resetAdHocDarwinSignature": true
+    },
+    "electronLanguages": [
+      "en",
+      "en-US"
+    ],
+    "compression": "maximum",
+    "dmg": {
+      "format": "UDBZ"
     }
   },
   "dependencies": {

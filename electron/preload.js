@@ -8,8 +8,10 @@ const METHODS = {
   reports: ['dashboard', 'analytics'],
   files: ['exportCsv', 'backup', 'restore'],
   settings: ['get', 'save'],
+  bills: ['save'],
   whatsapp: ['status', 'preview', 'send'],
   assistant: ['ask'],
+  model: ['status', 'download', 'cancel', 'remove'],
   app: ['info'],
 };
 

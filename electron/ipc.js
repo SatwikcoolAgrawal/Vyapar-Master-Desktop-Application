@@ -11,7 +11,15 @@ const chat = z.object({
     .max(30),
 });
 
-const routes = ({ ledger, config, files, whatsapp, assistant }) => ({
+const message = z.object({
+  entryId: id,
+  kind: z.enum(['bill', 'reminder']),
+  text: z.string().trim().min(1).max(1000),
+  attachBill: z.boolean(),
+  askReply: z.boolean(),
+});
+
+const routes = ({ ledger, config, files, bills, whatsapp, assistant, model }) => ({
   'parties:list': [nothing, ledger.listParties],
   'parties:statement': [id, ledger.partyStatement],
   'parties:save': [party, ledger.saveParty],
@@ -32,10 +40,15 @@ const routes = ({ ledger, config, files, whatsapp, assistant }) => ({
   'files:restore': [nothing, files.restore],
   'settings:get': [nothing, config.getPublic],
   'settings:save': [settingsInput, config.save],
+  'bills:save': [id, bills.save],
   'whatsapp:status': [nothing, whatsapp.status],
   'whatsapp:preview': [z.object({ entryId: id, kind: z.enum(['bill', 'reminder']) }), whatsapp.preview],
-  'whatsapp:send': [z.object({ entryId: id, text: z.string().trim().min(1).max(4000) }), whatsapp.send],
+  'whatsapp:send': [message, whatsapp.send],
   'assistant:ask': [chat, assistant.ask],
+  'model:status': [nothing, model.status],
+  'model:download': [nothing, model.download],
+  'model:cancel': [nothing, model.cancel],
+  'model:remove': [nothing, model.remove],
   'app:info': [nothing, () => ({ name: app.getName(), version: app.getVersion() })],
 });
 

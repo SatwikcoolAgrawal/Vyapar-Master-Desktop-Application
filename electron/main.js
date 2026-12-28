@@ -4,6 +4,8 @@ const { app, BrowserWindow, dialog, session } = require('electron');
 const { openLedger } = require('../models');
 const { createConfig } = require('./config');
 const { createFiles } = require('./files');
+const { createBills } = require('./bills');
+const { createModel } = require('./model');
 const { createWhatsapp } = require('./whatsapp');
 const { createAssistant } = require('./assistant');
 const { registerIpc } = require('./ipc');
@@ -59,17 +61,24 @@ function start() {
   const databaseFile = path.join(app.getPath('userData'), 'vyapar.sqlite3');
   const ledger = openLedger(databaseFile);
   const config = createConfig(ledger);
+  const bills = createBills({ ledger, config, getWindow: () => mainWindow });
+  const model = createModel({ directory: path.join(app.getPath('userData'), 'models') });
   registerIpc(
     {
       ledger,
       config,
       files: createFiles({ ledger, databaseFile, getWindow: () => mainWindow }),
-      whatsapp: createWhatsapp({ ledger, config }),
-      assistant: createAssistant({ ledger, config }),
+      whatsapp: createWhatsapp({ ledger, config, bills }),
+      assistant: createAssistant({ ledger, config, model }),
+      bills,
+      model,
     },
     isTrustedUrl,
   );
-  app.on('will-quit', () => ledger.close());
+  app.on('will-quit', () => {
+    model.stop();
+    ledger.close();
+  });
   createMainWindow();
   app.on('activate', () => {
     if (!mainWindow) createMainWindow();

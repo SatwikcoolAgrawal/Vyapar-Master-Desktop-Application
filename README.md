@@ -15,10 +15,12 @@ Download the file for your computer from [Releases](https://github.com/Satwikcoo
 
 | Computer | File |
 | --- | --- |
-| Mac with Apple silicon | `vyapar-master-<version>-mac-arm64.dmg` |
-| Mac with Intel | `vyapar-master-<version>-mac-x64.dmg` |
+| Mac with Apple silicon (M1 or later) | `vyapar-master-<version>-mac-apple-silicon.dmg` |
+| Mac with Intel | `vyapar-master-<version>-mac-intel.dmg` |
 | Windows, 64-bit | `vyapar-master-<version>-win-x64.exe` |
 | Debian or Ubuntu, 64-bit | `vyapar-master-<version>-linux-amd64.deb` |
+
+To see which Mac you have, open Apple menu > About This Mac. If macOS says the app needs Rosetta or an update, you have the Intel file on an Apple silicon Mac.
 
 ### Check the download
 
@@ -101,22 +103,20 @@ To change the database, edit `models/schema.js`, run `npm run db:generate`, and 
 
 ## Release
 
-On an up-to-date `main` with nothing uncommitted:
+A merge to `main` publishes a release when the version in `package.json` is new. Other merges only run the tests.
 
-```sh
-npm version patch        # or minor, or major
-git push --follow-tags
-```
+1. In your branch, set the version:
 
-`npm version` updates `package.json`, commits, and creates the tag. The [Release workflow](.github/workflows/release.yml) then:
+   ```sh
+   npm version minor --no-git-tag-version   # or patch, or major
+   ```
 
-1. checks that the tag matches `package.json` and is on `main`,
-2. runs the tests,
-3. builds the four installers,
-4. publishes the release with the installers and `SHA256SUMS.txt`, only if every build passed.
+2. Commit `package.json` and `package-lock.json`, and merge the pull request.
 
-If it fails for a temporary reason, use **Re-run failed jobs** in GitHub Actions. If the code needs a fix, commit it and release the next version.
+The [Release workflow](.github/workflows/release.yml) then runs the tests, builds each installer and starts each built app. If all of that passes, it creates the tag and publishes the release with the installers and `SHA256SUMS.txt`.
 
-For a test version, run `npm version prerelease --preid beta`. GitHub marks it as a pre-release.
+If a run fails for a temporary reason, use **Re-run failed jobs** in GitHub Actions. If the code needs a fix, merge the fix. The version is not used up, because nothing was published.
+
+A version such as `1.2.0-beta.1` becomes a pre-release.
 
 To test the builds without releasing, open Actions > Release > **Run workflow**. The installers are kept with that run for 7 days.

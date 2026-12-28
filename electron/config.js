@@ -28,6 +28,7 @@ const settingsInput = z
     whatsappUrl: serviceUrl,
     whatsappSession: z.string().trim().regex(/^[\w-]{1,60}$/, 'Session name can use letters, digits, - and _'),
     whatsappApiKey: text(500),
+    aiProvider: z.enum(['builtin', 'server']),
     aiUrl: serviceUrl,
     aiModel: text(120),
     aiApiKey: text(500),
@@ -41,13 +42,14 @@ const defaults = {
   countryCode: '91',
   whatsappUrl: '',
   whatsappSession: 'default',
+  aiProvider: 'builtin',
   aiUrl: '',
   aiModel: '',
 };
 
 const SECRET_FOR_URL = { whatsappUrl: 'whatsappApiKey', aiUrl: 'aiApiKey' };
 const SECRETS = Object.values(SECRET_FOR_URL);
-const CONNECTION_KEYS = [...Object.keys(SECRET_FOR_URL), ...SECRETS, 'whatsappSession', 'aiModel'];
+const CONNECTION_KEYS = [...Object.keys(SECRET_FOR_URL), ...SECRETS, 'whatsappSession', 'aiProvider', 'aiModel'];
 
 function createConfig(ledger, vault = safeStorage) {
   const stored = () => ({ ...defaults, ...ledger.getSettings() });
