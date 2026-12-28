@@ -1,0 +1,60 @@
+const { app, ipcMain } = require('electron');
+const { z, id, party, product, entry, payment, entryFilter, range } = require('../models/validation');
+const { settingsInput } = require('./config');
+
+const nothing = z.undefined();
+
+const chat = z.object({
+  messages: z
+    .array(z.object({ role: z.enum(['user', 'assistant']), content: z.string().trim().min(1).max(4000) }))
+    .min(1)
+    .max(30),
+});
+
+const routes = ({ ledger, config, files, whatsapp, assistant }) => ({
+  'parties:list': [nothing, ledger.listParties],
+  'parties:statement': [id, ledger.partyStatement],
+  'parties:save': [party, ledger.saveParty],
+  'parties:remove': [id, ledger.removeParty],
+  'products:list': [nothing, ledger.listProducts],
+  'products:save': [product, ledger.saveProduct],
+  'products:remove': [id, ledger.removeProduct],
+  'entries:list': [entryFilter, ledger.listEntries],
+  'entries:get': [id, ledger.getEntry],
+  'entries:save': [entry, ledger.saveEntry],
+  'entries:remove': [id, ledger.removeEntry],
+  'payments:add': [payment, ledger.addPayment],
+  'payments:remove': [id, ledger.removePayment],
+  'reports:dashboard': [nothing, ledger.dashboard],
+  'reports:analytics': [range, ledger.analytics],
+  'files:exportCsv': [entryFilter, files.exportCsv],
+  'files:backup': [nothing, files.backup],
+  'files:restore': [nothing, files.restore],
+  'settings:get': [nothing, config.getPublic],
+  'settings:save': [settingsInput, config.save],
+  'whatsapp:status': [nothing, whatsapp.status],
+  'whatsapp:preview': [z.object({ entryId: id, kind: z.enum(['bill', 'reminder']) }), whatsapp.preview],
+  'whatsapp:send': [z.object({ entryId: id, text: z.string().trim().min(1).max(4000) }), whatsapp.send],
+  'assistant:ask': [chat, assistant.ask],
+  'app:info': [nothing, () => ({ name: app.getName(), version: app.getVersion() })],
+});
+
+function registerIpc(services, isTrustedUrl) {
+  for (const [channel, [schema, handler]] of Object.entries(routes(services))) {
+    ipcMain.handle(channel, async (event, payload) => {
+      if (event.senderFrame !== event.sender.mainFrame || !isTrustedUrl(event.senderFrame.url)) {
+        return { ok: false, error: 'Request blocked' };
+      }
+      const parsed = schema.safeParse(payload);
+      if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
+      try {
+        return { ok: true, data: await handler(parsed.data) };
+      } catch (error) {
+        console.error(`${channel} failed:`, error);
+        return { ok: false, error: error.message };
+      }
+    });
+  }
+}
+
+module.exports = { registerIpc };

@@ -1,0 +1,89 @@
+const { safeStorage } = require('electron');
+const { z } = require('zod');
+
+const PRIVATE_HOST = /^(localhost|127\.\d+\.\d+\.\d+|\[::1\]|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)$/;
+
+// Plain http is only accepted on this computer or the local network, so keys and ledger data never cross the internet unencrypted.
+const serviceUrl = z
+  .string()
+  .trim()
+  .max(300)
+  .transform((value) => value.replace(/\/+$/, ''))
+  .refine((value) => {
+    if (!value) return true;
+    if (!URL.canParse(value)) return false;
+    const { protocol, hostname, username, password } = new URL(value);
+    if (username || password) return false;
+    return protocol === 'https:' || (protocol === 'http:' && PRIVATE_HOST.test(hostname));
+  }, 'Use an https:// address, or http:// for this computer or your local network');
+
+const text = (max) => z.string().trim().max(max);
+
+const settingsInput = z
+  .strictObject({
+    businessName: text(120),
+    businessPhone: text(20),
+    businessAddress: text(300),
+    countryCode: z.string().trim().regex(/^\d{1,3}$/, 'Country code must be digits, for example 91'),
+    whatsappUrl: serviceUrl,
+    whatsappSession: z.string().trim().regex(/^[\w-]{1,60}$/, 'Session name can use letters, digits, - and _'),
+    whatsappApiKey: text(500),
+    aiUrl: serviceUrl,
+    aiModel: text(120),
+    aiApiKey: text(500),
+  })
+  .partial();
+
+const defaults = {
+  businessName: '',
+  businessPhone: '',
+  businessAddress: '',
+  countryCode: '91',
+  whatsappUrl: '',
+  whatsappSession: 'default',
+  aiUrl: '',
+  aiModel: '',
+};
+
+const SECRET_FOR_URL = { whatsappUrl: 'whatsappApiKey', aiUrl: 'aiApiKey' };
+const SECRETS = Object.values(SECRET_FOR_URL);
+
+function createConfig(ledger, vault = safeStorage) {
+  const stored = () => ({ ...defaults, ...ledger.getSettings() });
+
+  function getPublic() {
+    const values = stored();
+    const visible = Object.fromEntries(Object.keys(defaults).map((key) => [key, values[key]]));
+    return { ...visible, hasWhatsappApiKey: Boolean(values.whatsappApiKey), hasAiApiKey: Boolean(values.aiApiKey) };
+  }
+
+  function getSecret(key) {
+    const value = stored()[key];
+    if (!value) return '';
+    try {
+      return vault.decryptString(Buffer.from(value, 'base64'));
+    } catch (error) {
+      throw new Error('The saved API key cannot be read on this computer. Enter it again in Settings.', { cause: error });
+    }
+  }
+
+  function save(input) {
+    const current = stored();
+    const next = { ...input };
+    for (const [url, secret] of Object.entries(SECRET_FOR_URL)) {
+      // A saved key must never follow the URL to a different server.
+      if (next[url] !== undefined && next[url] !== current[url] && next[secret] === undefined) next[secret] = '';
+    }
+    for (const key of SECRETS) {
+      if (!next[key]) continue;
+      if (!vault.isEncryptionAvailable()) throw new Error('This computer has no secure storage available, so the API key was not saved');
+      next[key] = vault.encryptString(next[key]).toString('base64');
+    }
+    ledger.saveSettings(next);
+    return getPublic();
+  }
+
+  return { getPublic, getSecret, save };
+}
+
+module.exports = { createConfig, settingsInput };

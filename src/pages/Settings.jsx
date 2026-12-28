@@ -1,11 +1,3 @@
-import React from 'react'
-
-function Settings() {
-  return (
-    <div>
-      Hello from settings
-    </div>
-  )
+export default function Settings() {
+  return null;
 }
-
-export default Settings

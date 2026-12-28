@@ -1,5 +1,7 @@
 # database
 /models/database.*
+*.sqlite3
+*.sqlite3-*
 
 # Logs
 logs
