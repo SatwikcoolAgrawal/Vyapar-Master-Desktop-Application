@@ -86,7 +86,7 @@ test('search returns rupees with ledger totals split by type', async () => {
   replies = [call('search_entries', { party: 'ram traders', status: '', from: null }), say('Done')];
   await expect(ask()).resolves.toEqual({
     reply: 'Done',
-    facts: [{ title: 'Ram Traders', rows: [['Entries', '2'], ['Sales', '₹1,234.56'], ['Purchases', '₹50.00'], ['Owed to you', '₹1,234.56'], ['You owe', '₹50.00']] }],
+    facts: [{ title: 'Ram Traders', rows: [['Entries', '2'], ['Sales', '₹1,234.56'], ['Purchases', '₹50.00'], ['You will get', '₹1,234.56'], ['You will give', '₹50.00']] }],
   });
   expect(toolResult()).not.toHaveProperty('facts');
   expect(requests[1].body.messages.at(-1)).toMatchObject({ role: 'tool', tool_call_id: 'call_search_entries' });
@@ -228,7 +228,7 @@ test('the built-in model gets only the latest messages', async () => {
 test('an answer that mixes up who owes whom comes with the right figures from the ledger', async () => {
   ledger.saveEntry({ partyId: ledger.listParties().find(({ name }) => name === 'Ramesh').id, productId: product.id, type: 'sale', quantity: 1, unitPricePaise: 262500, loadingChargePaise: 0, orderDate: '2026-01-11' });
   replies = [call('party_statement', { party: 'Ramesh' }), say('You owe Ramesh ₹2,625.00')];
-  await expect(ask()).resolves.toMatchObject({ facts: [{ title: 'Ramesh', rows: [['Owes you', '₹2,625.00'], ['You owe', '₹0.00']] }] });
+  await expect(ask()).resolves.toMatchObject({ facts: [{ title: 'Ramesh', rows: [['You will get', '₹2,625.00'], ['You will give', '₹0.00']] }] });
   replies = [call('party_balances', {}), say('Ramesh')];
   await expect(ask()).resolves.toMatchObject({ facts: [
       { title: 'Who owes you the most', rows: [['Ramesh', '₹2,625.00'], ['Ram Traders', '₹1,234.56']] },

@@ -109,8 +109,8 @@ function createTools({ listParties, listProducts, partyStatement, listEntries, d
 
   // The app shows these figures itself, because a small model can copy an amount correctly and still mix up who owes whom.
   const owedFacts = ({ receivablePaise, payablePaise }) => [
-    ['Owed to you', money(receivablePaise)],
-    ['You owe', money(payablePaise)],
+    ['You will get', money(receivablePaise)],
+    ['You will give', money(payablePaise)],
   ];
   const tradeFacts = ({ salePaise, purchasePaise }, when = '') => [
     [`Sales${when}`, money(salePaise)],
@@ -182,7 +182,7 @@ function createTools({ listParties, listProducts, partyStatement, listEntries, d
   function statement({ party: name }) {
     const { party: found, lines } = partyStatement(findParty(name).id);
     return {
-      facts: { title: found.name, rows: [['Owes you', money(found.receivablePaise)], ['You owe', money(found.payablePaise)]] },
+      facts: { title: found.name, rows: [['You will get', money(found.receivablePaise)], ['You will give', money(found.payablePaise)]] },
       party: found.name,
       owesYou: money(found.receivablePaise),
       youOwe: money(found.payablePaise),

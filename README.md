@@ -7,7 +7,7 @@ A desktop ledger for a small trading business. It runs on macOS, Windows and Lin
 - See what is receivable, payable and overdue, with charts by month, product and party.
 - Export entries to CSV. Back up and restore the whole ledger.
 - Send bills and payment reminders on WhatsApp (optional).
-- Ask questions about the ledger and draft entries with an AI model (optional).
+- Ask a built-in assistant about the ledger, and let it draft entries (optional).
 
 ## Install
 
@@ -77,7 +77,7 @@ WAHA automates WhatsApp Web. It is not an official WhatsApp service. Sending in 
 
 The assistant is built in. Open **Assistant** and download its model once (1.26 GB). After that it works without internet, and your questions and ledger data stay on your computer. You do not need an account, an API key or any other program. It uses 1.5 to 3 GB of memory while it answers, and frees most of it after 5 minutes without a question.
 
-The assistant is a small model and can misread a question or mix up who owes whom. So the app also shows the figures it looked up under each reply, as “From your ledger”, straight from your entries. If a reply has an amount that did not come from your ledger, the app says so below it.
+The model is small. It can misread a question or mix up who owes whom, so the app shows the figures from your ledger under each reply. If a reply has an amount that did not come from your ledger, the app says so below it.
 
 The model is [LFM3 1.7B](https://huggingface.co/LiquidAI/LFM3-1.7B-GGUF) by Liquid AI. Its licence allows business use free of charge up to a yearly revenue of 10 million US dollars. It runs on [llama.cpp](https://github.com/ggml-org/llama.cpp), which is part of the installer.
 

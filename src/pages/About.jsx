@@ -5,7 +5,8 @@ const FEATURES = [
   'Record sales and purchases, with due dates, dispatch details and part payments.',
   'See what each party owes you and what you owe them, with a running statement.',
   'Compare sales and purchases over time, and find your top products and parties.',
-  'Send bills and payment reminders on WhatsApp, and ask the assistant about your ledger, once you connect them in Settings.',
+  'Ask the built-in assistant about your ledger, and let it draft entries for you to check.',
+  'Send bills and payment reminders on WhatsApp, once you connect it in Settings.',
 ];
 
 export default function About() {
@@ -26,7 +27,7 @@ export default function About() {
       <Card title="Where your data lives">
         <div className="space-y-2 text-sm text-ink-soft">
           <p>Your ledger is a database file on this computer, in your user account&apos;s application data folder. The app has no cloud account.</p>
-          <p>Data leaves this computer only when you send a WhatsApp message or ask the assistant, and it goes to the servers set in Settings.</p>
+          <p>Data leaves this computer only when you send a WhatsApp message, or if you choose another server for the assistant in Settings.</p>
           <p>Because the ledger is on one computer, back it up regularly and keep a copy somewhere else.</p>
         </div>
       </Card>
