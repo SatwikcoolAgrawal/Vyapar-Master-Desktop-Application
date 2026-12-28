@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAction } from '../components/useAction';
 import { Button, Card, EmptyState, Field, LinkButton, Loadable, PageHeader, TypeLabel } from '../components/ui';
-import { formatDate, formatMoney } from '../lib/format';
+import { formatDate, formatMoney, lineTotalPaise } from '../lib/format';
 import { useApi } from '../lib/useApi';
 
 const EXAMPLES = ['Who owes me the most?', 'Which bills are overdue?', 'What did I sell this month?', 'Draft a sale of 10 kg to a customer'];
@@ -37,7 +37,7 @@ function SetupHelp() {
 
 function DraftCard({ draft }) {
   const navigate = useNavigate();
-  const total = Math.round(draft.quantity * draft.unitPricePaise) + draft.loadingChargePaise;
+  const total = lineTotalPaise(draft.quantity, draft.unitPricePaise) + draft.loadingChargePaise;
   const rows = [
     ['Type', <TypeLabel key="type" type={draft.type} />],
     ['Party', draft.partyId ? draft.partyName : `${draft.partyName} (not in your parties yet)`],

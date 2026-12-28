@@ -2,6 +2,8 @@ const fs = require('fs');
 const path = require('path');
 const { app, dialog } = require('electron');
 const Database = require('better-sqlite3');
+const { openLedger } = require('../models');
+const { CONNECTION_KEYS } = require('./config');
 
 const COLUMNS = [
   ['Bill No', (row) => row.id],
@@ -44,19 +46,58 @@ function allEntries(ledger, filter) {
   }
 }
 
-function assertVyaparDatabase(file) {
-  let candidate;
+const TABLES = ['__drizzle_migrations', 'entries', 'parties', 'payments', 'products', 'settings'];
+
+const removeDatabase = (file) => ['', '-wal', '-shm'].forEach((suffix) => fs.rmSync(`${file}${suffix}`, { force: true }));
+
+function checkContents(database) {
+  if (database.pragma('integrity_check', { simple: true }) !== 'ok') throw new Error('The file is damaged');
+  const objects = database.prepare("select type, name from sqlite_master where name not like 'sqlite_%'").all();
+  const tables = objects.filter(({ type }) => type === 'table').map(({ name }) => name);
+  if (TABLES.some((name) => !tables.includes(name))) throw new Error('Tables are missing');
+  // The app creates no triggers or views, so any found here could change amounts behind its back.
+  if (objects.some(({ type }) => type === 'trigger' || type === 'view')) throw new Error('The file contains unexpected code');
+  if (database.pragma('foreign_key_check').length) throw new Error('Some records point to missing records');
+}
+
+// Server addresses and keys stay as they are on this computer, so a backup file can never redirect a saved key or the ledger.
+function keepConnections(database, settings) {
+  const write = database.prepare('insert into settings (key, value) values (?, ?)');
+  database.transaction(() => {
+    for (const key of CONNECTION_KEYS) {
+      database.prepare('delete from settings where key = ?').run(key);
+      if (settings[key] !== undefined) write.run(key, settings[key]);
+    }
+  })();
+}
+
+// Everything runs on a private copy, so the chosen file and the live ledger stay untouched until the copy is proven to work.
+function stageBackup(source, staged, settings) {
+  removeDatabase(staged);
   try {
-    candidate = new Database(file, { readonly: true, fileMustExist: true });
-    const healthy = candidate.pragma('integrity_check', { simple: true }) === 'ok';
-    const tables = candidate
-      .prepare("select count(*) as found from sqlite_master where type = 'table' and name in ('entries', 'parties', 'products', 'payments', 'settings', '__drizzle_migrations')")
-      .get();
-    if (!healthy || tables.found !== 6) throw new Error('missing tables');
+    for (const suffix of ['', '-wal']) {
+      if (suffix && !fs.existsSync(`${source}${suffix}`)) continue;
+      fs.copyFileSync(`${source}${suffix}`, `${staged}${suffix}`);
+      fs.chmodSync(`${staged}${suffix}`, 0o600);
+    }
+    const database = new Database(staged, { fileMustExist: true });
+    try {
+      checkContents(database);
+      keepConnections(database, settings);
+    } finally {
+      database.close();
+    }
+    const ledger = openLedger(staged);
+    try {
+      ledger.dashboard();
+      ledger.listParties();
+      ledger.listProducts();
+    } finally {
+      ledger.close();
+    }
   } catch (error) {
-    throw new Error('This file is not a Vyapar Master backup', { cause: error });
-  } finally {
-    candidate?.close();
+    removeDatabase(staged);
+    throw new Error('This file is not a working Vyapar Master backup. Your current ledger was not changed.', { cause: error });
   }
 }
 
@@ -95,11 +136,9 @@ function createFiles({ ledger, databaseFile, getWindow }) {
     if (canceled) return { restored: false };
     const [source] = filePaths;
     if (path.resolve(source) === path.resolve(databaseFile)) throw new Error('Choose a different file, this one is the live database');
-    assertVyaparDatabase(source);
-    await ledger.backupTo(`${databaseFile}.before-restore-${stamp()}.sqlite3`);
-    // Copied beside the live file first, so a failed copy cannot leave a half-written ledger.
     const staged = `${databaseFile}.restoring`;
-    await fs.promises.copyFile(source, staged);
+    stageBackup(source, staged, ledger.getSettings());
+    await ledger.backupTo(`${databaseFile}.before-restore-${stamp()}.sqlite3`);
     ledger.close();
     try {
       for (const suffix of ['-wal', '-shm']) fs.rmSync(`${databaseFile}${suffix}`, { force: true });
@@ -115,4 +154,4 @@ function createFiles({ ledger, databaseFile, getWindow }) {
   return { exportCsv, backup, restore };
 }
 
-module.exports = { createFiles, toCsv, assertVyaparDatabase };
+module.exports = { createFiles, toCsv, stageBackup };

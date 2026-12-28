@@ -10,7 +10,12 @@ function openLedger(file) {
   sqlite.pragma('journal_mode = WAL');
   sqlite.pragma('foreign_keys = ON');
   const db = drizzle(sqlite, { schema });
-  migrate(db, { migrationsFolder: path.join(__dirname, 'migrations') });
+  try {
+    migrate(db, { migrationsFolder: path.join(__dirname, 'migrations') });
+  } catch (error) {
+    sqlite.close();
+    throw error;
+  }
   return {
     ...createLedger(db),
     backupTo: (target) => sqlite.backup(target),

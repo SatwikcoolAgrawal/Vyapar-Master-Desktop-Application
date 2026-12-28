@@ -1,3 +1,4 @@
+const { lineTotalPaise } = require('../models/money');
 const { z, party, product, entry, entryFilter, range } = require('../models/validation');
 
 const MAX_ROUNDS = 6;
@@ -182,7 +183,7 @@ function createTools({ listParties, listProducts, partyStatement, listEntries, d
       product: draft.productName,
       quantity: draft.quantity,
       rate: money(unitPricePaise),
-      total: money(Math.round(draft.quantity * unitPricePaise) + draft.loadingChargePaise),
+      total: money(lineTotalPaise(draft.quantity, unitPricePaise) + draft.loadingChargePaise),
       ...(!foundParty && { partyNotFound: true, similarParties: names(similarTo(allParties, partyText)) }),
       ...(!foundProduct && { productNotFound: true, similarProducts: names(similarTo(allProducts, productText)) }),
     };

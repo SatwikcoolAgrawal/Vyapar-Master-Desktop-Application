@@ -52,7 +52,7 @@ To back up, open **Settings** and click **Back up ledger**. Keep the file on ano
 
 **Restore from backup** replaces the current ledger and restarts the app. The ledger you had is first saved in the folder above, as `vyapar.sqlite3.before-restore-<time>.sqlite3`.
 
-Saved API keys are encrypted for this computer. After restoring on another computer, enter them again.
+A restore keeps the WhatsApp and AI settings of this computer and ignores those in the backup. On a new computer, enter them again.
 
 ## WhatsApp
 

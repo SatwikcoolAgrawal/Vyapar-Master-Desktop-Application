@@ -1,4 +1,5 @@
 const { and, asc, desc, eq, gte, lte, or, sql } = require('drizzle-orm');
+const { lineTotalPaise } = require('./money');
 const { entries, parties, payments, products, settings } = require('./schema');
 
 // Drizzle drops table names in single-table selects, which would rebind entries.id to payments.id here.
@@ -131,7 +132,7 @@ function createLedger(db) {
   }
 
   function saveEntry(input) {
-    const totalPaise = Math.round(input.quantity * input.unitPricePaise) + input.loadingChargePaise;
+    const totalPaise = lineTotalPaise(input.quantity, input.unitPricePaise) + input.loadingChargePaise;
     return db.transaction((tx) => {
       if (input.id) {
         const { paidPaise } = tx
@@ -140,6 +141,10 @@ function createLedger(db) {
           .where(eq(payments.entryId, input.id))
           .get();
         if (paidPaise > totalPaise) throw new Error('The new total is less than what has already been paid');
+        const current = getEntry(input.id);
+        if (paidPaise > 0 && (current.type !== input.type || current.partyId !== input.partyId)) {
+          throw new Error('This bill has payments. Remove them before changing the party or switching between sale and purchase.');
+        }
       }
       const row = save(entries, { ...input, totalPaise }, { FOREIGNKEY: 'Choose a party and a product that exist' });
       return getEntry(row.id);
@@ -159,6 +164,15 @@ function createLedger(db) {
     const row = db.delete(payments).where(eq(payments.id, id)).returning().get();
     if (!row) throw new Error('This payment no longer exists');
     return getEntry(row.entryId);
+  }
+
+  function saveProduct(input) {
+    const current = input.id && db.select().from(products).where(eq(products.id, input.id)).get();
+    // Bills show the unit of their product, so changing it would rewrite the quantity on every old bill.
+    if (current && current.unit !== input.unit && db.select({ id: entries.id }).from(entries).where(eq(entries.productId, input.id)).limit(1).get()) {
+      throw new Error('This product is used in entries, so its unit cannot change. Add a new product instead.');
+    }
+    return save(products, input, { UNIQUE: 'A product with this name already exists' });
   }
 
   const listParties = () =>
@@ -305,7 +319,7 @@ function createLedger(db) {
     saveParty: (input) => save(parties, input, { UNIQUE: 'A party with this name already exists' }),
     removeParty: (id) => remove(parties, id, 'This party has entries, so it cannot be deleted'),
     listProducts: () => db.select().from(products).orderBy(asc(sql`lower(${products.name})`)).all(),
-    saveProduct: (input) => save(products, input, { UNIQUE: 'A product with this name already exists' }),
+    saveProduct,
     removeProduct: (id) => remove(products, id, 'This product is used in entries, so it cannot be deleted'),
     listEntries,
     getEntry,

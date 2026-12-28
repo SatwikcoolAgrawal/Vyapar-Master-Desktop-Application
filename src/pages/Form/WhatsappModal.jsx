@@ -18,8 +18,11 @@ export default function WhatsappModal({ entry, onClose }) {
     onClose();
   }, toast.error);
 
+  // Closing cannot stop a message that is on its way, and reopening would offer to send it twice.
+  const close = () => !busy && onClose();
+
   return (
-    <Modal title="Send on WhatsApp" onClose={onClose}>
+    <Modal title="Send on WhatsApp" onClose={close}>
       <div className="space-y-4">
         <Field
           label="Message type"
@@ -54,7 +57,7 @@ export default function WhatsappModal({ entry, onClose }) {
         </Loadable>
         <FormError error={error} />
         <div className="flex justify-end gap-2">
-          <Button variant="secondary" onClick={onClose}>
+          <Button variant="secondary" disabled={busy} onClick={close}>
             Cancel
           </Button>
           <Button disabled={busy || !ready} onClick={run}>

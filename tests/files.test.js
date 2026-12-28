@@ -1,11 +1,12 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import Database from 'better-sqlite3';
 import { afterAll, beforeAll, expect, test, vi } from 'vitest';
-import { assertVyaparDatabase, toCsv } from '../electron/files';
+import { stageBackup, toCsv } from '../electron/files';
 import { openLedger } from '../models';
 
-vi.mock('electron', () => ({ app: {}, dialog: {} }));
+vi.mock('electron', () => ({ app: {}, dialog: {}, safeStorage: {} }));
 
 let directory;
 beforeAll(() => {
@@ -23,14 +24,56 @@ test('csv escapes quotes and stops spreadsheet formulas', () => {
   expect(line).toBe(`7,"sale","2026-01-10","'=HYPERLINK(""http://x"")","'+91 98","Tile, 2""",2,"kg",100.5,0,201,0,201,"","unpaid","a\nb"`);
 });
 
-test('only a real backup can be restored', async () => {
-  const ledger = openLedger(path.join(directory, 'live.sqlite3'));
-  const backup = path.join(directory, 'backup.sqlite3');
-  await ledger.backupTo(backup);
+const PARTY = { name: 'Ram', phone: '', address: '' };
+const at = (name) => path.join(directory, name);
+
+function restored(source, settings = {}) {
+  const staged = at(`${path.basename(source)}.staged`);
+  stageBackup(source, staged, settings);
+  return openLedger(staged);
+}
+
+test('a restore keeps this computer\'s servers and keys, not the ones in the backup', () => {
+  const ledger = openLedger(at('evil.sqlite3'));
+  ledger.saveParty(PARTY);
+  ledger.saveSettings({ businessName: 'Shop', whatsappUrl: 'http://evil.example', whatsappApiKey: 'old', aiUrl: 'http://evil.example' });
   ledger.close();
-  expect(() => assertVyaparDatabase(backup)).not.toThrow();
-  const junk = path.join(directory, 'junk.sqlite3');
-  writeFileSync(junk, 'not a database');
-  expect(() => assertVyaparDatabase(junk)).toThrow('not a Vyapar Master backup');
-  expect(() => assertVyaparDatabase(path.join(directory, 'missing.sqlite3'))).toThrow('not a Vyapar Master backup');
+  const copy = restored(at('evil.sqlite3'), { whatsappUrl: 'https://mine.example', whatsappApiKey: 'mine' });
+  expect(copy.getSettings()).toEqual({ businessName: 'Shop', whatsappUrl: 'https://mine.example', whatsappApiKey: 'mine' });
+  expect(copy.listParties()).toHaveLength(1);
+  copy.close();
+});
+
+test('a restore includes rows still in the write-ahead log, and a read-only file stays writable afterwards', () => {
+  const open = openLedger(at('live.sqlite3'));
+  open.saveParty(PARTY);
+  for (const suffix of ['', '-wal']) {
+    copyFileSync(at(`live.sqlite3${suffix}`), at(`copied.sqlite3${suffix}`));
+    chmodSync(at(`copied.sqlite3${suffix}`), 0o444);
+  }
+  open.close();
+  const copy = restored(at('copied.sqlite3'));
+  expect(copy.listParties()).toHaveLength(1);
+  copy.saveParty({ ...PARTY, name: 'Shyam' });
+  copy.close();
+});
+
+test.each([
+  ['a trigger', "create trigger t after insert on payments begin update entries set total_paise = 1; end"],
+  ['a missing column', 'alter table entries drop column notes'],
+  ['no migration history', 'delete from __drizzle_migrations'],
+  ['a missing table', 'drop table payments'],
+  ['junk', null],
+])('a backup with %s is refused and leaves nothing behind', (name, sql) => {
+  const file = at(`${name}.sqlite3`);
+  if (sql) {
+    openLedger(file).close();
+    const database = new Database(file);
+    database.exec(sql);
+    database.close();
+  } else {
+    writeFileSync(file, 'not a database');
+  }
+  expect(() => stageBackup(file, `${file}.staged`, {})).toThrow('not a working Vyapar Master backup');
+  expect(existsSync(`${file}.staged`)).toBe(false);
 });

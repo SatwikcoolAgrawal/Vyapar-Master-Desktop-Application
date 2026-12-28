@@ -47,6 +47,7 @@ const defaults = {
 
 const SECRET_FOR_URL = { whatsappUrl: 'whatsappApiKey', aiUrl: 'aiApiKey' };
 const SECRETS = Object.values(SECRET_FOR_URL);
+const CONNECTION_KEYS = [...Object.keys(SECRET_FOR_URL), ...SECRETS, 'whatsappSession', 'aiModel'];
 
 function createConfig(ledger, vault = safeStorage) {
   const stored = () => ({ ...defaults, ...ledger.getSettings() });
@@ -86,4 +87,4 @@ function createConfig(ledger, vault = safeStorage) {
   return { getPublic, getSecret, save };
 }
 
-module.exports = { createConfig, settingsInput };
+module.exports = { CONNECTION_KEYS, createConfig, settingsInput };

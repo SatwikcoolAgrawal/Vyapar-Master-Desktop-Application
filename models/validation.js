@@ -11,7 +11,9 @@ const phone = z
   .default('');
 const paise = z.number().int().min(0).max(1e13);
 const date = z.iso.date('Enter a valid date');
-const optionalDate = date.nullish().transform((value) => value ?? null);
+// A date box turns a typed year of 26 into 0026, which would hide the entry from every report.
+const recordDate = date.refine((value) => value >= '2000-01-01' && value < '2100-01-01', 'Check the year in the date');
+const optionalDate = recordDate.nullish().transform((value) => value ?? null);
 
 const party = z.object({ id: id.optional(), name: name('Party name'), phone, address: text(300) });
 
@@ -31,7 +33,7 @@ const entry = z
     quantity: z.number().positive('Quantity must be more than zero').max(1e9),
     unitPricePaise: paise,
     loadingChargePaise: paise.default(0),
-    orderDate: date,
+    orderDate: recordDate,
     dueDate: optionalDate,
     dispatchDate: optionalDate,
     deliveryLocation: text(300),
@@ -51,7 +53,7 @@ const entry = z
 const payment = z.object({
   entryId: id,
   amountPaise: paise.min(1, 'Amount must be more than zero'),
-  paidOn: date,
+  paidOn: recordDate,
   method: z.enum(['cash', 'upi', 'bank', 'cheque', 'other']).default('cash'),
   note: text(300),
 });

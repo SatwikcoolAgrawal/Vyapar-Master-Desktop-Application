@@ -60,8 +60,12 @@ export default function EntryFields({ formId, fields, onChange, onSubmit, partyL
   const product = products.find(({ id }) => String(id) === fields.productId);
   const bind = (name) => ({ value: fields[name], onChange: (event) => onChange({ [name]: event.target.value }) });
 
-  const chooseProduct = (chosen) =>
-    onChange(chosen ? { productId: String(chosen.id), rate: toRupees(chosen.unitPricePaise) } : { productId: '' });
+  const chooseProduct = (chosen) => {
+    if (!chosen) return onChange({ productId: '' });
+    // The rate in an assistant draft came from the user, so the first product choice must not replace it.
+    const keepRate = draft && !draft.productId && !fields.productId;
+    return onChange({ productId: String(chosen.id), ...(!keepRate && { rate: toRupees(chosen.unitPricePaise) }) });
+  };
 
   return (
     <>

@@ -1,4 +1,4 @@
-import { localDate, toPaise, toRupees } from '../../lib/format';
+import { lineTotalPaise, localDate, toPaise, toRupees } from '../../lib/format';
 
 export const newFields = () => ({
   type: 'sale',
@@ -44,8 +44,7 @@ export const toInput = ({ partyId, productId, quantity, rate, loadingCharge, due
   dispatchDate: dispatchDate || null,
 });
 
-// Rounds the same way as the ledger, so the total on screen is the total that gets saved.
-export const totalOf = ({ quantity, rate, loadingCharge }) => Math.round(Number(quantity) * toPaise(rate)) + toPaise(loadingCharge);
+export const totalOf = ({ quantity, rate, loadingCharge }) => lineTotalPaise(Number(quantity), toPaise(rate)) + toPaise(loadingCharge);
 
 export const isChanged = (fields, entry) => {
   const saved = fieldsOf(entry);

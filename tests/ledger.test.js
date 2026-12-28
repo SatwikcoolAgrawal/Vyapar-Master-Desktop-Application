@@ -98,3 +98,19 @@ test('validation rejects bad input', () => {
   expect(() => entry({ orderDate: '2026-02-31' })).toThrow('valid date');
   expect(() => entryFilter.parse({ status: "x' or 1" })).toThrow();
 });
+
+test('rounds half a paisa up and refuses a two-digit year', () => {
+  expect(ledger.saveEntry(entry({ quantity: 1.005, unitPricePaise: 10100, loadingChargePaise: 0 })).totalPaise).toBe(10151);
+  expect(() => entry({ orderDate: '0026-12-10' })).toThrow('Check the year');
+});
+
+test('a bill with payments keeps its party and type, and a used product keeps its unit', () => {
+  const saved = ledger.saveEntry(entry());
+  pay(saved.id, 100);
+  const other = ledger.listParties().find((row) => row.name === 'Unused');
+  expect(() => ledger.saveEntry(entry({ id: saved.id, partyId: other.id }))).toThrow('has payments');
+  expect(() => ledger.saveEntry(entry({ id: saved.id, type: 'purchase' }))).toThrow('has payments');
+  expect(ledger.saveEntry(entry({ id: saved.id, notes: 'ok' })).notes).toBe('ok');
+  expect(() => ledger.saveProduct({ ...product, unit: 'bag' })).toThrow('unit cannot change');
+  expect(ledger.saveProduct({ ...product, unitPricePaise: 5 }).unitPricePaise).toBe(5);
+});
