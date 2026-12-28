@@ -46,7 +46,4 @@ export const toInput = ({ partyId, productId, quantity, rate, loadingCharge, due
 
 export const totalOf = ({ quantity, rate, loadingCharge }) => lineTotalPaise(Number(quantity), toPaise(rate)) + toPaise(loadingCharge);
 
-export const isChanged = (fields, entry) => {
-  const saved = fieldsOf(entry);
-  return Object.keys(saved).some((key) => saved[key] !== fields[key]);
-};
+export const isChanged = (fields, original) => Object.keys(original).some((key) => original[key] !== fields[key]);

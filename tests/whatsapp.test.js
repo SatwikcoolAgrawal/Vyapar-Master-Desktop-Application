@@ -174,7 +174,7 @@ test('the poll shown in the preview is the poll that is sent, for every kind', a
   const order = purchaseFrom(sale.partyId, sale.productId);
   const cases = [
     [order.id, 'bill', ['Confirmed', 'Need a change', 'Please call me']],
-    [sale.id, 'reminder', ['Paid already', 'Will pay by due date', 'Please call me']],
+    [sale.id, 'reminder', ['Paid already', 'Will pay soon', 'Please call me']],
   ];
   for (const [entryId, kind, options] of cases) {
     const { poll } = whatsapp.preview({ entryId, kind });

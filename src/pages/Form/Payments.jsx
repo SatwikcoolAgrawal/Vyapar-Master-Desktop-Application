@@ -102,7 +102,7 @@ export default function Payments({ entry, onChange }) {
       ) : (
         <p className="text-sm text-ink-soft">No payments recorded yet.</p>
       )}
-      {entry.balancePaise > 0 && <PaymentForm key={`${entry.payments.length}-${entry.balancePaise}`} entry={entry} onAdded={onChange} />}
+      {entry.balancePaise > 0 && <PaymentForm key={entry.payments.length} entry={entry} onAdded={onChange} />}
       {removing && (
         <DeleteModal
           title="Remove this payment?"

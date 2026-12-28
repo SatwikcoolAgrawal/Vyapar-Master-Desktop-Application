@@ -1,12 +1,16 @@
+import { useState } from 'react';
 import { useToast } from '../components/Toast';
 import { Button, Card, Field, Loadable, PageHeader } from '../components/ui';
+import UnsavedGuard from '../components/UnsavedGuard';
 import { useAction } from '../components/useAction';
 import { useApi } from '../lib/useApi';
 
 function ProfileForm({ settings }) {
   const toast = useToast();
+  const [unsaved, setUnsaved] = useState(false);
   const { run, busy } = useAction(async (profile) => {
     await window.UserAPI.settings.save(profile);
+    setUnsaved(false);
     window.dispatchEvent(new Event('business-profile-saved'));
     toast.success('Business profile saved');
   }, toast.error);
@@ -17,7 +21,8 @@ function ProfileForm({ settings }) {
   };
 
   return (
-    <form onSubmit={submit} className="space-y-4">
+    <form onSubmit={submit} onChange={() => setUnsaved(true)} className="space-y-4">
+      <UnsavedGuard when={unsaved} />
       <Field label="Business name" name="businessName" maxLength={120} defaultValue={settings.businessName} />
       <div className="grid grid-cols-[1fr_8rem] gap-4">
         <Field label="Phone" name="businessPhone" type="tel" maxLength={20} defaultValue={settings.businessPhone} />

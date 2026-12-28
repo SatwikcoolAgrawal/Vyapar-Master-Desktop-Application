@@ -10,7 +10,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: release-${{ github.ref }}
+  # Separate from manual runs, which could otherwise cancel a queued release.
+  group: release-${{ github.event_name }}-${{ github.ref }}
 
 jobs:
   test:
@@ -36,6 +37,12 @@ jobs:
           released="$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[] | select(.draft | not) | .tag_name')"
           publish=true
           if [ "$EVENT" != push ] || grep -qxF "$tag" <<< "$released"; then publish=false; fi
+          # An existing tag keeps its commit, so the release would point at different code than the installers.
+          tagged="$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$tag" --jq ".[] | select(.ref == \"refs/tags/$tag\") | .ref")"
+          if [ "$publish" = true ] && [ -n "$tagged" ] && [ "$(gh api "repos/$GITHUB_REPOSITORY/commits/tags/$tag" --jq .sha)" != "$GITHUB_SHA" ]; then
+            echo "::error::Tag $tag already exists on another commit. Delete the tag or raise the version in package.json."
+            exit 1
+          fi
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "publish=$publish" >> "$GITHUB_OUTPUT"
           echo "$tag, publish: $publish" >> "$GITHUB_STEP_SUMMARY"

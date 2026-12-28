@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { RouterProvider, createMemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { fillPeriods } from '../src/components/SalesPurchasesChart';
 import { ToastProvider } from '../src/components/Toast';
-import Router from '../src/routes';
+import { routes } from '../src/routes';
 
 vi.mock('react-apexcharts', () => ({ default: () => null }));
 
@@ -91,9 +91,7 @@ const preview = {
 const open = (path) =>
   render(
     <ToastProvider>
-      <MemoryRouter initialEntries={[path]}>
-        <Router />
-      </MemoryRouter>
+      <RouterProvider router={createMemoryRouter(routes, { initialEntries: [path] })} />
     </ToastProvider>,
   );
 
@@ -234,8 +232,35 @@ test('Ctrl+S saves the entry and Ctrl+N opens a new one', async () => {
   type(/^Quantity/, '7');
   fireEvent.keyDown(window, { key: 's', ctrlKey: true });
   await waitFor(() => expect(window.UserAPI.entries.save).toHaveBeenCalledWith(expect.objectContaining({ id: 5, quantity: 7 })));
+  await screen.findByText('Bill #5 saved');
   fireEvent.keyDown(window, { key: 'n', ctrlKey: true });
   await screen.findByRole('heading', { name: 'New entry' });
+});
+
+test('leaving a changed bill asks first, and staying keeps what was typed', async () => {
+  open('/form/5');
+  await screen.findByRole('heading', { name: 'Bill #5' });
+  type(/^Notes/, 'call before delivery');
+  fireEvent.keyDown(window, { key: 'n', ctrlKey: true });
+  fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
+  expect(screen.getByLabelText(/^Notes/).value).toBe('call before delivery');
+
+  fireEvent.click(screen.getByRole('link', { name: /^Dashboard/ }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Leave' }));
+  await waitFor(() => expect(window.UserAPI.reports.dashboard).toHaveBeenCalled());
+});
+
+test('saving a bill keeps the payment amount being typed', async () => {
+  window.UserAPI.parties.list.mockResolvedValue([party]);
+  window.UserAPI.products.list.mockResolvedValue([product]);
+  window.UserAPI.entries.save.mockResolvedValue({ ...entry, unitPricePaise: 2000, totalPaise: 4000, balancePaise: 3000 });
+  open('/form/5');
+  await screen.findByRole('heading', { name: 'Bill #5' });
+  type(/^Rate/, '20');
+  type(/^Amount/, '5');
+  fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+  await screen.findByText('Bill #5 saved');
+  expect(screen.getByLabelText(/^Amount/).value).toBe('5');
 });
 
 test('a payment defaults to the balance and is sent in paise', async () => {

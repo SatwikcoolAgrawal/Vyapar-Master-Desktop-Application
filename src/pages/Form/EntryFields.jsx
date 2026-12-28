@@ -26,7 +26,7 @@ function TypeToggle({ value, onChange, autoFocus }) {
               onChange={() => onChange(type)}
               className="peer sr-only"
             />
-            <span className={`block rounded border border-rule-strong bg-field px-4 py-2.5 text-sm hover:border-ink peer-focus:ring-[3px] peer-focus:ring-thread ${checked}`}>
+            <span className={`block rounded border border-rule-strong bg-field px-4 py-2.5 text-sm hover:border-ink peer-focus:outline peer-focus:outline-2 peer-focus:outline-offset-1 peer-focus:outline-ink peer-focus:ring-[6px] peer-focus:ring-thread ${checked}`}>
               <TypeLabel type={type} />
               <span className="block text-xs text-ink-soft">{hint}</span>
             </span>

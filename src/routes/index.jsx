@@ -1,5 +1,5 @@
 import { Suspense, lazy } from 'react';
-import { Navigate, useRoutes } from 'react-router-dom';
+import { Navigate } from 'react-router-dom';
 import Layout from '../layout';
 
 const About = lazy(() => import('../pages/About'));
@@ -14,31 +14,29 @@ const Products = lazy(() => import('../pages/Products'));
 const Settings = lazy(() => import('../pages/Settings'));
 const User = lazy(() => import('../pages/User'));
 
-export default function Router() {
-  return useRoutes([
-    {
-      path: '/',
-      element: (
-        <Suspense fallback={null}>
-          <Layout />
-        </Suspense>
-      ),
-      children: [
-        { index: true, element: <Navigate to="/dashboard" replace /> },
-        { path: 'dashboard', element: <Dashboard /> },
-        { path: 'form', element: <Form /> },
-        { path: 'form/:id', element: <Form /> },
-        { path: 'history', element: <History /> },
-        { path: 'parties', element: <Parties /> },
-        { path: 'parties/:id', element: <PartyStatement /> },
-        { path: 'products', element: <Products /> },
-        { path: 'analytics', element: <Analytics /> },
-        { path: 'assistant', element: <Assistant /> },
-        { path: 'user', element: <User /> },
-        { path: 'settings', element: <Settings /> },
-        { path: 'about', element: <About /> },
-        { path: '*', element: <Navigate to="/dashboard" replace /> },
-      ],
-    },
-  ]);
-}
+export const routes = [
+  {
+    path: '/',
+    element: (
+      <Suspense fallback={null}>
+        <Layout />
+      </Suspense>
+    ),
+    children: [
+      { index: true, element: <Navigate to="/dashboard" replace /> },
+      { path: 'dashboard', element: <Dashboard /> },
+      { path: 'form', element: <Form /> },
+      { path: 'form/:id', element: <Form /> },
+      { path: 'history', element: <History /> },
+      { path: 'parties', element: <Parties /> },
+      { path: 'parties/:id', element: <PartyStatement /> },
+      { path: 'products', element: <Products /> },
+      { path: 'analytics', element: <Analytics /> },
+      { path: 'assistant', element: <Assistant /> },
+      { path: 'user', element: <User /> },
+      { path: 'settings', element: <Settings /> },
+      { path: 'about', element: <About /> },
+      { path: '*', element: <Navigate to="/dashboard" replace /> },
+    ],
+  },
+];

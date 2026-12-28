@@ -5,6 +5,7 @@ import { useNavigate } from 'react-router-dom';
 import DeleteModal from '../../components/DeleteModal';
 import Money from '../../components/Money';
 import { useToast } from '../../components/Toast';
+import UnsavedGuard from '../../components/UnsavedGuard';
 import { Button, PageHeader, StatusBadge } from '../../components/ui';
 import { useAction } from '../../components/useAction';
 import { shortcutLabel, useShortcut } from '../../components/useShortcut';
@@ -37,10 +38,12 @@ export default function EntryEditor({ partyList, productList, entry: loaded, dra
   const toast = useToast();
   const navigate = useNavigate();
   const [entry, setEntry] = useState(loaded);
-  const [fields, setFields] = useState(() => (loaded || draft ? fieldsOf(loaded ?? draft) : newFields()));
+  const [blank] = useState(newFields);
+  const [fields, setFields] = useState(() => (loaded || draft ? fieldsOf(loaded ?? draft) : blank));
   const [created, setCreated] = useState(false);
   const [dialog, setDialog] = useState(null);
-  const changed = Boolean(entry) && isChanged(fields, entry);
+  const unsaved = isChanged(fields, entry ? fieldsOf(entry) : blank);
+  const changed = Boolean(entry) && unsaved;
   const saved = Boolean(entry) && !changed;
 
   const { run: save, busy } = useAction(async () => {
@@ -114,13 +117,14 @@ export default function EntryEditor({ partyList, productList, entry: loaded, dra
         </div>
         {entry && <Payments entry={entry} onChange={setEntry} />}
       </div>
+      <UnsavedGuard when={unsaved} />
       {dialog === 'whatsapp' && <WhatsappModal entry={entry} onClose={() => setDialog(null)} />}
       {dialog === 'delete' && (
         <DeleteModal
           title={`Delete bill #${entry.id}?`}
           message="The entry and all payments recorded on it will be deleted. This cannot be undone."
           remove={() => window.UserAPI.entries.remove(entry.id)}
-          onDeleted={() => navigate('/history')}
+          onDeleted={() => navigate('/history', { replace: true })}
           onClose={() => setDialog(null)}
         />
       )}

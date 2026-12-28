@@ -34,7 +34,7 @@ export default function Layout() {
       <Titlebar />
       <div className="flex min-h-0 flex-1">
         <Sidebar />
-        <main ref={main} className="mb-2 mr-2 min-w-0 flex-1 overflow-y-auto overflow-x-hidden rounded bg-paper p-[var(--gutter)]">
+        <main ref={main} className="mb-2 mr-2 min-w-0 flex-1 overflow-y-auto overflow-x-hidden scroll-pb-40 rounded bg-paper p-[var(--gutter)]">
           <ErrorBoundary key={pathname}>
             <Suspense fallback={<Loading />}>
               <Outlet />

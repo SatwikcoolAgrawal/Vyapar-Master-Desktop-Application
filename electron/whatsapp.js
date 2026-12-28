@@ -21,7 +21,7 @@ const maybeSent = (what) => `The ${what} may still have been delivered, so check
 const POLLS = {
   purchase: { ask: 'can you confirm this order?', options: ['Confirmed', 'Need a change', 'Please call me'] },
   sale: { ask: 'did you receive it?', options: ['Received, thank you', 'Query about this bill', 'Please call me'] },
-  reminder: { ask: 'when can we expect the payment?', options: ['Paid already', 'Will pay by due date', 'Please call me'] },
+  reminder: { ask: 'when can we expect the payment?', options: ['Paid already', 'Will pay soon', 'Please call me'] },
 };
 
 function withCountryCode(digits, countryCode) {
