@@ -29,7 +29,9 @@
       "build/**/*",
       "electron/**/*",
       "models/**/*",
-      "package.json"
+      "package.json",
+      "!node_modules/better-sqlite3/{deps,src}/**",
+      "!node_modules/better-sqlite3/binding.gyp"
     ],
     "directories": {
       "buildResources": "public",
@@ -56,6 +58,15 @@
     "linux": {
       "target": "deb",
       "icon": "public/logo512x512.png"
+    },
+    "npmRebuild": false,
+    "electronFuses": {
+      "runAsNode": false,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false,
+      "enableEmbeddedAsarIntegrityValidation": true,
+      "onlyLoadAppFromAsar": true,
+      "resetAdHocDarwinSignature": true
     }
   },
   "dependencies": {
