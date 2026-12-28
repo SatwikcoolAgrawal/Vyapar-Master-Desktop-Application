@@ -1,0 +1,299 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { fillPeriods } from '../src/components/SalesPurchasesChart';
+import { ToastProvider } from '../src/components/Toast';
+import Router from '../src/routes';
+
+vi.mock('react-apexcharts', () => ({ default: () => null }));
+
+const party = { id: 3, name: 'Ram Traders', phone: '9876543210', address: '', receivablePaise: 0, payablePaise: 0, entryCount: 1 };
+const product = { id: 4, name: 'Feruza', unit: 'kg', unitPricePaise: 1250 };
+const entry = {
+  id: 5,
+  type: 'sale',
+  partyId: 3,
+  partyName: 'Ram Traders',
+  partyPhone: '9876543210',
+  productId: 4,
+  productName: 'Feruza',
+  unit: 'kg',
+  quantity: 2,
+  unitPricePaise: 1250,
+  loadingChargePaise: 0,
+  totalPaise: 2500,
+  paidPaise: 1000,
+  balancePaise: 1500,
+  status: 'partial',
+  orderDate: '2026-01-10',
+  dueDate: null,
+  dispatchDate: null,
+  deliveryLocation: '',
+  contactName: '',
+  contactPhone: '',
+  notes: '',
+  payments: [{ id: 9, entryId: 5, amountPaise: 1000, paidOn: '2026-01-11', method: 'upi', note: '' }],
+};
+
+const emptyApi = () => ({
+  parties: { list: vi.fn(async () => []), statement: vi.fn(async () => ({ party, lines: [] })), save: vi.fn(), remove: vi.fn() },
+  products: { list: vi.fn(async () => []), save: vi.fn(), remove: vi.fn() },
+  entries: {
+    list: vi.fn(async () => ({ rows: [], count: 0, salePaise: 0, purchasePaise: 0, receivablePaise: 0, payablePaise: 0 })),
+    get: vi.fn(async () => entry),
+    save: vi.fn(async () => entry),
+    remove: vi.fn(async () => true),
+  },
+  payments: { add: vi.fn(async () => entry), remove: vi.fn(async () => entry) },
+  reports: {
+    dashboard: vi.fn(async () => ({
+      month: { from: '2026-01-01', to: '2026-01-10', salePaise: 0, purchasePaise: 0, count: 0 },
+      receivablePaise: 0,
+      payablePaise: 0,
+      overdueCount: 0,
+      series: [],
+      recentSales: [],
+      recentPurchases: [],
+      pending: [],
+    })),
+    analytics: vi.fn(async () => ({ totals: { salePaise: 0, purchasePaise: 0, count: 0 }, monthly: [], topProducts: [], topParties: [] })),
+  },
+  files: { exportCsv: vi.fn(async () => ({ saved: false })), backup: vi.fn(), restore: vi.fn() },
+  settings: {
+    get: vi.fn(async () => ({
+      businessName: '',
+      businessPhone: '',
+      businessAddress: '',
+      countryCode: '91',
+      whatsappUrl: '',
+      whatsappSession: 'default',
+      aiUrl: '',
+      aiModel: '',
+      hasWhatsappApiKey: false,
+      hasAiApiKey: false,
+    })),
+    save: vi.fn(async () => ({})),
+  },
+  whatsapp: { status: vi.fn(async () => ({})), preview: vi.fn(async () => ({ to: '919876543210', text: 'Bill No. 5' })), send: vi.fn(async () => ({})) },
+  assistant: { ask: vi.fn() },
+  app: { info: vi.fn(async () => ({ name: 'vyapar-master', version: '1.0.1' })) },
+});
+
+const open = (path) =>
+  render(
+    <ToastProvider>
+      <MemoryRouter initialEntries={[path]}>
+        <Router />
+      </MemoryRouter>
+    </ToastProvider>,
+  );
+
+const type = (label, value) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+
+beforeEach(() => {
+  window.UserAPI = emptyApi();
+  // jsdom has no modal dialogs.
+  HTMLDialogElement.prototype.showModal ??= function showModal() {
+    this.open = true;
+  };
+});
+
+afterEach(cleanup);
+
+test('a double click saves one entry, with rupees converted to paise', async () => {
+  window.UserAPI.parties.list.mockResolvedValue([party]);
+  window.UserAPI.products.list.mockResolvedValue([product]);
+  open('/form');
+
+  await screen.findByLabelText(/^Party/);
+  type(/^Party/, '3');
+  type(/^Product/, '4');
+  expect(screen.getByLabelText(/^Rate/).value).toBe('12.5');
+  type(/^Quantity \(kg\)/, '2.5');
+  type(/^Rate/, '19.99');
+  type(/^Loading charge/, '10.1');
+  type(/^Order date/, '2026-01-10');
+  expect(screen.getByText('₹60.08')).toBeTruthy();
+
+  const save = screen.getByRole('button', { name: 'Save entry' });
+  fireEvent.click(save);
+  fireEvent.click(save);
+
+  await screen.findByRole('heading', { name: 'Bill #5' });
+  expect(window.UserAPI.entries.save).toHaveBeenCalledTimes(1);
+  expect(window.UserAPI.entries.save).toHaveBeenCalledWith({
+    type: 'sale',
+    partyId: 3,
+    productId: 4,
+    quantity: 2.5,
+    unitPricePaise: 1999,
+    loadingChargePaise: 1010,
+    orderDate: '2026-01-10',
+    dueDate: null,
+    dispatchDate: null,
+    deliveryLocation: '',
+    contactName: '',
+    contactPhone: '',
+    notes: '',
+  });
+});
+
+test('adding a party inline selects it and keeps what was typed', async () => {
+  window.UserAPI.parties.save.mockResolvedValue({ id: 8, name: 'Sita Stores', phone: '', address: '' });
+  open('/form');
+  await screen.findByLabelText(/^Party/);
+  type('Notes', 'Fragile');
+  fireEvent.click(screen.getByRole('button', { name: 'Add new party' }));
+  const dialog = within(screen.getByRole('dialog'));
+  fireEvent.change(dialog.getByLabelText(/^Name/), { target: { value: 'Sita Stores' } });
+  fireEvent.click(dialog.getByRole('button', { name: 'Save' }));
+
+  await waitFor(() => expect(screen.getByLabelText(/^Party/).value).toBe('8'));
+  expect(window.UserAPI.parties.save).toHaveBeenCalledWith({ name: 'Sita Stores', phone: '', address: '' });
+  expect(screen.getByLabelText('Notes').value).toBe('Fragile');
+});
+
+test('opening a new entry from a saved bill clears the form', async () => {
+  window.UserAPI.parties.list.mockResolvedValue([party]);
+  window.UserAPI.products.list.mockResolvedValue([product]);
+  open('/form/5');
+  await screen.findByRole('heading', { name: 'Bill #5' });
+  expect(screen.getByLabelText(/^Quantity/).value).toBe('2');
+  fireEvent.click(within(screen.getByRole('navigation', { name: 'Main' })).getByRole('link', { name: 'New entry' }));
+  await screen.findByRole('heading', { name: 'New entry' });
+  expect(screen.getByLabelText(/^Quantity/).value).toBe('');
+});
+
+test('an assistant draft fills a new entry, keeps its rate and is not saved', async () => {
+  window.UserAPI.parties.save.mockResolvedValue({ id: 8, name: 'Sita Stores', phone: '', address: '' });
+  window.UserAPI.products.list.mockResolvedValue([product]);
+  const draft = {
+    type: 'purchase',
+    partyName: 'Sita Stores',
+    productId: 4,
+    productName: 'Feruza',
+    unit: 'kg',
+    quantity: 3,
+    unitPricePaise: 9900,
+    loadingChargePaise: 0,
+    orderDate: '2026-01-10',
+    dueDate: null,
+    dispatchDate: null,
+    deliveryLocation: '',
+    contactName: '',
+    contactPhone: '',
+    notes: 'Urgent',
+  };
+  open({ pathname: '/form', state: { draft } });
+
+  expect((await screen.findByLabelText(/^Rate/)).value).toBe('99');
+  expect(screen.getByLabelText(/^Product/).value).toBe('4');
+  expect(screen.getByLabelText(/^Party/).value).toBe('');
+  expect(screen.getByRole('radio', { name: 'Purchase' }).checked).toBe(true);
+  expect(screen.queryByRole('button', { name: 'Add this product' })).toBeNull();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Add this party' }));
+  const dialog = within(screen.getByRole('dialog'));
+  expect(dialog.getByLabelText(/^Name/).value).toBe('Sita Stores');
+  fireEvent.click(dialog.getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(screen.getByLabelText(/^Party/).value).toBe('8'));
+  expect(screen.queryByRole('button', { name: 'Add this party' })).toBeNull();
+  expect(screen.getByLabelText(/^Rate/).value).toBe('99');
+  expect(window.UserAPI.entries.save).not.toHaveBeenCalled();
+
+  fireEvent.click(within(screen.getByRole('navigation', { name: 'Main' })).getByRole('link', { name: 'New entry' }));
+  await waitFor(() => expect(screen.getByLabelText('Notes').value).toBe(''));
+});
+
+test('a payment defaults to the balance and is sent in paise', async () => {
+  open('/form/5');
+  expect((await screen.findByLabelText(/^Amount/)).value).toBe('15');
+  type(/^Amount/, '4.35');
+  fireEvent.click(screen.getByRole('button', { name: 'Add payment' }));
+  await waitFor(() =>
+    expect(window.UserAPI.payments.add).toHaveBeenCalledWith(expect.objectContaining({ entryId: 5, amountPaise: 435, method: 'cash', note: '' })),
+  );
+});
+
+test('a WhatsApp message is sent only after Send, with the edited text', async () => {
+  open('/form/5');
+  fireEvent.click(await screen.findByRole('button', { name: 'WhatsApp' }));
+  const message = await screen.findByLabelText('Message');
+  await waitFor(() => expect(message.value).toBe('Bill No. 5'));
+  type('Message', 'Namaste');
+  expect(window.UserAPI.whatsapp.send).not.toHaveBeenCalled();
+  const send = screen.getByRole('button', { name: 'Send' });
+  fireEvent.click(send);
+  fireEvent.click(send);
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(window.UserAPI.whatsapp.send).toHaveBeenCalledTimes(1);
+  expect(window.UserAPI.whatsapp.send).toHaveBeenCalledWith({ entryId: 5, text: 'Namaste' });
+});
+
+test('history filters and paging reach entries.list', async () => {
+  const { list } = window.UserAPI.entries;
+  list.mockResolvedValue({ rows: [entry], count: 60, salePaise: 700000, purchasePaise: 500000, receivablePaise: 300000, payablePaise: 200000 });
+  open('/history');
+  fireEvent.click(await screen.findByRole('button', { name: 'Next' }));
+  for (const amount of ['₹7,000.00', '₹5,000.00', '₹3,000.00', '₹2,000.00']) expect(screen.getByText(amount)).toBeTruthy();
+  await waitFor(() => expect(list).toHaveBeenLastCalledWith({ limit: 25, offset: 25 }));
+
+  type('Search', 'ram');
+  type('Type', 'sale');
+  type('Status', 'overdue');
+  type('From', '2026-01-01');
+  type('To', '2026-01-31');
+  const filter = { search: 'ram', type: 'sale', status: 'overdue', from: '2026-01-01', to: '2026-01-31' };
+  await waitFor(() => expect(list).toHaveBeenLastCalledWith({ ...filter, limit: 25, offset: 0 }));
+
+  fireEvent.click(screen.getByRole('button', { name: 'Export CSV' }));
+  await waitFor(() => expect(window.UserAPI.files.exportCsv).toHaveBeenCalledWith(filter));
+});
+
+test('the business profile saves only its own keys', async () => {
+  open('/user');
+  await screen.findByLabelText('Business name');
+  type('Business name', 'Agrawal Traders');
+  fireEvent.click(screen.getByRole('button', { name: 'Save profile' }));
+  await waitFor(() =>
+    expect(window.UserAPI.settings.save).toHaveBeenCalledWith({
+      businessName: 'Agrawal Traders',
+      businessPhone: '',
+      businessAddress: '',
+      countryCode: '91',
+    }),
+  );
+});
+
+test('missing days appear as zero in the chart', () => {
+  const sale = { period: '2026-02-28', salePaise: 100, purchasePaise: 0 };
+  expect(fillPeriods([sale], { from: '2026-02-27', to: '2026-03-01' }, 10)).toEqual([
+    { period: '2026-02-27', salePaise: 0, purchasePaise: 0 },
+    sale,
+    { period: '2026-03-01', salePaise: 0, purchasePaise: 0 },
+  ]);
+});
+
+test.each([
+  ['/dashboard', 'Dashboard'],
+  ['/form', 'New entry'],
+  ['/form/5', 'Bill #5'],
+  ['/history', 'History'],
+  ['/parties', 'Parties'],
+  ['/parties/3', 'Ram Traders'],
+  ['/products', 'Products'],
+  ['/analytics', 'Analytics'],
+  ['/user', 'Business profile'],
+  ['/about', 'About'],
+])('%s renders with empty data', async (path, heading) => {
+  open(path);
+  expect(await screen.findByRole('heading', { level: 1, name: heading })).toBeTruthy();
+  await waitFor(() => expect(screen.queryByText('Loading…')).toBeNull());
+  expect(screen.queryByText('This could not be loaded')).toBeNull();
+});
+
+test.each(['/assistant', '/settings'])('%s renders without throwing', async (path) => {
+  open(path);
+  await waitFor(() => expect(screen.getByRole('main').textContent).not.toMatch(/^(Loading…)?$/));
+});

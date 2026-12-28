@@ -1,11 +1,143 @@
-import React from 'react'
+import { useEffect, useState } from 'react';
+import { useLocation } from 'react-router-dom';
+import EntryTable from '../components/EntryTable';
+import { useToast } from '../components/Toast';
+import { Button, Card, EmptyState, Field, LinkButton, Loadable, PageHeader, Stat, StatGrid } from '../components/ui';
+import { useAction } from '../components/useAction';
+import { formatMoney } from '../lib/format';
+import { useApi } from '../lib/useApi';
 
-function Dashboard() {
-  return (
-    <div>
-      Hello from Dashboard
-    </div>
-  )
+const PAGE_SIZE = 25;
+const SEARCH_DELAY_MS = 250;
+const NO_FILTERS = { search: '', type: '', status: '', from: '', to: '' };
+const COLUMNS = ['bill', 'date', 'type', 'party', 'product', 'total', 'balance', 'due', 'status'];
+
+const withoutBlanks = (filters) => Object.fromEntries(Object.entries(filters).filter(([, value]) => value));
+
+function useDebounced(value, delay) {
+  const [settled, setSettled] = useState(value);
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(value), delay);
+    return () => clearTimeout(timer);
+  }, [value, delay]);
+  return settled;
 }
 
-export default Dashboard;
+function Filters({ filters, onChange }) {
+  const bind = (name) => ({ value: filters[name], onChange: (event) => onChange({ ...filters, [name]: event.target.value }) });
+  return (
+    <Card className="mb-4">
+      <div role="search" className="grid grid-cols-[repeat(auto-fit,minmax(9rem,1fr))] items-end gap-3">
+        <Field label="Search" type="search" maxLength={120} placeholder="Party, product, note or bill no." className="col-span-full lg:col-span-2" {...bind('search')} />
+        <Field label="Type" as="select" {...bind('type')}>
+          <option value="">All</option>
+          <option value="sale">Sale</option>
+          <option value="purchase">Purchase</option>
+        </Field>
+        <Field label="Status" as="select" {...bind('status')}>
+          <option value="">All</option>
+          <option value="pending">Pending (any balance)</option>
+          <option value="unpaid">Unpaid</option>
+          <option value="partial">Partly paid</option>
+          <option value="overdue">Overdue</option>
+          <option value="paid">Paid</option>
+        </Field>
+        <Field label="From" type="date" max={filters.to || undefined} {...bind('from')} />
+        <Field label="To" type="date" min={filters.from || undefined} {...bind('to')} />
+        <Button variant="secondary" onClick={() => onChange(NO_FILTERS)}>
+          Clear filters
+        </Button>
+      </div>
+    </Card>
+  );
+}
+
+function Pager({ page, count, onPage }) {
+  const first = page * PAGE_SIZE + 1;
+  const last = Math.min(count, first + PAGE_SIZE - 1);
+  return (
+    <nav aria-label="Pages" className="mt-3 flex items-center justify-between gap-3 text-sm text-slate-600">
+      <p role="status" className="tabular-nums">
+        {first}–{last} of {count}
+      </p>
+      <div className="flex gap-2">
+        <Button variant="secondary" disabled={page === 0} onClick={() => onPage(page - 1)}>
+          Previous
+        </Button>
+        <Button variant="secondary" disabled={last >= count} onClick={() => onPage(page + 1)}>
+          Next
+        </Button>
+      </div>
+    </nav>
+  );
+}
+
+function Results({ result, page, onPage, filtered }) {
+  if (!result.count) {
+    return (
+      <Card>
+        {filtered ? (
+          <EmptyState title="No entries match" message="Change or clear the filters to see more." />
+        ) : (
+          <EmptyState title="No entries yet" message="Sales and purchases you record will be listed here.">
+            <LinkButton to="/form">New entry</LinkButton>
+          </EmptyState>
+        )}
+      </Card>
+    );
+  }
+  return (
+    <>
+      <StatGrid>
+        <Stat label="Sales" value={formatMoney(result.salePaise)} />
+        <Stat label="Purchases" value={formatMoney(result.purchasePaise)} />
+        <Stat label="To receive" value={formatMoney(result.receivablePaise)} hint="Unpaid on these sales" />
+        <Stat label="To pay" value={formatMoney(result.payablePaise)} hint="Unpaid on these purchases" />
+      </StatGrid>
+      <Card>
+        <EntryTable label="Entries" rows={result.rows} columns={COLUMNS} />
+        <Pager page={page} count={result.count} onPage={onPage} />
+      </Card>
+    </>
+  );
+}
+
+export default function History() {
+  const toast = useToast();
+  const { state: linkedFilters } = useLocation();
+  const [{ filters, page }, setView] = useState({ filters: { ...NO_FILTERS, ...linkedFilters }, page: 0 });
+  const search = useDebounced(filters.search, SEARCH_DELAY_MS);
+  const filter = withoutBlanks({ ...filters, search });
+  const request = useApi(
+    () => window.UserAPI.entries.list({ ...filter, limit: PAGE_SIZE, offset: page * PAGE_SIZE }),
+    [search, filters.type, filters.status, filters.from, filters.to, page],
+  );
+  const exporting = useAction(async () => {
+    const { saved, path, count } = await window.UserAPI.files.exportCsv(withoutBlanks(filters));
+    if (saved) toast.success(`Exported ${count} entries to ${path}`);
+  }, toast.error);
+
+  return (
+    <>
+      <PageHeader title="History" description="Every sale and purchase you have recorded">
+        <Button variant="secondary" disabled={exporting.busy || !request.data?.count} onClick={exporting.run}>
+          Export CSV
+        </Button>
+        <LinkButton to="/form">New entry</LinkButton>
+      </PageHeader>
+      <Filters filters={filters} onChange={(next) => setView({ filters: next, page: 0 })} />
+      <div aria-busy={request.loading}>
+        <Loadable request={request}>
+          {(result) => (
+            <Results
+              result={result}
+              page={page}
+              onPage={(next) => setView({ filters, page: next })}
+              filtered={Object.keys(filter).length > 0}
+            />
+          )}
+        </Loadable>
+      </div>
+    </>
+  );
+}

@@ -117,8 +117,10 @@ function createLedger(db) {
     const summary = db
       .select({
         count: sql`count(*)`.mapWith(Number),
-        totalPaise: sql`coalesce(sum(${entries.totalPaise}), 0)`.mapWith(Number),
-        balancePaise: sql`coalesce(sum(${balance}), 0)`.mapWith(Number),
+        salePaise: total('sale', entries.totalPaise).mapWith(Number),
+        purchasePaise: total('purchase', entries.totalPaise).mapWith(Number),
+        receivablePaise: total('sale', balance).mapWith(Number),
+        payablePaise: total('purchase', balance).mapWith(Number),
       })
       .from(entries)
       .innerJoin(parties, eq(entries.partyId, parties.id))

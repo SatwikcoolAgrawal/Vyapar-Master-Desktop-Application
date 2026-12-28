@@ -1,80 +1,87 @@
-import React, { useState,useEffect } from 'react'
-import { FaRupeeSign } from "react-icons/fa";
-import Visualization from './Visualization';
-import {EntriesVertical,EntriesHorizontal} from './Entries';
-import './dashboard.css'
+import { Link } from 'react-router-dom';
+import EntryTable from '../../components/EntryTable';
+import SalesPurchasesChart, { fillPeriods } from '../../components/SalesPurchasesChart';
+import { Card, EmptyState, LinkButton, Loadable, PageHeader, Stat, StatGrid } from '../../components/ui';
+import { formatMoney } from '../../lib/format';
+import { useApi } from '../../lib/useApi';
 
+const RECENT_COLUMNS = ['bill', 'date', 'party', 'total', 'status'];
+const PENDING_COLUMNS = ['bill', 'type', 'party', 'product', 'due', 'balance', 'status'];
 
-function History() {
-  const [purchase,setPurchase]=useState(40000);
-  const [sell,setSell]=useState(30000);
-  const [entry,setEntry]=useState('purchase');
-
-  useEffect(() => {
-    window.UserAPI.getPurchaseTotal().then((result)=>{
-      setPurchase(result);
-      console.log(result)
-    }
-    );
-    return () => {
-      return 0;
-    }
-  }, [])
-  
-
+function EntriesCard({ title, rows, columns, filter, emptyMessage }) {
+  const viewAll = (
+    <Link to="/history" state={filter} aria-label={`View all: ${title}`} className="text-sm font-medium text-teal-800 hover:underline">
+      View all
+    </Link>
+  );
   return (
-    <div className='p-8 flex-grow bg-slate-700 duration-150'>
-      <div className="flex flex-col max-h-full">
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 h-1/5 text-center">
-          <div className='px-2 py-4 shadow-md rounded bg-slate-100' onClick={()=>setEntry('sell')}>
-            <div className="flex h-full justify-evenly align-top" >
-              <div className='flex-grow flex justify-center'>
-              <FaRupeeSign  className=" text-red-500 h-full text-6xl"/>
-              </div>
-              <div className='text-left my-auto flex-grow'>
-              <p className='text-md text-red-700'>Sell</p>
-              
-              <p className='text-4xl'>{sell}</p>
-              </div> 
-            </div>  
-          </div>
-          <div className='px-2 py-4 shadow-md rounded bg-slate-100' onClick={()=>setEntry('purchase')}> 
-          <div className="flex h-full justify-evenly align-middle">
-              <div className='flex-grow flex justify-center'>
-              <FaRupeeSign  className="text-green-500 h-full text-6xl"/>
-              </div>
-              <div className='text-left my-auto flex-grow'>
-              <p className='text-md text-green-700'>purchase</p>
-              
-              <p className='text-4xl'>{purchase}</p>
-              </div> 
-            </div>  
-          </div>
-        </div>
-        <div className="grid grid-cols-1 sm:grid-cols-12 sm:grid-rows-4 gap-4 text-center mt-7 h-4/5 duration-150">
-          <div className='px-2 py-4 shadow-md rounded bg-slate-100 col-span-7 row-span-3'>
-            <Visualization entry={entry}/>
-          </div>
-          <div className='col-span-5 row-span-4 duration-150'>
-            <div className=' grid grid-rows-2 gap-y-2 h-full'>
-              <div className='overflow-auto shadow-md max-h-56 lg:max-h-72 scrollable relative'>
-                <div className='sticky top-0 py-1 bg-slate-800 shadow-md text-white'> Purchase Trades </div>
-                <EntriesVertical color={"green"}/>
-              </div>
-              <div className=' shadow-md overflow-auto max-h-56 lg:max-h-72 scrollable relative'>
-                <div className='sticky top-0 py-1 bg-slate-800 shadow-md text-white'> Selling Trades </div>
-                <EntriesVertical color={"red"}/>
-              </div>
-            </div>
-            </div>
-          <div className='shadow-md  col-span-7 overflow-auto relative scrollable'>
-          <div className='sticky top-0 right-0 py-1 bg-slate-800 shadow-md text-white'> Pending Trades </div>
-                <EntriesHorizontal/>
-            </div>
-        </div>
-      </div>
-    </div>
-  )
+    <Card title={title} action={rows.length > 0 && viewAll}>
+      {rows.length ? <EntryTable label={title} rows={rows} columns={columns} /> : <p className="py-6 text-center text-sm text-slate-600">{emptyMessage}</p>}
+    </Card>
+  );
 }
 
-export default History
+function FirstRun() {
+  return (
+    <Card>
+      <EmptyState
+        title="Your ledger is empty"
+        message="Record your first sale or purchase. You can add the party and the product while you fill in the entry."
+      >
+        <LinkButton to="/form">Record first entry</LinkButton>
+        <LinkButton to="/user" variant="secondary">
+          Set up business profile
+        </LinkButton>
+      </EmptyState>
+    </Card>
+  );
+}
+
+function Overview({ report }) {
+  const { month, series, receivablePaise, payablePaise, overdueCount, recentSales, recentPurchases, pending } = report;
+  return (
+    <>
+      <StatGrid>
+        <Stat label="Sales this month" value={formatMoney(month.salePaise)} />
+        <Stat label="Purchases this month" value={formatMoney(month.purchasePaise)} />
+        <Stat label="Amount to receive" value={formatMoney(receivablePaise)} hint="Unpaid on sales" />
+        <Stat label="Amount to pay" value={formatMoney(payablePaise)} hint="Unpaid on purchases" />
+        <Stat label="Overdue bills" value={overdueCount} hint="Past their due date" />
+      </StatGrid>
+      <div className="grid gap-4 [&>*]:min-w-0 xl:grid-cols-2">
+        <Card title="Sales and purchases this month, by day" className="xl:col-span-2">
+          {series.length ? (
+            <SalesPurchasesChart rows={fillPeriods(series, month, 10)} />
+          ) : (
+            <p className="py-6 text-center text-sm text-slate-600">No entries this month yet.</p>
+          )}
+        </Card>
+        <EntriesCard title="Recent sales" rows={recentSales} columns={RECENT_COLUMNS} filter={{ type: 'sale' }} emptyMessage="No sales recorded yet." />
+        <EntriesCard
+          title="Recent purchases"
+          rows={recentPurchases}
+          columns={RECENT_COLUMNS}
+          filter={{ type: 'purchase' }}
+          emptyMessage="No purchases recorded yet."
+        />
+        <div className="xl:col-span-2">
+          <EntriesCard title="Pending bills" rows={pending} columns={PENDING_COLUMNS} filter={{ status: 'pending' }} emptyMessage="Every bill is fully paid." />
+        </div>
+      </div>
+    </>
+  );
+}
+
+export default function Dashboard() {
+  const request = useApi(() => window.UserAPI.reports.dashboard());
+  return (
+    <>
+      <PageHeader title="Dashboard" description="How the business stands today">
+        <LinkButton to="/form">New entry</LinkButton>
+      </PageHeader>
+      <Loadable request={request}>
+        {(report) => (report.recentSales.length || report.recentPurchases.length ? <Overview report={report} /> : <FirstRun />)}
+      </Loadable>
+    </>
+  );
+}

@@ -101,8 +101,12 @@ function createFiles({ ledger, databaseFile, getWindow }) {
     const staged = `${databaseFile}.restoring`;
     await fs.promises.copyFile(source, staged);
     ledger.close();
-    for (const suffix of ['-wal', '-shm']) fs.rmSync(`${databaseFile}${suffix}`, { force: true });
-    fs.renameSync(staged, databaseFile);
+    try {
+      for (const suffix of ['-wal', '-shm']) fs.rmSync(`${databaseFile}${suffix}`, { force: true });
+      fs.renameSync(staged, databaseFile);
+    } catch (error) {
+      dialog.showErrorBox('The backup could not be restored', `Your current ledger was kept. The app will restart.\n\n${error.message}`);
+    }
     app.relaunch();
     app.exit(0);
     return { restored: true };

@@ -66,8 +66,9 @@ test('filters treat search text literally and page through results', () => {
   expect(find({ search: '%x' }).count).toBe(0);
   expect(find({ search: "' OR 1=1 --" }).count).toBe(0);
   expect(find({ status: 'overdue' }).count).toBe(0);
-  expect(find({ limit: 2 })).toMatchObject({ count: 3, totalPaise: 25525 * 3 });
-  expect(find({ limit: 2, offset: 2 }).rows.map((row) => row.orderDate)).toEqual(['2026-02-01']);
+  ledger.saveEntry(entry({ type: 'purchase', quantity: 1, loadingChargePaise: 0 }));
+  expect(find({ limit: 2 })).toMatchObject({ count: 4, salePaise: 25525 * 3, purchasePaise: 10010, receivablePaise: 25525 * 3, payablePaise: 10010 });
+  expect(find({ limit: 2, offset: 2 }).rows.map((row) => row.orderDate)).toEqual(['2026-02-01', '2026-01-10']);
 });
 
 test('analytics groups by month and ranks sales only', () => {

@@ -1,3 +1,91 @@
+import { useState } from 'react';
+import { Link } from 'react-router-dom';
+import DeleteModal from '../components/DeleteModal';
+import PartyModal from '../components/PartyModal';
+import RowActions from '../components/RowActions';
+import { Button, Card, Cell, EmptyState, Field, Loadable, PageHeader, Table } from '../components/ui';
+import { formatMoney } from '../lib/format';
+import { useApi } from '../lib/useApi';
+
+const COLUMNS = [
+  { key: 'name', label: 'Name' },
+  { key: 'phone', label: 'Phone' },
+  { key: 'receivable', label: 'They owe you', numeric: true },
+  { key: 'payable', label: 'You owe them', numeric: true },
+  { key: 'entries', label: 'Entries', numeric: true },
+  { key: 'actions', label: 'Actions', hidden: true },
+];
+
+const matches = (party, search) => `${party.name} ${party.phone} ${party.address}`.toLowerCase().includes(search.trim().toLowerCase());
+
+function PartyTable({ parties, onEdit, onDelete }) {
+  return (
+    <Table label="Parties" columns={COLUMNS}>
+      {parties.map((party) => (
+        <tr key={party.id} className="relative hover:bg-slate-50">
+          <Cell className="min-w-40 break-words">
+            <Link to={`/parties/${party.id}`} className="font-medium text-teal-800 after:absolute after:inset-0">
+              {party.name}
+            </Link>
+          </Cell>
+          <Cell className="whitespace-nowrap">{party.phone || '–'}</Cell>
+          <Cell numeric>{formatMoney(party.receivablePaise)}</Cell>
+          <Cell numeric>{formatMoney(party.payablePaise)}</Cell>
+          <Cell numeric>{party.entryCount}</Cell>
+          <Cell>
+            <RowActions name={party.name} onEdit={() => onEdit(party)} onDelete={() => onDelete(party)} />
+          </Cell>
+        </tr>
+      ))}
+    </Table>
+  );
+}
+
 export default function Parties() {
-  return null;
+  const request = useApi(() => window.UserAPI.parties.list());
+  const [search, setSearch] = useState('');
+  const [editing, setEditing] = useState(null);
+  const [deleting, setDeleting] = useState(null);
+
+  const closeAndReload = () => {
+    setEditing(null);
+    setDeleting(null);
+    request.reload();
+  };
+
+  return (
+    <>
+      <PageHeader title="Parties" description="Customers and suppliers, and what is outstanding with each">
+        <Button onClick={() => setEditing({})}>Add party</Button>
+      </PageHeader>
+      <Loadable request={request}>
+        {(parties) => {
+          const shown = parties.filter((party) => matches(party, search));
+          if (!parties.length) {
+            return (
+              <Card>
+                <EmptyState title="No parties yet" message="Add the people and businesses you sell to or buy from." />
+              </Card>
+            );
+          }
+          return (
+            <Card>
+              <Field label="Search" type="search" placeholder="Name, phone or address" className="mb-3 max-w-xs" value={search} onChange={(event) => setSearch(event.target.value)} />
+              {shown.length ? <PartyTable parties={shown} onEdit={setEditing} onDelete={setDeleting} /> : <EmptyState title="No parties match" />}
+            </Card>
+          );
+        }}
+      </Loadable>
+      {editing && <PartyModal party={editing.id ? editing : undefined} onSaved={closeAndReload} onClose={() => setEditing(null)} />}
+      {deleting && (
+        <DeleteModal
+          title={`Delete ${deleting.name}?`}
+          message="A party can only be deleted when it has no entries. This cannot be undone."
+          remove={() => window.UserAPI.parties.remove(deleting.id)}
+          onDeleted={closeAndReload}
+          onClose={() => setDeleting(null)}
+        />
+      )}
+    </>
+  );
 }
