@@ -75,13 +75,21 @@ WAHA automates WhatsApp Web. It is not an official WhatsApp service. Sending in 
 
 ## AI assistant
 
-The assistant works with any server that has an OpenAI-compatible API and a model that can use tools. To run it on your own computer:
+The assistant is built in. Open **Assistant** and download its model once (1.26 GB). After that it works without internet, and your questions and ledger data stay on your computer. You do not need an account, an API key or any other program. It uses 1.5 to 3 GB of memory while it answers, and frees most of it after 5 minutes without a question.
 
-1. Install [Ollama](https://ollama.com) and run `ollama pull qwen3:4b`.
+The assistant is a small model and can misread a question or mix up who owes whom. So the app also shows the figures it looked up under each reply, as “From your ledger”, straight from your entries. If a reply has an amount that did not come from your ledger, the app says so below it.
+
+The model is [LFM3 1.7B](https://huggingface.co/LiquidAI/LFM3-1.7B-GGUF) by Liquid AI. Its licence allows business use free of charge up to a yearly revenue of 10 million US dollars. It runs on [llama.cpp](https://github.com/ggml-org/llama.cpp), which is part of the installer.
+
+### Use another server
+
+In **Settings**, choose **Another server** to use any server that has an OpenAI-compatible API and a model that can use tools. For example, with [Ollama](https://ollama.com):
+
+1. Run `ollama pull qwen3:4b`.
 2. In the Ollama app's settings, raise the context length to 16k or more. Long lists can be cut off at the default. A longer context uses more memory.
-3. In the app, open **Settings**, enter `http://localhost:11434/v1` as the address and `qwen3:4b` as the model, save, and click **Test connection**.
+3. Enter `http://localhost:11434/v1` as the address and `qwen3:4b` as the model, save, and click **Test connection**.
 
-Your questions, and the ledger data needed to answer them, go to the server you enter. With Ollama on this computer they stay here. With another company's server they go to that company.
+Your questions, and the ledger data needed to answer them, then go to the server you enter. With another company's server they go to that company.
 
 The assistant cannot save, change or delete anything. It drafts an entry and you save it.
 
@@ -91,6 +99,7 @@ You need Node 24.
 
 ```sh
 npm install
+npm run engine   # assistant engine, once
 npm run dev      # app with live reload
 npm test
 npm start        # build the pages, then run the app

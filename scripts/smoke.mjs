@@ -1,5 +1,5 @@
-// Starts each packaged app that this computer can run and fails unless it opens its database and shows a page.
-import { spawn } from 'node:child_process';
+// Starts each packaged app that this computer can run and fails unless it opens its database, shows a page and has a working assistant engine.
+import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -13,6 +13,11 @@ const LAYOUTS = {
   darwin: [process.arch === 'arm64' ? 'mac-arm64' : 'mac', 'vyapar-master.app/Contents/MacOS/vyapar-master'],
   win32: ['win-unpacked', 'vyapar-master.exe'],
   linux: ['linux-unpacked', 'vyapar-master'],
+};
+const ENGINES = {
+  darwin: '../Resources/engine/llama-server',
+  win32: 'resources/engine/llama-server.exe',
+  linux: 'resources/engine/llama-server',
 };
 
 async function pageReady() {
@@ -33,6 +38,7 @@ async function pageReady() {
 
 const executable = path.join(dist, ...LAYOUTS[process.platform]);
 if (!existsSync(executable)) throw new Error(`${executable} is missing. Found: ${readdirSync(dist).join(', ')}`);
+execFileSync(path.join(path.dirname(executable), ENGINES[process.platform]), ['--version'], { stdio: 'inherit', timeout: 60000 });
 
 const userData = mkdtempSync(path.join(tmpdir(), 'vyapar-smoke-'));
 const app = spawn(executable, [`--user-data-dir=${userData}`, `--remote-debugging-port=${PORT}`, ...(process.platform === 'linux' ? ['--no-sandbox'] : [])], { stdio: 'inherit' });
@@ -46,4 +52,4 @@ app.kill();
 await exited;
 rmSync(userData, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 if (!ready) throw new Error('The packaged app did not start');
-console.log(`${executable} starts`);
+console.log(`${executable} and its assistant engine start`);

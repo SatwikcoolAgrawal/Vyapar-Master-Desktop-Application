@@ -9,21 +9,11 @@ const moneyIn = { DEFAULT: '#0F7442', wash: '#E9F4EE' };
 const moneyOut = { DEFAULT: '#1F50B0', wash: '#EAF0FA' };
 const warn = { DEFAULT: '#9A4306', wash: '#FCF0E4' };
 
-// Old class names still used by Assistant, Settings and WhatsappModal. Delete this once they use the tokens above.
-const legacy = {
-  white: field,
-  slate: { 50: wash, 100: wash, 200: rule.DEFAULT, 300: rule.strong, 400: ink.faint, 500: ink.faint, 600: ink.soft, 700: ink.DEFAULT, 800: ink.DEFAULT, 900: ink.DEFAULT },
-  teal: { 50: wash, 500: thread, 700: ink.DEFAULT, 800: ink.DEFAULT },
-  emerald: { 50: moneyIn.wash, 800: moneyIn.DEFAULT },
-  amber: { 50: warn.wash, 900: warn.DEFAULT },
-  rose: { 50: warn.wash, 700: warn.DEFAULT, 800: warn.DEFAULT },
-};
-
 /** @type {import('tailwindcss').Config} */
 module.exports = {
   content: ['./index.html', './src/**/*.{js,jsx}'],
   theme: {
-    colors: { transparent: 'transparent', current: 'currentColor', cover, thread, ink, paper, field, wash, rule, in: moneyIn, out: moneyOut, warn, ...legacy },
+    colors: { transparent: 'transparent', current: 'currentColor', cover, thread, ink, paper, field, wash, rule, in: moneyIn, out: moneyOut, warn },
     borderRadius: { none: '0', sm: '2px', DEFAULT: '3px', md: '3px', lg: '4px', xl: '4px', full: '9999px' },
     fontFamily: {
       sans: ['Anek Latin Variable', 'system-ui', 'sans-serif'],

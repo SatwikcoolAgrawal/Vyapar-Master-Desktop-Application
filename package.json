@@ -17,6 +17,7 @@
     "start": "npm run build && electron .",
     "test": "vitest run",
     "db:generate": "drizzle-kit generate",
+    "engine": "node scripts/fetch-engine.mjs",
     "package": "npm run build && electron-builder --publish never",
     "smoke": "node scripts/smoke.mjs"
   },
@@ -75,7 +76,21 @@
       "category": "Office",
       "icon": "public/logo512x512.png"
     },
+    "deb": {
+      "recommends": [
+        "libappindicator3-1",
+        "libssl3",
+        "libgomp1"
+      ]
+    },
     "npmRebuild": false,
+    "beforePack": "./scripts/fetch-engine.mjs",
+    "extraResources": [
+      {
+        "from": "engine/${os}-${arch}",
+        "to": "engine"
+      }
+    ],
     "electronFuses": {
       "runAsNode": false,
       "enableNodeOptionsEnvironmentVariable": false,

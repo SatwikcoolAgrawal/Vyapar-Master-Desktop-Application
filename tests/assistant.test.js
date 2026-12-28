@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { createAssistant } from '../electron/assistant';
 import { openLedger } from '../models';
 import { entry as entrySchema } from '../models/validation';
@@ -16,6 +16,7 @@ let settings;
 let key;
 let party;
 let product;
+let model;
 
 const json = (status, body) => (response) => {
   response.writeHead(status, { 'Content-Type': 'application/json' });
@@ -27,7 +28,7 @@ const call = (name, args) =>
   message({ content: '', tool_calls: [{ id: `call_${name}`, type: 'function', function: { name, arguments: typeof args === 'string' ? args : JSON.stringify(args) } }] });
 
 const ask = (content = 'How is business?') =>
-  createAssistant({ ledger, config: { getPublic: () => settings, getSecret: () => key }, timeoutMs: 1000 }).ask({ messages: [{ role: 'user', content }] });
+  createAssistant({ ledger, config: { getPublic: () => settings, getSecret: () => key }, model, timeoutMs: 1000 }).ask({ messages: [{ role: 'user', content }] });
 const toolResult = (index = 1) => JSON.parse(requests[index].body.messages.at(-1).content);
 const counts = () => [ledger.listParties().length, ledger.listProducts().length, ledger.listEntries().count];
 
@@ -49,8 +50,9 @@ beforeEach(async () => {
     (replies.length > 1 ? replies.shift() : replies[0])(response);
   });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-  settings = { aiUrl: `http://127.0.0.1:${server.address().port}/v1`, aiModel: 'test-model' };
+  settings = { aiProvider: 'server', aiUrl: `http://127.0.0.1:${server.address().port}/v1`, aiModel: 'test-model' };
   key = '';
+  model = { start: vi.fn() };
 });
 
 afterEach(async () => {
@@ -82,20 +84,24 @@ test('the model is offered only read tools and the draft tool', async () => {
 
 test('search returns rupees with ledger totals split by type', async () => {
   replies = [call('search_entries', { party: 'ram traders', status: '', from: null }), say('Done')];
-  await expect(ask()).resolves.toEqual({ reply: 'Done' });
+  await expect(ask()).resolves.toEqual({
+    reply: 'Done',
+    facts: [{ title: 'Ram Traders', rows: [['Entries', '2'], ['Sales', '₹1,234.56'], ['Purchases', '₹50.00'], ['Owed to you', '₹1,234.56'], ['You owe', '₹50.00']] }],
+  });
+  expect(toolResult()).not.toHaveProperty('facts');
   expect(requests[1].body.messages.at(-1)).toMatchObject({ role: 'tool', tool_call_id: 'call_search_entries' });
   expect(toolResult()).toMatchObject({
     party: 'Ram Traders',
     matchingEntries: 2,
-    totals: { sales: '₹1,234.56', purchases: '₹50.00', receivable: '₹1,234.56', payable: '₹50.00' },
+    totals: { sales: '₹1,234.56', purchases: '₹50.00', partiesOweYou: '₹1,234.56', youOweParties: '₹50.00' },
   });
   expect(JSON.stringify(requests[1].body)).not.toContain('9876543210');
 });
 
 test.each([
-  ['business_summary', {}, { totalReceivable: '₹1,234.56', totalPayable: '₹50.00' }],
-  ['party_balances', { search: 'traders' }, { matchingParties: 1, totalReceivable: '₹1,234.56', parties: [{ name: 'Ram Traders' }] }],
-  ['party_statement', { party: 'traders' }, { party: 'Ram Traders', totalLines: 2, receivable: '₹1,234.56' }],
+  ['business_summary', {}, { partiesOweYou: '₹1,234.56', youOweParties: '₹50.00', lastMonth: { sales: '₹0.00' } }],
+  ['party_balances', { search: 'traders' }, { matchingParties: 1, partiesOweYou: '₹1,234.56', parties: [{ name: 'Ram Traders', owesYou: '₹1,234.56', youOwe: '₹50.00' }] }],
+  ['party_statement', { party: 'traders' }, { party: 'Ram Traders', totalLines: 2, owesYou: '₹1,234.56' }],
   ['sales_analytics', { from: '2026-01-01', to: '2026-01-31' }, { sales: '₹1,234.56', purchases: '₹50.00', topParties: [{ name: 'Ram Traders', sales: '₹1,234.56' }] }],
 ])('%s reads the ledger', async (name, args, expected) => {
   replies = [call(name, args), say('Done')];
@@ -121,6 +127,8 @@ test.each([
   ['a reversed range', 'sales_analytics', { from: '2026-02-01', to: '2026-01-01' }, 'must not be after'],
   ['an ambiguous party', 'party_statement', { party: 'ram' }, 'Several parties match'],
   ['an unknown party', 'party_statement', { party: 'Zed' }, 'No party is named'],
+  ['a search that finds nobody', 'party_balances', { search: 'Zed' }, 'No party matches'],
+  ['a draft dated in the future', 'draft_entry', { type: 'sale', party: 'Ram', product: 'Feruza', quantity: 1, orderDate: '2999-01-01' }, 'cannot be in the future'],
   ['a write tool', 'saveEntry', {}, 'no tool named'],
   ['an inherited name', 'constructor', {}, 'no tool named'],
 ])('%s goes back to the model as a tool error', async (_name, tool, args, expected) => {
@@ -159,9 +167,11 @@ test('draft_entry leaves unknown names without ids and needs a rate', async () =
 });
 
 test('stops after six rounds of tool calls', async () => {
-  replies = [call('business_summary', {})];
+  replies = [call('no_such_tool', {})];
   await expect(ask()).rejects.toThrow('too many steps');
   expect(requests).toHaveLength(6);
+  replies = [call('business_summary', {})];
+  await expect(ask()).resolves.toMatchObject({ reply: expect.stringContaining('could not finish'), facts: [{ title: 'All parties' }] });
 });
 
 test.each([
@@ -173,6 +183,7 @@ test.each([
   ['non-JSON', (response) => response.end('<html>'), 'did not reply with JSON'],
   ['other JSON', json(200, { hello: 1 }), 'OpenAI-compatible'],
   ['empty reply', say(''), 'empty reply'],
+  ['too much text', json(400, { error: { message: 'the request exceeds the available context size' } }), 'Ask a narrower question'],
   ['oversized reply', (response) => response.end('x'.repeat(1024 * 1024 + 1)), 'too large'],
   ['timeout', () => {}, 'took too long'],
   ['redirect', (response) => response.writeHead(307, { location: '/v1/other' }).end(), 'redirects to another address'],
@@ -190,4 +201,65 @@ test('explains a missing setup and a server that is not running', async () => {
   await expect(ask()).rejects.toThrow('not reachable');
   settings.aiModel = '';
   await expect(ask()).rejects.toThrow('not set up');
+});
+
+test('uses the built-in model unless another server is chosen', async () => {
+  replies = [say('ok')];
+  model.start.mockResolvedValue({ url: settings.aiUrl, key: 'run-key', model: 'Tiny' });
+  await ask();
+  expect(model.start).not.toHaveBeenCalled();
+  settings = { aiProvider: 'builtin', aiUrl: 'http://127.0.0.1:1/v1', aiModel: 'other' };
+  await expect(ask()).resolves.toEqual({ reply: 'ok' });
+  expect(requests[1].headers.authorization).toBe('Bearer run-key');
+  expect(requests[1].body.model).toBe('Tiny');
+  model.start.mockRejectedValue(new Error('Download the built-in model first.'));
+  await expect(ask()).rejects.toThrow('Download the built-in model first.');
+});
+
+test('the built-in model gets only the latest messages', async () => {
+  replies = [say('ok')];
+  model.start.mockResolvedValue({ url: settings.aiUrl, key: 'run-key', model: 'Tiny' });
+  settings = { aiProvider: 'builtin' };
+  const messages = Array.from({ length: 21 }, (_, index) => ({ role: index % 2 ? 'assistant' : 'user', content: `message ${index}` }));
+  await createAssistant({ ledger, config: { getPublic: () => settings }, model }).ask({ messages });
+  expect(requests[0].body.messages.slice(1)).toEqual(messages.slice(-7));
+});
+
+test('an answer that mixes up who owes whom comes with the right figures from the ledger', async () => {
+  ledger.saveEntry({ partyId: ledger.listParties().find(({ name }) => name === 'Ramesh').id, productId: product.id, type: 'sale', quantity: 1, unitPricePaise: 262500, loadingChargePaise: 0, orderDate: '2026-01-11' });
+  replies = [call('party_statement', { party: 'Ramesh' }), say('You owe Ramesh ₹2,625.00')];
+  await expect(ask()).resolves.toMatchObject({ facts: [{ title: 'Ramesh', rows: [['Owes you', '₹2,625.00'], ['You owe', '₹0.00']] }] });
+  replies = [call('party_balances', {}), say('Ramesh')];
+  await expect(ask()).resolves.toMatchObject({ facts: [
+      { title: 'Who owes you the most', rows: [['Ramesh', '₹2,625.00'], ['Ram Traders', '₹1,234.56']] },
+      { title: 'Whom you owe the most', rows: [['Ram Traders', '₹50.00']] },
+    ] });
+});
+
+test('an amount that is not from the ledger is asked again, then marked', async () => {
+  replies = [call('business_summary', {}), say('They owe you ₹9,999.00'), say('They owe you ₹1,234.56')];
+  await expect(ask()).resolves.toMatchObject({ reply: 'They owe you ₹1,234.56' });
+  expect(requests).toHaveLength(3);
+  replies = [say('They owe you Rs. 9,999')];
+  await expect(ask()).resolves.toEqual({ reply: 'They owe you Rs. 9,999\n\nCheck this in the ledger: ₹9,999.00 did not come from it.' });
+  replies = [say('You typed ₹500')];
+  await expect(ask('Is 500 enough?')).resolves.toEqual({ reply: 'You typed ₹500' });
+});
+
+test('a repeated call is not run again', async () => {
+  replies = [call('business_summary', {}), call('business_summary', {}), say('Done')];
+  await ask();
+  expect(toolResult(2).error).toContain('already made this exact call');
+});
+
+test('an empty search points to entries of the other type', async () => {
+  ledger.saveEntry({ type: 'sale', partyId: ledger.listParties().find(({ name }) => name === 'Ramesh').id, productId: product.id, quantity: 1, unitPricePaise: 100, loadingChargePaise: 0, orderDate: '2026-02-01' });
+  replies = [call('search_entries', { party: 'Ramesh', type: 'purchase' }), say('Done')];
+  await ask();
+  expect(toolResult()).toMatchObject({ matchingEntries: 0, hint: expect.stringContaining('1 of the other type') });
+});
+
+test('draft_entry finds a saved product inside a longer phrase', async () => {
+  replies = [call('draft_entry', { type: 'sale', party: 'Ram Traders', product: 'kg of Feruza', quantity: 1 }), say('ok')];
+  expect((await ask()).draft).toMatchObject({ productId: product.id, productName: 'Feruza' });
 });

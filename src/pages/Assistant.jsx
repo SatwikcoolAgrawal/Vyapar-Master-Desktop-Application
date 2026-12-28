@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { ModelDownload, formatSize, useModel } from '../components/BuiltinModel';
+import { Button, Card, EmptyState, Field, FormError, LinkButton, Loadable, PageHeader, TypeLabel } from '../components/ui';
 import { useAction } from '../components/useAction';
-import { Button, Card, EmptyState, Field, LinkButton, Loadable, PageHeader, TypeLabel } from '../components/ui';
 import { formatDate, formatMoney, lineTotalPaise } from '../lib/format';
 import { useApi } from '../lib/useApi';
 
@@ -13,26 +14,13 @@ const MAX_LENGTH = 4000;
 
 const toRequest = (messages) => messages.slice(-MAX_MESSAGES).map(({ role, content }) => ({ role, content: content.slice(0, MAX_LENGTH) }));
 
-function dataNotice({ aiUrl, aiModel }) {
+function serverNotice({ aiUrl, aiModel }) {
   const { hostname, host } = new URL(aiUrl);
   const isLocal = /^(localhost|127\.\d+\.\d+\.\d+|\[::1\])$/.test(hostname);
   // Ollama passes "-cloud" models on to its own servers even though the address is local.
   if (isLocal && /[:-]cloud$/.test(aiModel)) return `${aiModel} is a cloud model, so your questions and the ledger entries needed to answer them leave this computer.`;
   if (isLocal) return `Your questions and ledger data go only to ${aiModel} on this computer.`;
   return `Your questions and the ledger entries needed to answer them are sent to ${aiModel} at ${host}.`;
-}
-
-function SetupHelp() {
-  return (
-    <Card>
-      <EmptyState
-        title="The assistant is not set up yet"
-        message="It answers questions about your ledger using an open-source model. Install Ollama, run “ollama pull qwen3:4b”, then add the address http://localhost:11434/v1 and the model qwen3:4b in Settings."
-      >
-        <LinkButton to="/settings">Open Settings</LinkButton>
-      </EmptyState>
-    </Card>
-  );
 }
 
 function DraftCard({ draft }) {
@@ -53,12 +41,12 @@ function DraftCard({ draft }) {
   ].filter(([, value]) => value);
 
   return (
-    <section aria-label="Draft entry" className="mt-3 rounded-lg border border-slate-300 bg-slate-50 p-3">
+    <section aria-label="Draft entry" className="mt-3 rounded border border-rule-strong bg-field p-4">
       <h3 className="text-sm font-semibold">Draft, not saved</h3>
       <dl className="my-3 grid grid-cols-[6rem_1fr] gap-y-1 text-sm">
         {rows.map(([label, value]) => (
           <div key={label} className="contents">
-            <dt className="text-slate-600">{label}</dt>
+            <dt className="text-ink-soft">{label}</dt>
             <dd className="min-w-0 break-words">{value}</dd>
           </div>
         ))}
@@ -68,14 +56,36 @@ function DraftCard({ draft }) {
   );
 }
 
-function Message({ role, content, draft }) {
+function LedgerFacts({ facts }) {
+  return (
+    <section aria-label="From your ledger" className="mt-3 border-l-[3px] border-thread pl-3 text-sm">
+      <h3 className="text-xs font-semibold text-ink-soft">From your ledger</h3>
+      {facts.map(({ title, rows }, index) => (
+        <div key={index} className="mt-2">
+          <p className="break-words font-medium">{title}</p>
+          <dl className="mt-1 grid max-w-md grid-cols-[1fr_auto] gap-x-6 gap-y-1">
+            {rows.map(([label, value], row) => (
+              <div key={row} className="contents">
+                <dt className="min-w-0 break-words text-ink-soft">{label}</dt>
+                <dd className="text-right tabular-nums">{value}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      ))}
+    </section>
+  );
+}
+
+function Message({ role, content, draft, facts }) {
   const mine = role === 'user';
   return (
     <li className={mine ? 'flex justify-end' : ''}>
-      <div className={mine ? 'max-w-[80%] rounded-lg bg-teal-50 px-3 py-2' : 'max-w-[90%] px-1'}>
+      <div className={mine ? 'max-w-[80%] rounded bg-wash px-3 py-2' : 'max-w-[90%]'}>
         <span className="sr-only">{mine ? 'You' : 'Assistant'}</span>
         <p className="whitespace-pre-wrap break-words text-sm">{content}</p>
         {draft && <DraftCard draft={draft} />}
+        {facts && <LedgerFacts facts={facts} />}
       </div>
     </li>
   );
@@ -87,8 +97,8 @@ function Chat() {
   const end = useRef(null);
 
   const answer = useAction(async (history) => {
-    const { reply, draft } = await window.UserAPI.assistant.ask({ messages: toRequest(history) });
-    setMessages([...history, { role: 'assistant', content: reply, draft }]);
+    const { reply, draft, facts } = await window.UserAPI.assistant.ask({ messages: toRequest(history) });
+    setMessages([...history, { role: 'assistant', content: reply, draft, facts }]);
   });
 
   const send = (text) => {
@@ -110,13 +120,11 @@ function Chat() {
       <div className="min-h-0 flex-1 overflow-y-auto" role="log" aria-label="Conversation" tabIndex={0}>
         {messages.length === 0 && (
           <EmptyState title="Ask about your ledger" message="It can look up entries, balances and totals, and prepare a draft entry. It cannot save, change or send anything.">
-            <div className="flex flex-wrap justify-center gap-2">
-              {EXAMPLES.map((example) => (
-                <Button key={example} variant="secondary" onClick={() => send(example)}>
-                  {example}
-                </Button>
-              ))}
-            </div>
+            {EXAMPLES.map((example) => (
+              <Button key={example} variant="secondary" onClick={() => send(example)}>
+                {example}
+              </Button>
+            ))}
           </EmptyState>
         )}
         <ul className="space-y-4">
@@ -125,13 +133,13 @@ function Chat() {
           ))}
         </ul>
         {answer.busy && (
-          <p role="status" className="mt-4 px-1 text-sm text-slate-500">
-            Working on it… a model on this computer can take a minute.
+          <p role="status" className="mt-4 text-sm text-ink-faint">
+            Working on it… This can take a few minutes on an older computer.
           </p>
         )}
         {answer.error && (
-          <div role="alert" className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-800">
-            <p className="min-w-0 break-words">{answer.error.message}</p>
+          <div className="mt-4 space-y-3">
+            <FormError error={answer.error} />
             <Button variant="secondary" onClick={() => answer.run(messages)}>
               Try again
             </Button>
@@ -140,7 +148,7 @@ function Chat() {
         <div ref={end} />
       </div>
       <form
-        className="mt-3 flex items-end gap-2 border-t border-slate-200 pt-3"
+        className="mt-3 flex items-end gap-2 border-t border-rule pt-3"
         onSubmit={(event) => {
           event.preventDefault();
           send(question);
@@ -151,8 +159,71 @@ function Chat() {
           Ask
         </Button>
       </form>
-      <p className="mt-2 text-xs text-slate-500">Models make mistakes. Check important figures in the ledger.</p>
+      <p className="mt-2 text-xs text-ink-faint">The assistant can misread a question. The figures under “From your ledger” come straight from your entries.</p>
     </Card>
+  );
+}
+
+function BuiltinAssistant() {
+  const request = useModel();
+  return (
+    <Loadable request={request}>
+      {(model) => {
+        if (model.state === 'ready') {
+          return (
+            <>
+              <PageHeader title="Assistant" description="Runs on this computer. Your questions and ledger data do not leave it." />
+              <Chat />
+            </>
+          );
+        }
+        if (model.state === 'unsupported') {
+          return (
+            <>
+              <PageHeader title="Assistant" />
+              <Card>
+                <EmptyState title={model.error} message="The rest of the app works as usual. You can still use the assistant through another AI server.">
+                  <LinkButton to="/settings">Choose another server</LinkButton>
+                </EmptyState>
+              </Card>
+            </>
+          );
+        }
+        return (
+          <>
+            <PageHeader title="Assistant" description="Ask questions about your ledger, and draft entries by typing them" />
+            <Card title="Set up once">
+              <p className="mb-4 max-w-xl text-sm text-ink-soft">
+                The assistant needs one download of {formatSize(model.totalBytes)}. After that it works without internet, and your questions and ledger data stay on this computer. There is
+                nothing else to install and no account to make.
+              </p>
+              <ModelDownload model={model} onChange={request.reload} />
+            </Card>
+          </>
+        );
+      }}
+    </Loadable>
+  );
+}
+
+function ServerAssistant({ settings }) {
+  if (settings.aiUrl && settings.aiModel) {
+    return (
+      <>
+        <PageHeader title="Assistant" description={serverNotice(settings)} />
+        <Chat />
+      </>
+    );
+  }
+  return (
+    <>
+      <PageHeader title="Assistant" description="Ask questions about your ledger" />
+      <Card>
+        <EmptyState title="The AI server is not set up yet" message="Settings is set to use another AI server, but its address or model is missing. Add them, or go back to the built-in assistant.">
+          <LinkButton to="/settings">Open Settings</LinkButton>
+        </EmptyState>
+      </Card>
+    </>
   );
 }
 
@@ -161,17 +232,7 @@ export default function Assistant() {
 
   return (
     <div className="flex h-full max-w-3xl flex-col">
-      <Loadable request={request}>
-        {(settings) => {
-          const ready = settings.aiUrl && settings.aiModel;
-          return (
-            <>
-              <PageHeader title="Assistant" description={ready ? dataNotice(settings) : 'Ask questions about your ledger'} />
-              {ready ? <Chat /> : <SetupHelp />}
-            </>
-          );
-        }}
-      </Loadable>
+      <Loadable request={request}>{(settings) => (settings.aiProvider === 'server' ? <ServerAssistant settings={settings} /> : <BuiltinAssistant />)}</Loadable>
     </div>
   );
 }
