@@ -5,8 +5,9 @@ const { day } = require('./bills');
 const MAX_ROUNDS = 6;
 const MAX_CALLS_PER_ROUND = 8;
 const MAX_ROWS = 15;
-const MAX_FACTS = 4;
+const MAX_FACT_LOOKUPS = 4;
 const MAX_FACT_PARTIES = 5;
+const MAX_FACT_BEST = 3;
 // The built-in model reads about 8,000 tokens, and one question with its tool results can need half of that.
 const BUILTIN_HISTORY = 7;
 const MAX_REPLY_BYTES = 1024 * 1024;
@@ -17,13 +18,22 @@ const toPaise = (value) => Math.round(value * 100);
 const sameName = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
 const words = (text) => (text.toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) ?? []).join(' ');
 
-// A name typed inside a longer phrase, such as "bags of cement", still means the saved product.
-function findNamed(rows, name) {
-  const inside = rows.filter((row) => words(row.name) && ` ${words(name)} `.includes(` ${words(row.name)} `));
-  return rows.find((row) => sameName(row.name, name)) ?? (inside.length === 1 ? inside[0] : undefined);
+const findNamed = (rows, name) => rows.find((row) => sameName(row.name, name));
+const isInside = (row, name) => Boolean(words(row.name)) && ` ${words(name)} `.includes(` ${words(row.name)} `);
+
+// "10 bags of cement" means the saved product Cement, but "white cement" is another product.
+function findProduct(rows, name) {
+  const matches = rows.filter((row) => {
+    const unit = words(row.unit).split(' ');
+    const rest = ` ${words(name)} `.replace(` ${words(row.name)} `, ' ').split(' ').filter(Boolean);
+    return isInside(row, name) && rest.every((word) => word === 'of' || /^\d+$/.test(word) || unit.includes(word) || unit.includes(word.replace(/e?s$/, '')));
+  });
+  return findNamed(rows, name) ?? (matches.length === 1 ? matches[0] : undefined);
 }
 
 const similarTo = (rows, name) => rows.filter((row) => row.name.toLowerCase().includes(name.trim().toLowerCase()));
+// Only for suggestions: "Ram Kumar" and a saved "Ram" can be two different people.
+const closeTo = (rows, name) => [...new Set([...similarTo(rows, name), ...rows.filter((row) => isInside(row, name))])];
 
 const monthName = new Intl.DateTimeFormat('en-IN', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 const isoDate = (date) => date.toLocaleDateString('sv-SE');
@@ -87,8 +97,9 @@ function createTools({ listParties, listProducts, partyStatement, listEntries, d
     const similar = similarTo(rows, name);
     const found = findNamed(rows, name) ?? (similar.length === 1 ? similar[0] : null);
     if (found) return found;
-    const names = similar.slice(0, MAX_ROWS).map((row) => row.name);
-    throw new Error(names.length ? `Several parties match "${name}": ${names.join(', ')}. Ask which one.` : `No party is named "${name}"`);
+    const names = closeTo(rows, name).slice(0, MAX_ROWS).map((row) => row.name);
+    if (similar.length > 1) throw new Error(`Several parties match "${name}": ${names.join(', ')}. Ask which one.`);
+    throw new Error(`No party is named exactly "${name}".${names.length ? ` Similar parties: ${names.join(', ')}. Ask which one.` : ''}`);
   }
 
   const describeEntry = (row) => ({
@@ -151,7 +162,8 @@ function createTools({ listParties, listProducts, partyStatement, listEntries, d
     if (others) return { matchingEntries: 0, hint: `No ${input.type} matches, but ${others} of the other type do. Call again without type.` };
     const { type, status, from, to, search } = input;
     const title = [matched?.name ?? 'All parties', type && `${type}s only`, status, from && `from ${day(from)}`, to && `up to ${day(to)}`, search && `“${search}”`].filter(Boolean).join(', ');
-    const facts = { title, rows: [['Entries', String(count)], ...(type === 'purchase' ? [] : [tradeFacts(sums)[0]]), ...(type === 'sale' ? [] : [tradeFacts(sums)[1]]), ...owedFacts(sums)] };
+    const [[sales, purchases], [toGet, toGive]] = [tradeFacts(sums), owedFacts(sums)];
+    const facts = { title, rows: [['Entries', String(count)], ...(type === 'purchase' ? [] : [sales]), ...(type === 'sale' ? [] : [purchases]), ...(type === 'purchase' ? [] : [toGet]), ...(type === 'sale' ? [] : [toGive])] };
     return { facts, party: matched?.name, matchingEntries: count, totals, shown: rows.length, offset: input.offset, entries: rows.map(describeEntry) };
   }
 
@@ -166,7 +178,10 @@ function createTools({ listParties, listProducts, partyStatement, listEntries, d
       return { title, rows: owing.length ? owing.slice(0, MAX_FACT_PARTIES).map((row) => [row.name, money(row[field])]) : [['Nobody', money(0)]] };
     };
     return {
-      facts: [largest('Who owes you the most', 'receivablePaise'), largest('Whom you owe the most', 'payablePaise')],
+      facts: [
+        largest(search ? `You will get, from parties matching “${search}”` : 'Who owes you the most', 'receivablePaise'),
+        largest(search ? `You will give, to parties matching “${search}”` : 'Whom you owe the most', 'payablePaise'),
+      ],
       matchingParties: rows.length,
       partiesOweYou: sum('receivablePaise'),
       youOweParties: sum('payablePaise'),
@@ -202,8 +217,10 @@ function createTools({ listParties, listProducts, partyStatement, listEntries, d
   function salesAnalytics({ from, to = monthRanges().today }) {
     const input = { from, to };
     const { totals, monthly, topProducts, topParties } = analytics(input);
+    const period = from ? `${day(from)} to ${day(to)}` : `up to ${day(to)}`;
+    const best = (title, list) => (list.length ? [{ title: `${title}, ${period}`, rows: list.slice(0, MAX_FACT_BEST).map((row) => [row.name, money(row.totalPaise)]) }] : []);
     return {
-      facts: { title: from ? `${day(from)} to ${day(to)}` : `Up to ${day(to)}`, rows: tradeFacts(totals) },
+      facts: [{ title: `Totals, ${period}`, rows: tradeFacts(totals) }, ...best('Best customers by sales', topParties), ...best('Best products by sales', topProducts)],
       ...input,
       sales: money(totals.salePaise),
       purchases: money(totals.purchasePaise),
@@ -220,7 +237,7 @@ function createTools({ listParties, listProducts, partyStatement, listEntries, d
     const allParties = listParties();
     const allProducts = listProducts();
     const foundParty = findNamed(allParties, partyText);
-    const foundProduct = findNamed(allProducts, productText);
+    const foundProduct = findProduct(allProducts, productText);
     const unitPricePaise = rateRupees === undefined ? foundProduct?.unitPricePaise : toPaise(rateRupees);
     if (rateRupees === undefined && !unitPricePaise) throw new Error('The rate is not known. Ask the user for the price of one unit.');
     // Placeholder ids let the save schema check a draft whose party or product does not exist yet.
@@ -249,8 +266,8 @@ function createTools({ listParties, listProducts, partyStatement, listEntries, d
       quantity: draft.quantity,
       rate: money(unitPricePaise),
       total: money(lineTotalPaise(draft.quantity, unitPricePaise) + draft.loadingChargePaise),
-      ...(!foundParty && { partyNotFound: true, similarParties: names(similarTo(allParties, partyText)) }),
-      ...(!foundProduct && { productNotFound: true, similarProducts: names(similarTo(allProducts, productText)) }),
+      ...(!foundParty && { partyNotFound: true, similarParties: names(closeTo(allParties, partyText)) }),
+      ...(!foundProduct && { productNotFound: true, similarProducts: names(closeTo(allProducts, productText)) }),
     };
   }
 
@@ -297,14 +314,16 @@ const toDefinition = ([name, { description, input }]) => {
   return { type: 'function', function: { name, description, parameters } };
 };
 
-const amountsIn = (text) => (text.match(/(?:₹|\bRs\.?|\bINR)\s*\d[\d,]*(?:\.\d+)?/gi) ?? []).map((amount) => Number(amount.replace(/^\D+|,/g, '')));
+const AMOUNT = /(?:₹|\bRs\.?|\bINR)\s*(\d[\d,]*(?:\.\d+)?)|(\d[\d,]*(?:\.\d+)?)\s*(?:rupees?\b|rupay[ae]?\b|rupaiy[ae]\b|INR\b|Rs\b|रुप)/gi;
+const amountsIn = (text) => [...text.matchAll(AMOUNT)].map(([, after, before]) => Number((after ?? before).replaceAll(',', '')));
 
-// Small models sometimes add amounts up themselves and get it wrong, so every amount must come from a tool or the user.
-function unsupportedAmounts(reply, conversation) {
+// Small models sometimes add amounts up themselves and get it wrong, so every amount must come from a tool.
+// For a draft the user's own figures count too. For a question they do not, or "Does Ram owe me 5000?" would confirm itself.
+function unsupportedAmounts(reply, conversation, draft) {
   const known = new Set();
   for (const { role, content } of conversation) {
     if (role === 'tool') for (const amount of amountsIn(content)) known.add(amount);
-    if (role === 'user') for (const number of content.match(/\d[\d,]*(?:\.\d+)?/g) ?? []) known.add(Number(number.replaceAll(',', '')));
+    if (draft && role === 'user') for (const number of content.match(/\d[\d,]*(?:\.\d+)?/g) ?? []) known.add(Number(number.replaceAll(',', '')));
   }
   return amountsIn(reply).filter((amount) => !known.has(amount));
 }
@@ -426,7 +445,7 @@ function createAssistant({ ledger, config, model, timeoutMs = 180000, builtinTim
     const conversation = [{ role: 'system', content: systemPrompt() }, ...(settings.builtin ? messages.slice(-BUILTIN_HISTORY) : messages)];
     let draft;
     const found = [];
-    const withFacts = (reply) => ({ reply, ...(draft ? { draft } : found.length && { facts: found.slice(-MAX_FACTS) }) });
+    const withFacts = (reply) => ({ reply, ...(draft && { draft }), ...(found.length && { facts: found.slice(-MAX_FACT_LOOKUPS).flat() }) });
     let corrected = false;
     const asked = new Set();
     for (let round = 0; round < MAX_ROUNDS; round += 1) {
@@ -435,7 +454,7 @@ function createAssistant({ ledger, config, model, timeoutMs = 180000, builtinTim
       if (!calls.length) {
         const reply = (message.content ?? '').replace(/<think>[\s\S]*?<\/think>|\*\*/g, '').trim() || (draft && 'Here is the draft. Check it before saving.');
         if (!reply) throw new Error('The model sent an empty reply. Try again, or choose a larger model.');
-        const unsupported = unsupportedAmounts(reply, conversation);
+        const unsupported = unsupportedAmounts(reply, conversation, draft);
         if (unsupported.length && !corrected) {
           corrected = true;
           conversation.push(
@@ -451,7 +470,7 @@ function createAssistant({ ledger, config, model, timeoutMs = 180000, builtinTim
       for (const call of calls) {
         const { draft: prepared, facts, ...result } = runTool(tools, call.function, asked);
         draft = prepared ?? draft;
-        if (facts) found.push(...[facts].flat());
+        if (facts) found.push(facts);
         conversation.push({ role: 'tool', tool_call_id: call.id, content: JSON.stringify(result) });
       }
     }

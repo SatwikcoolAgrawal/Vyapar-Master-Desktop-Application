@@ -242,8 +242,10 @@ test('an amount that is not from the ledger is asked again, then marked', async 
   expect(requests).toHaveLength(3);
   replies = [say('They owe you Rs. 9,999')];
   await expect(ask()).resolves.toEqual({ reply: 'They owe you Rs. 9,999\n\nCheck this in the ledger: ₹9,999.00 did not come from it.' });
-  replies = [say('You typed ₹500')];
-  await expect(ask('Is 500 enough?')).resolves.toEqual({ reply: 'You typed ₹500' });
+  replies = [say('Yes, Ram Traders owes you 5,000 rupees.')];
+  await expect(ask('Does Ram Traders owe me 5000?')).resolves.toMatchObject({ reply: expect.stringContaining('₹5,000.00 did not come from it') });
+  replies = [call('draft_entry', { type: 'sale', party: 'Ram Traders', product: 'Feruza', quantity: 1, rateRupees: 90 }), say('Draft at ₹90, with ₹500 paid later')];
+  await expect(ask('Sell 1 Feruza to Ram Traders at 90, he pays 500 later')).resolves.toMatchObject({ reply: 'Draft at ₹90, with ₹500 paid later' });
 });
 
 test('a repeated call is not run again', async () => {
@@ -257,6 +259,40 @@ test('an empty search points to entries of the other type', async () => {
   replies = [call('search_entries', { party: 'Ramesh', type: 'purchase' }), say('Done')];
   await ask();
   expect(toolResult()).toMatchObject({ matchingEntries: 0, hint: expect.stringContaining('1 of the other type') });
+});
+
+test('a longer party name is never taken for a saved shorter one', async () => {
+  ledger.saveParty({ name: 'Ram', phone: '', address: '' });
+  replies = [call('draft_entry', { type: 'sale', party: 'Ram Kumar', product: 'Feruza', quantity: 2 }), say('ok')];
+  const { draft } = await ask();
+  expect(draft.partyName).toBe('Ram Kumar');
+  expect(draft).not.toHaveProperty('partyId');
+  expect(toolResult()).toMatchObject({ partyNotFound: true, similarParties: ['Ram'] });
+  requests = [];
+  replies = [call('party_statement', { party: 'Ram Kumar' }), say('ok')];
+  await expect(ask()).resolves.toEqual({ reply: 'ok' });
+  expect(toolResult().error).toContain('Similar parties: Ram');
+});
+
+test('another kind of a saved product is not taken for it', async () => {
+  replies = [call('draft_entry', { type: 'sale', party: 'Ram Traders', product: 'White Feruza', quantity: 1, rateRupees: 5 }), say('ok')];
+  const { draft } = await ask();
+  expect(draft.productName).toBe('White Feruza');
+  expect(draft).not.toHaveProperty('productId');
+});
+
+test('ledger figures say what they cover, and come with a draft too', async () => {
+  replies = [call('party_balances', { search: 'Ramesh' }), call('search_entries', { party: 'Ram Traders', type: 'sale' }), call('sales_analytics', { from: '2026-01-01', to: '2026-01-31' }), call('draft_entry', { type: 'sale', party: 'Ram Traders', product: 'Feruza', quantity: 1 }), say('ok')];
+  const { draft, facts } = await ask();
+  expect(draft).toBeTruthy();
+  expect(facts).toEqual([
+    { title: 'You will get, from parties matching “Ramesh”', rows: [['Nobody', '₹0.00']] },
+    { title: 'You will give, to parties matching “Ramesh”', rows: [['Nobody', '₹0.00']] },
+    { title: 'Ram Traders, sales only', rows: [['Entries', '1'], ['Sales', '₹1,234.56'], ['You will get', '₹1,234.56']] },
+    { title: 'Totals, 01 Jan 2026 to 31 Jan 2026', rows: [['Sales', '₹1,234.56'], ['Purchases', '₹50.00']] },
+    { title: 'Best customers by sales, 01 Jan 2026 to 31 Jan 2026', rows: [['Ram Traders', '₹1,234.56']] },
+    { title: 'Best products by sales, 01 Jan 2026 to 31 Jan 2026', rows: [['Feruza', '₹1,234.56']] },
+  ]);
 });
 
 test('draft_entry finds a saved product inside a longer phrase', async () => {

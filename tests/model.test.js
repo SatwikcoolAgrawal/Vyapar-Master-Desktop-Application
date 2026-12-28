@@ -207,6 +207,27 @@ test('explains an engine that stops while starting, and tries again next time', 
   await expect(item.start()).resolves.toMatchObject({ model: 'Tiny' });
 });
 
+test('a damaged model file of the right size is deleted when the engine fails', async () => {
+  saveModel();
+  writeFileSync(file(), Buffer.alloc(CONTENT.length));
+  writeFileSync(path.join(directory, 'broken'), '');
+  const item = make();
+  await expect(item.start()).rejects.toThrow('was damaged and has been deleted');
+  expect(await item.status()).toMatchObject({ state: 'missing' });
+});
+
+test.skipIf(process.platform === 'win32')('an engine left behind by a crash is stopped, but no other program is', async () => {
+  saveModel();
+  const crashed = make();
+  await crashed.start();
+  const [{ pid }] = starts();
+  make();
+  await vi.waitFor(() => expect(isAlive(pid)).toBe(false), 5000);
+  writeFileSync(path.join(models, 'engine.pid'), String(process.pid));
+  make();
+  expect(existsSync(path.join(models, 'engine.pid'))).toBe(false);
+});
+
 test('remove stops the engine and deletes the model', async () => {
   saveModel();
   const item = make();

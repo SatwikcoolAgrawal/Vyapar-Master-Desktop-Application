@@ -41,6 +41,7 @@ export default function EntryEditor({ partyList, productList, entry: loaded, dra
   const [blank] = useState(newFields);
   const [fields, setFields] = useState(() => (loaded || draft ? fieldsOf(loaded ?? draft) : blank));
   const [created, setCreated] = useState(false);
+  const [unsavedPayment, setUnsavedPayment] = useState(false);
   const [dialog, setDialog] = useState(null);
   const unsaved = isChanged(fields, entry ? fieldsOf(entry) : blank);
   const changed = Boolean(entry) && unsaved;
@@ -115,9 +116,9 @@ export default function EntryEditor({ partyList, productList, entry: loaded, dra
             isNew={!entry}
           />
         </div>
-        {entry && <Payments entry={entry} onChange={setEntry} />}
+        {entry && <Payments entry={entry} onChange={setEntry} onUnsaved={setUnsavedPayment} />}
       </div>
-      <UnsavedGuard when={unsaved} />
+      <UnsavedGuard when={unsaved || unsavedPayment} />
       {dialog === 'whatsapp' && <WhatsappModal entry={entry} onClose={() => setDialog(null)} />}
       {dialog === 'delete' && (
         <DeleteModal

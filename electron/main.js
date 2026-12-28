@@ -52,6 +52,18 @@ function lockDownWebContents() {
     contents.on('will-navigate', (event, url) => {
       if (!isTrustedUrl(url)) event.preventDefault();
     });
+    contents.on('will-prevent-unload', (event) => {
+      const choice = dialog.showMessageBoxSync(BrowserWindow.fromWebContents(contents), {
+        type: 'warning',
+        message: 'Leave without saving?',
+        detail: 'What you typed on this page is not saved yet and will be lost.',
+        buttons: ['Leave', 'Cancel'],
+        defaultId: 1,
+        cancelId: 1,
+      });
+      // Here preventDefault means that the page may close.
+      if (choice === 0) event.preventDefault();
+    });
     contents.on('will-attach-webview', (event) => event.preventDefault());
   });
 }

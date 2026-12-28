@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { LuTrash2 } from 'react-icons/lu';
 import DeleteModal from '../../components/DeleteModal';
 import { useToast } from '../../components/Toast';
@@ -14,13 +14,15 @@ const COLUMNS = [
   { key: 'actions', label: 'Actions', hidden: true },
 ];
 
-function PaymentForm({ entry, onAdded }) {
+function PaymentForm({ entry, onAdded, onUnsaved }) {
   const toast = useToast();
   const { run, busy } = useAction(async (payment) => {
     const updated = await window.UserAPI.payments.add(payment);
     toast.success('Payment added');
     onAdded(updated);
   }, toast.error);
+
+  useEffect(() => () => onUnsaved(false), [onUnsaved]);
 
   const submit = (event) => {
     event.preventDefault();
@@ -30,7 +32,7 @@ function PaymentForm({ entry, onAdded }) {
 
   const balance = toRupees(entry.balancePaise);
   return (
-    <form onSubmit={submit} className="mt-6 space-y-4">
+    <form onSubmit={submit} onChange={() => onUnsaved(true)} className="mt-6 space-y-4">
       <h3 className="text-sm font-semibold">{entry.type === 'sale' ? 'Record payment received' : 'Record payment made'}</h3>
       <div className="grid grid-cols-2 gap-x-4 gap-y-3">
         <NumberField label="Amount (₹)" name="amount" required min="0.01" max={balance} defaultValue={balance} />
@@ -81,7 +83,7 @@ function PaymentList({ payments, onRemove }) {
   );
 }
 
-export default function Payments({ entry, onChange }) {
+export default function Payments({ entry, onChange, onUnsaved }) {
   const [removing, setRemoving] = useState(null);
   return (
     <Card title="Payments">
@@ -102,7 +104,7 @@ export default function Payments({ entry, onChange }) {
       ) : (
         <p className="text-sm text-ink-soft">No payments recorded yet.</p>
       )}
-      {entry.balancePaise > 0 && <PaymentForm key={entry.payments.length} entry={entry} onAdded={onChange} />}
+      {entry.balancePaise > 0 && <PaymentForm key={entry.payments.length} entry={entry} onAdded={onChange} onUnsaved={onUnsaved} />}
       {removing && (
         <DeleteModal
           title="Remove this payment?"

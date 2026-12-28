@@ -1,4 +1,4 @@
-const { execFile, spawn } = require('child_process');
+const { execFile, execFileSync, spawn } = require('child_process');
 const { createHash, randomBytes } = require('crypto');
 const fs = require('fs');
 const path = require('path');
@@ -47,16 +47,36 @@ async function hashFile(file, signal) {
   return hash.digest('hex');
 }
 
+function commandOf(pid) {
+  const [program, ...list] = process.platform === 'win32' ? ['tasklist', '/FI', `PID eq ${pid}`, '/FO', 'CSV', '/NH'] : ['ps', '-ww', '-o', 'command=', '-p', String(pid)];
+  try {
+    return execFileSync(program, list, { encoding: 'utf8', timeout: 10000, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] });
+  } catch {
+    return '';
+  }
+}
+
 const sizeOf = (file) => fs.statSync(file, { throwIfNoEntry: false })?.size ?? 0;
 
 function createModel({ directory, model = MODEL, engine = findEngine(), stallMs = 60000, startMs = 180000 }) {
   const modelFile = path.join(directory, model.file);
   const partFile = `${modelFile}.part`;
+  const pidFile = path.join(directory, 'engine.pid');
   let supported = null;
   let transfer = null;
   let downloadError = null;
   let server = null;
   let child = null;
+
+  // A crash or a forced quit leaves the engine running, and it holds over a gigabyte of memory.
+  function stopLeftover() {
+    if (!fs.existsSync(pidFile)) return;
+    const pid = Number(fs.readFileSync(pidFile, 'utf8'));
+    // The number may belong to another program by now.
+    const isOurs = pid > 1 && commandOf(pid).includes(process.platform === 'win32' ? EXECUTABLE : modelFile);
+    if (isOurs) process.kill(pid, 'SIGKILL');
+    fs.rmSync(pidFile, { force: true });
+  }
 
   // Running it once finds a missing system library before the user downloads a gigabyte.
   function canRun() {
@@ -183,6 +203,7 @@ function createModel({ directory, model = MODEL, engine = findEngine(), stallMs 
     const key = randomBytes(32).toString('hex');
     const started = spawn(engine, engineArguments(modelFile), { env: engineEnv({ LLAMA_API_KEY: key }), stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
     child = started;
+    if (started.pid) fs.writeFileSync(pidFile, String(started.pid));
     // app.exit() during a restore skips the quit events, and the engine must not outlive the app.
     const killOnExit = () => started.kill('SIGKILL');
     process.once('exit', killOnExit);
@@ -208,6 +229,7 @@ function createModel({ directory, model = MODEL, engine = findEngine(), stallMs 
         if (child === started) {
           child = null;
           server = null;
+          fs.rmSync(pidFile, { force: true });
         }
         if (output !== null) console.error(`The assistant engine did not start (${reason}):`, output);
         reject(new Error('The built-in assistant could not start. Close other apps to free memory and try again.'));
@@ -217,14 +239,26 @@ function createModel({ directory, model = MODEL, engine = findEngine(), stallMs 
     });
   }
 
+  async function launchChecked() {
+    try {
+      return await launch();
+    } catch (error) {
+      const actual = await hashFile(modelFile).catch(() => null);
+      if (actual === null || actual === model.sha256) throw error;
+      fs.rmSync(modelFile, { force: true });
+      throw new Error('The model file was damaged and has been deleted. Open the Assistant page again to download it.');
+    }
+  }
+
   async function start() {
     if (server) return server;
     if (!(await canRun())) throw new Error(`${UNSUPPORTED} Choose another server in Settings.`);
     if (!isDownloaded()) throw new Error('Download the built-in model first. Open the Assistant page to start.');
-    server ??= launch();
+    server ??= launchChecked();
     return server;
   }
 
+  stopLeftover();
   return { status, download, cancel, remove, start, stop };
 }
 

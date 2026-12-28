@@ -250,6 +250,19 @@ test('leaving a changed bill asks first, and staying keeps what was typed', asyn
   await waitFor(() => expect(window.UserAPI.reports.dashboard).toHaveBeenCalled());
 });
 
+test('a typed payment that is not added counts as unsaved, also for closing the window', async () => {
+  const closing = () => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+  open('/form/5');
+  await screen.findByRole('heading', { name: 'Bill #5' });
+  expect(closing()).toBe(false);
+  type(/^Amount/, '5');
+  expect(closing()).toBe(true);
+  fireEvent.keyDown(window, { key: 'n', ctrlKey: true });
+  fireEvent.click(await screen.findByRole('button', { name: 'Leave' }));
+  await screen.findByRole('heading', { name: 'New entry' });
+  expect(closing()).toBe(false);
+});
+
 test('saving a bill keeps the payment amount being typed', async () => {
   window.UserAPI.parties.list.mockResolvedValue([party]);
   window.UserAPI.products.list.mockResolvedValue([product]);
