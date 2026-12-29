@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { StrictMode } from 'react';
 import { RouterProvider, createMemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { ToastProvider } from '../src/components/Toast';
+import { clearChat } from '../src/components/assistant/chat';
 import { routes } from '../src/routes';
 
 vi.mock('react-apexcharts', () => ({ default: () => null }));
@@ -19,12 +21,13 @@ const open = (path) =>
   );
 
 beforeEach(() => {
+  clearChat();
   settings = { aiProvider: 'builtin', aiUrl: '', aiModel: '', whatsappUrl: '', whatsappSession: 'default', hasWhatsappApiKey: false, hasAiApiKey: false };
   model = MISSING;
   window.UserAPI = {
     settings: { get: vi.fn(async () => settings), save: vi.fn(async (input) => (settings = { ...settings, ...input })) },
     app: { info: vi.fn(async () => ({ name: 'vyapar-master', version: '1.0.0' })) },
-    assistant: { ask: vi.fn(async () => ({ reply: '1 party owes you ₹100.00 in total.', facts: [{ title: 'You will get', rows: [['Ram Traders', '₹100.00']] }], request: '{"intent":"owed"}' })) },
+    assistant: { prepare: vi.fn(async () => {}), ask: vi.fn(async () => ({ reply: '1 party owes you ₹100.00 in total.', facts: [{ title: 'You will get', rows: [['Ram Traders', '₹100.00']] }], request: '{"intent":"owed"}' })) },
     model: {
       status: vi.fn(async () => model),
       download: vi.fn(async () => (model = { ...MISSING, state: 'downloading', receivedBytes: 1295215184 })),
@@ -56,29 +59,158 @@ test('the chat opens by itself when the download finishes', async () => {
   open('/assistant');
   await screen.findByRole('progressbar');
   model = { ...MISSING, state: 'ready', receivedBytes: MISSING.totalBytes };
-  fireEvent.click(await screen.findByRole('button', { name: 'Who owes me the most?' }, { timeout: 3000 }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Who owes me money?' }, { timeout: 3000 }));
   expect(await screen.findByText('1 party owes you ₹100.00 in total.')).toBeTruthy();
   expect(within(screen.getByRole('region', { name: 'From your ledger' })).getByText('₹100.00')).toBeTruthy();
-  expect(screen.getByText(/do not leave it/)).toBeTruthy();
+  expect(screen.getByText(/stay on this computer\.$/)).toBeTruthy();
 });
 
-test('a follow-up sends back the request instead of the answer, and a draft shows every product', async () => {
+test('a follow-up sends back the request instead of the answer', async () => {
   model = { ...MISSING, state: 'ready' };
   open('/assistant');
-  fireEvent.click(await screen.findByRole('button', { name: 'Who owes me the most?' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Who owes me money?' }));
   await screen.findByText('1 party owes you ₹100.00 in total.');
-  const items = [{ productId: 1, productName: 'Cement', unit: 'bag', quantity: 2, unitPricePaise: 40000 }, { productName: 'Marble', quantity: 5, unitPricePaise: 9000 }];
-  const draft = { type: 'sale', partyName: 'Ram Kumar', items, loadingChargePaise: 0, orderDate: '2026-12-29', dueDate: null, deliveryLocation: '', notes: '' };
-  window.UserAPI.assistant.ask.mockResolvedValueOnce({ reply: 'Draft of a sale', draft, request: '{}' });
-  fireEvent.change(screen.getByLabelText('Your question'), { target: { value: 'Sold to Ram Kumar' } });
+  fireEvent.change(screen.getByLabelText('Your question or task'), { target: { value: 'And whom do I owe?' } });
   fireEvent.click(screen.getByRole('button', { name: 'Ask' }));
-  const card = within(await screen.findByRole('region', { name: 'Draft entry' }));
-  expect(card.getByText('Ram Kumar (not in your parties yet)')).toBeTruthy();
-  expect(card.getByText('Cement, 2 bag at ₹400.00')).toBeTruthy();
-  expect(card.getByText('Marble (not in your products yet), 5 at ₹90.00')).toBeTruthy();
+  await waitFor(() => expect(window.UserAPI.assistant.ask).toHaveBeenCalledTimes(2));
   expect(window.UserAPI.assistant.ask).toHaveBeenLastCalledWith({
-    messages: [{ role: 'user', content: 'Who owes me the most?' }, { role: 'assistant', content: '{"intent":"owed"}' }, { role: 'user', content: 'Sold to Ram Kumar' }],
+    messages: [{ role: 'user', content: 'Who owes me money?' }, { role: 'assistant', content: '{"intent":"owed"}' }, { role: 'user', content: 'And whom do I owe?' }],
   });
+  fireEvent.click(screen.getByRole('button', { name: 'New chat' }));
+  expect(screen.queryByText('1 party owes you ₹100.00 in total.')).toBeNull();
+});
+
+const DRAFT = { type: 'sale', partyName: 'Ram Kumar', items: [{ productId: 1, productName: 'Cement', unit: 'bag', quantity: 2, unitPricePaise: 40000, gstRateBp: 0 }], loadingChargePaise: 0, orderDate: '2026-12-29', dueDate: null, deliveryLocation: '', notes: '', totalPaise: 80000 };
+const BILL = { kind: 'bill', draft: DRAFT, amounts: [80000], taxPaise: 0, taxName: 'IGST', similar: { party: [], items: [[]] } };
+const SAVED = { id: 9, label: '26-27/15', type: 'sale', partyId: 4, partyName: 'Ram Kumar', partyPhone: '', orderDate: '2026-12-29', totalPaise: 80000, balancePaise: 80000 };
+
+async function askFor(result, start = '/assistant') {
+  model = { ...MISSING, state: 'ready' };
+  window.UserAPI.assistant.ask.mockResolvedValue({ request: '{"intent":"draft"}', reply: 'Here it is', ...result });
+  const router = createMemoryRouter(routes, { initialEntries: [start] });
+  render(
+    <ToastProvider>
+      <RouterProvider router={router} />
+    </ToastProvider>,
+  );
+  fireEvent.change(await screen.findByLabelText('Your question or task'), { target: { value: 'Do it' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Ask' }));
+  await screen.findByText('Here it is');
+  return router;
+}
+
+test('a bill is saved once from the chat, also after a double click and a second visit', async () => {
+  let finish;
+  window.UserAPI.entries = { create: vi.fn(() => new Promise((resolve) => (finish = () => resolve(SAVED)))), preview: vi.fn() };
+  const router = await askFor({ card: BILL });
+  expect(screen.getByText('Ram Kumar is new and will be added.')).toBeTruthy();
+  expect(window.UserAPI.entries.create).not.toHaveBeenCalled();
+  const save = screen.getByRole('button', { name: 'Save bill' });
+  fireEvent.click(save);
+  fireEvent.click(save);
+  await router.navigate('/help');
+  await router.navigate('/assistant');
+  expect((await screen.findByRole('button', { name: 'Saving…' })).disabled).toBe(true);
+  finish();
+  const card = within(await screen.findByRole('region', { name: 'Bill 26-27/15' }));
+  expect(card.getByText(/^Bill 26-27\/15 saved\./)).toBeTruthy();
+  expect(card.getAllByRole('button').map(({ textContent }) => textContent)).toEqual(['Send on WhatsApp', 'Save as PDF', 'Add payment']);
+  expect(card.getByRole('link', { name: 'Open bill' }).getAttribute('href')).toBe('/form/9');
+  await waitFor(() => expect(document.activeElement.textContent).toContain('Bill 26-27/15 saved'));
+  await router.navigate('/help');
+  await router.navigate('/assistant');
+  expect(await screen.findByText(/^Bill 26-27\/15 saved\./)).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Save bill' })).toBeNull();
+  expect(window.UserAPI.entries.create).toHaveBeenCalledTimes(1);
+  expect(window.UserAPI.entries.create).toHaveBeenCalledWith(DRAFT);
+});
+
+test('a similar party is asked about before the bill can be saved', async () => {
+  window.UserAPI.entries = { create: vi.fn(), preview: vi.fn(async (draft) => ({ ...BILL, draft })) };
+  await askFor({ card: { ...BILL, similar: { party: [{ id: 3, name: 'Ram' }], items: [[]] } } });
+  expect(screen.getByText('Ram Kumar is not in your parties yet. Did you mean:')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Save bill' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'No, Ram Kumar is new' })).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Ram' }));
+  expect(await screen.findByRole('button', { name: 'Save bill' })).toBeTruthy();
+  expect(window.UserAPI.entries.preview).toHaveBeenCalledWith({ ...DRAFT, partyId: 3, partyName: 'Ram' });
+  expect(screen.queryByText(/is new and will be added/)).toBeNull();
+});
+
+test('a bill that is changed on the form cannot be saved from the chat as well', async () => {
+  window.UserAPI.entries = { create: vi.fn() };
+  window.UserAPI.parties = { list: vi.fn(async () => []) };
+  window.UserAPI.products = { list: vi.fn(async () => []) };
+  const router = await askFor({ card: BILL });
+  fireEvent.click(screen.getByRole('button', { name: 'Change something' }));
+  expect(router.state.location).toMatchObject({ pathname: '/form', state: { draft: DRAFT } });
+  await router.navigate('/assistant');
+  fireEvent.click(within(await screen.findByRole('dialog').catch(() => document.body)).queryByRole('button', { name: /Leave/ }) ?? document.body);
+  expect(await screen.findByRole('button', { name: 'Open it again' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Save bill' })).toBeNull();
+});
+
+const PAYMENT = { partyId: 4, type: 'sale', amountPaise: 100000, paidOn: '2026-12-29', method: 'cash', note: '' };
+const PARTS = [{ entryId: 1, label: '26-27/4', amountPaise: 90000 }, { entryId: 2, label: '26-27/14', amountPaise: 10000 }];
+
+test('a payment shows its split, and a split that changed is shown again before it is saved', async () => {
+  const changed = [{ entryId: 2, label: '26-27/14', amountPaise: 100000 }];
+  window.UserAPI.payments = { split: vi.fn(async () => changed), settle: vi.fn(async () => changed) };
+  await askFor({ card: { kind: 'payment', payment: PAYMENT, partyName: 'Verma & Sons', duePaise: 150000, parts: PARTS } });
+  expect(screen.getByText('For bill 26-27/4')).toBeTruthy();
+  fireEvent.change(screen.getByLabelText('How was it paid?'), { target: { value: 'upi' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save payment' }));
+  expect((await screen.findByRole('alert')).textContent).toContain('The bills have changed');
+  expect(screen.queryByText('For bill 26-27/4')).toBeNull();
+  expect(window.UserAPI.payments.settle).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Save payment' }));
+  expect(await screen.findByText(/^Payment saved\./)).toBeTruthy();
+  expect(window.UserAPI.payments.settle).toHaveBeenCalledTimes(1);
+  expect(window.UserAPI.payments.settle).toHaveBeenCalledWith({ ...PAYMENT, method: 'upi' });
+});
+
+test('a choice replaces the question with its card', async () => {
+  await askFor({ asked: true, choices: [{ label: 'Suresh Patel', result: { reply: 'Two hundred', card: { kind: 'payment', payment: PAYMENT, partyName: 'Suresh Patel', duePaise: 150000, parts: PARTS } } }] });
+  expect(screen.queryByRole('button', { name: 'Save payment' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Suresh Patel' }));
+  expect(await screen.findByRole('button', { name: 'Save payment' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Suresh Patel' })).toBeNull();
+});
+
+test('WhatsApp without a phone number or a connection says where to fix it', async () => {
+  let phone = '';
+  window.UserAPI.entries = { get: vi.fn(async () => ({ ...SAVED, partyPhone: phone })) };
+  window.UserAPI.whatsapp = { status: vi.fn(async () => ({ configured: false, status: null, message: '' })) };
+  await askFor({ card: { kind: 'task', action: 'send', bill: SAVED } });
+  fireEvent.click(screen.getByRole('button', { name: 'Send on WhatsApp' }));
+  expect((await screen.findByRole('alert')).textContent).toContain('Ram Kumar has no phone number');
+  expect(screen.getByRole('button', { name: 'Open Ram Kumar' })).toBeTruthy();
+  phone = '9876543210';
+  fireEvent.click(screen.getByRole('button', { name: 'Send on WhatsApp' }));
+  expect(await screen.findByRole('button', { name: 'Open Settings' })).toBeTruthy();
+});
+
+test('a question from Home is asked once, and waits in the box while the assistant is missing', async () => {
+  const home = { pathname: '/assistant', state: { question: 'Who owes me?' } };
+  open(home);
+  expect(await screen.findByText(/Your question is kept/)).toBeTruthy();
+  expect(window.UserAPI.assistant.ask).not.toHaveBeenCalled();
+  cleanup();
+  clearChat();
+  model = { ...MISSING, state: 'ready' };
+  const router = createMemoryRouter(routes, { initialEntries: ['/help', { ...home, key: 'visit' }] });
+  render(
+    <StrictMode>
+      <ToastProvider>
+        <RouterProvider router={router} />
+      </ToastProvider>
+    </StrictMode>,
+  );
+  await screen.findByText('1 party owes you ₹100.00 in total.');
+  await router.navigate(-1);
+  await router.navigate(1);
+  await screen.findByText('1 party owes you ₹100.00 in total.');
+  expect(window.UserAPI.assistant.ask).toHaveBeenCalledTimes(1);
 });
 
 test('a failed download says why and can continue', async () => {
