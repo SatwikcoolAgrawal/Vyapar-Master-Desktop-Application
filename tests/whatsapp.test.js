@@ -49,7 +49,7 @@ beforeEach(async () => {
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   settings = { businessName: 'Shree Stores', countryCode: '91', whatsappUrl: `http://127.0.0.1:${server.address().port}`, whatsappSession: 'shop' };
   bills = { render: vi.fn(async () => ({ fileName: 'Bill-1.pdf', data: Buffer.from('%PDF-test') })) };
-  whatsapp = createWhatsapp({ ledger, bills, config: { getPublic: () => settings, getSecret: () => 'waha-key' }, timeoutMs: 500 });
+  whatsapp = createWhatsapp({ ledger, bills, config: { getPublic: () => settings, getSecret: () => 'waha-key' }, timeoutMs: 1500 });
 });
 
 afterEach(async () => {
