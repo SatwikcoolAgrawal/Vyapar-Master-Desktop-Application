@@ -5,6 +5,7 @@ import { useToast } from '../components/Toast';
 import { Button, Card, ConfirmModal, Field, FormError, Loadable, PageHeader } from '../components/ui';
 import UnsavedGuard from '../components/UnsavedGuard';
 import { useAction } from '../components/useAction';
+import { TEXT_SIZES, applyTextSize } from '../lib/textSize';
 import { useApi } from '../lib/useApi';
 
 const sameServer = (a, b) => a.trim().replace(/\/+$/, '') === b;
@@ -246,6 +247,30 @@ function AssistantCard({ settings, onUnsaved }) {
   );
 }
 
+function TextSize({ settings }) {
+  const toast = useToast();
+  const [textSize, setTextSize] = useState(settings.textSize);
+  const change = useAction(async (value) => {
+    const next = await window.UserAPI.settings.save({ textSize: value });
+    setTextSize(next.textSize);
+    applyTextSize(next.textSize);
+  }, toast.error);
+
+  return (
+    <Card title="Text size">
+      <fieldset disabled={change.busy} className="flex flex-wrap gap-x-6 gap-y-1">
+        <legend className="sr-only">Text size</legend>
+        {Object.entries(TEXT_SIZES).map(([value, label]) => (
+          <label key={value} className="flex min-h-10 items-center gap-2 text-sm">
+            <input type="radio" name="textSize" className="h-4 w-4 accent-ink" checked={textSize === value} onChange={() => change.run(value)} />
+            {label}
+          </label>
+        ))}
+      </fieldset>
+    </Card>
+  );
+}
+
 function UpdateSettings({ settings }) {
   const toast = useToast();
   const [updateCheck, setUpdateCheck] = useState(settings.updateCheck);
@@ -281,7 +306,7 @@ function DataSettings() {
   }, toast.error);
 
   return (
-    <Card title="Data">
+    <Card title="Backup">
       <p className="text-sm text-ink-soft">
         A backup is one file with your whole ledger, including customer details and your bank details, so keep it somewhere safe. Saved API keys only work on this computer.
       </p>
@@ -303,16 +328,17 @@ export default function Settings() {
   return (
     <div className="max-w-3xl">
       <UnsavedGuard when={whatsappUnsaved || serverUnsaved} />
-      <PageHeader title="Settings" description="Connections, updates and backups" />
+      <PageHeader title="Settings" description="Text size, backup, assistant, WhatsApp and updates" />
       <Loadable request={request}>
         {(settings) => (
           <div className="space-y-4">
+            <TextSize settings={settings} />
+            <DataSettings />
             <AssistantCard settings={settings} onUnsaved={setServerUnsaved} />
             <Card title="WhatsApp">
               <WhatsappForm settings={settings} onUnsaved={setWhatsappUnsaved} />
             </Card>
             <UpdateSettings settings={settings} />
-            <DataSettings />
           </div>
         )}
       </Loadable>

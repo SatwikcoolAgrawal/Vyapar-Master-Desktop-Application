@@ -48,7 +48,7 @@ export default function Products() {
 
   return (
     <>
-      <PageHeader title="Products" description="What you trade, with the usual rate. Changing a rate does not change past entries.">
+      <PageHeader title="Products" description="What you sell and buy. A new rate changes only new bills.">
         <Button onClick={() => setEditing({})}>Add product</Button>
       </PageHeader>
       <Loadable request={request}>
@@ -57,7 +57,9 @@ export default function Products() {
           if (!products.length) {
             return (
               <Card>
-                <EmptyState title="No products yet" message="Add a product and its rate fills in when you record an entry." />
+                <EmptyState title="No products yet" message="Add a product once, and its rate fills in on every new bill.">
+                  <Button onClick={() => setEditing({})}>Add product</Button>
+                </EmptyState>
               </Card>
             );
           }
@@ -73,7 +75,7 @@ export default function Products() {
       {deleting && (
         <DeleteModal
           title={`Delete ${deleting.name}?`}
-          message="A product can only be deleted when no entry uses it. This cannot be undone."
+          message="A product can only be deleted when no bill uses it. This cannot be undone."
           remove={() => window.UserAPI.products.remove(deleting.id)}
           onDeleted={closeAndReload}
           onClose={() => setDeleting(null)}

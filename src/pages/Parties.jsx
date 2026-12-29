@@ -12,7 +12,7 @@ const COLUMNS = [
   { key: 'phone', label: 'Phone' },
   { key: 'receivable', label: 'You will get', numeric: true },
   { key: 'payable', label: 'You will give', numeric: true },
-  { key: 'entries', label: 'Entries', numeric: true },
+  { key: 'entries', label: 'Bills', numeric: true },
   { key: 'actions', label: 'Actions', hidden: true },
 ];
 
@@ -59,7 +59,7 @@ export default function Parties() {
 
   return (
     <>
-      <PageHeader title="Parties" description="Customers and suppliers, and what is outstanding with each">
+      <PageHeader title="Parties" description="Your customers and suppliers. Click a name to see all bills and payments.">
         <Button onClick={() => setEditing({})}>Add party</Button>
       </PageHeader>
       <Loadable request={request}>
@@ -68,7 +68,9 @@ export default function Parties() {
           if (!parties.length) {
             return (
               <Card>
-                <EmptyState title="No parties yet" message="Add the people and businesses you sell to or buy from." />
+                <EmptyState title="No parties yet" message="Add the people and businesses you sell to or buy from.">
+                  <Button onClick={() => setEditing({})}>Add party</Button>
+                </EmptyState>
               </Card>
             );
           }
@@ -84,7 +86,7 @@ export default function Parties() {
       {deleting && (
         <DeleteModal
           title={`Delete ${deleting.name}?`}
-          message="A party can only be deleted when it has no entries. This cannot be undone."
+          message="A party can only be deleted when it has no bills. This cannot be undone."
           remove={() => window.UserAPI.parties.remove(deleting.id)}
           onDeleted={closeAndReload}
           onClose={() => setDeleting(null)}

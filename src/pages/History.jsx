@@ -75,10 +75,10 @@ function Results({ result, page, onPage, filtered }) {
     return (
       <Card>
         {filtered ? (
-          <EmptyState title="No entries match" message="Change or clear the filters to see more." />
+          <EmptyState title="No bills match" message="Change what you searched for, or clear it, to see more." />
         ) : (
-          <EmptyState title="No entries yet" message="Sales and purchases you record will be listed here.">
-            <LinkButton to="/form">New entry</LinkButton>
+          <EmptyState title="No bills yet" message="The bills you make will be listed here.">
+            <LinkButton to="/form">New bill</LinkButton>
           </EmptyState>
         )}
       </Card>
@@ -93,7 +93,7 @@ function Results({ result, page, onPage, filtered }) {
         <Stat label="You will give" value={formatMoney(result.payablePaise)} tone="text-out" hint="Unpaid on these purchases" />
       </StatGrid>
       <Card>
-        <EntryTable label="Entries" rows={result.rows} columns={COLUMNS} />
+        <EntryTable label="Bills" rows={result.rows} columns={COLUMNS} />
         <Pager page={page} count={result.count} onPage={onPage} />
       </Card>
     </>
@@ -112,16 +112,16 @@ export default function History() {
   );
   const exporting = useAction(async () => {
     const { saved, path, count } = await window.UserAPI.files.exportCsv(withoutBlanks(filters));
-    if (saved) toast.success(`Exported ${count} entries to ${path}`);
+    if (saved) toast.success(`Saved ${count} bills to ${path}`);
   }, toast.error);
 
   return (
     <>
-      <PageHeader title="History" description="Every sale and purchase you have recorded">
+      <PageHeader title="Bills" description="All your sales and purchases. Click a bill to open it.">
         <Button variant="secondary" disabled={exporting.busy || !request.data?.count} onClick={exporting.run}>
-          Export CSV
+          Save for Excel
         </Button>
-        <LinkButton to="/form">New entry</LinkButton>
+        <LinkButton to="/form">New bill</LinkButton>
       </PageHeader>
       <Filters filters={filters} onChange={(next) => setView({ filters: next, page: 0 })} />
       <div aria-busy={request.loading}>

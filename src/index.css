@@ -97,23 +97,12 @@
 
   .spread {
     container-type: inline-size;
-    margin: calc(var(--gutter) * -1) calc(var(--gutter) * -1) 0;
+    margin: 1.5rem calc(var(--gutter) * -1) 0;
   }
 
   .spread-pages {
     display: grid;
-    grid-template: 'title action' 'get get' 'spine spine' 'give give' / 1fr auto;
-  }
-
-  .spread-title {
-    grid-area: title;
-    padding: var(--gutter) 0 0 var(--gutter);
-  }
-
-  .spread-action {
-    grid-area: action;
-    place-self: end;
-    padding-right: var(--gutter);
+    grid-template: 'get' 'spine' 'give' / 1fr;
   }
 
   .spread-get {
@@ -147,7 +136,7 @@
 
   @container (min-width: 46rem) {
     .spread-pages {
-      grid-template: 'title spine action' auto 'get spine give' 1fr / minmax(0, 1fr) 11rem minmax(0, 1fr);
+      grid-template: 'get spine give' 1fr / minmax(0, 1fr) 11rem minmax(0, 1fr);
     }
 
     .spread-get {

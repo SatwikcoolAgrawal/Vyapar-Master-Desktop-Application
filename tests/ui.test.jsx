@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { fillPeriods } from '../src/components/SalesPurchasesChart';
 import { ToastProvider } from '../src/components/Toast';
 import { DEFAULT_DESIGN } from '../models/design.mjs';
+import { TOPICS } from '../models/help.mjs';
 import { routes } from '../src/routes';
 
 vi.mock('react-apexcharts', () => ({ default: () => null }));
@@ -52,7 +53,7 @@ const emptyApi = () => ({
     save: vi.fn(async () => entry),
     remove: vi.fn(async () => true),
   },
-  payments: { add: vi.fn(async () => entry), remove: vi.fn(async () => entry) },
+  payments: { add: vi.fn(async () => entry), settle: vi.fn(async () => [{ entryId: 5, label: '#5', amountPaise: 50000 }]), remove: vi.fn(async () => entry) },
   reports: {
     dashboard: vi.fn(async () => ({
       month: { from: '2026-01-01', to: '2026-01-10', salePaise: 0, purchasePaise: 0, count: 0 },
@@ -137,17 +138,17 @@ test('a double click saves one entry, with rupees converted to paise', async () 
   window.UserAPI.products.list.mockResolvedValue([product]);
   open('/form');
 
-  await screen.findByLabelText(/^Party/);
-  type(/^Party/, '3');
+  await screen.findByLabelText(/^Customer/);
+  type(/^Customer/, '3');
   fireEvent.change(screen.getByLabelText(/^Product/, { selector: 'select' }), { target: { value: '4' } });
   expect(screen.getByLabelText(/^Rate/).value).toBe('12.5');
   type(/^Quantity \(kg\)/, '2.5');
   type(/^Rate/, '19.99');
   type(/^Loading charge/, '10.1');
-  type(/^Order date/, '2026-01-10');
+  type(/^Bill date/, '2026-01-10');
   expect(screen.getByRole('status', { name: 'Total' }).textContent).toBe('₹60.08');
 
-  const save = screen.getByRole('button', { name: 'Save entry' });
+  const save = screen.getByRole('button', { name: 'Save bill' });
   fireEvent.click(save);
   fireEvent.click(save);
 
@@ -173,14 +174,14 @@ test('a double click saves one entry, with rupees converted to paise', async () 
 test('adding a party inline selects it and keeps what was typed', async () => {
   window.UserAPI.parties.save.mockResolvedValue({ id: 8, name: 'Sita Stores', phone: '', address: '' });
   open('/form');
-  await screen.findByLabelText(/^Party/);
+  await screen.findByLabelText(/^Customer/);
   type('Notes', 'Fragile');
-  fireEvent.click(screen.getByRole('button', { name: 'Add new party' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Add new customer' }));
   const dialog = within(screen.getByRole('dialog'));
   fireEvent.change(dialog.getByLabelText(/^Name/), { target: { value: 'Sita Stores' } });
   fireEvent.click(dialog.getByRole('button', { name: 'Save' }));
 
-  await waitFor(() => expect(screen.getByLabelText(/^Party/).value).toBe('8'));
+  await waitFor(() => expect(screen.getByLabelText(/^Customer/).value).toBe('8'));
   expect(window.UserAPI.parties.save).toHaveBeenCalledWith({ name: 'Sita Stores', phone: '', address: '', gstin: '', state: '' });
   expect(screen.getByLabelText('Notes').value).toBe('Fragile');
 });
@@ -191,8 +192,8 @@ test('opening a new entry from a saved bill clears the form', async () => {
   open('/form/5');
   await screen.findByRole('heading', { name: 'Bill #5' });
   expect(screen.getByLabelText(/^Quantity/).value).toBe('2');
-  fireEvent.click(within(screen.getByRole('navigation', { name: 'Main' })).getByRole('link', { name: 'New entry' }));
-  await screen.findByRole('heading', { name: 'New entry' });
+  fireEvent.click(within(screen.getByRole('navigation', { name: 'Main' })).getByRole('link', { name: 'New bill' }));
+  await screen.findByRole('heading', { name: 'New bill' });
   expect(screen.getByLabelText(/^Quantity/).value).toBe('');
 });
 
@@ -216,7 +217,7 @@ test('an assistant draft fills a new entry, keeps its rate and is not saved', as
 
   expect((await screen.findAllByLabelText(/^Rate/)).map((field) => field.value)).toEqual(['99', '400']);
   expect(screen.getAllByLabelText(/^Product/, { selector: 'select' }).map((field) => field.value)).toEqual(['4', '']);
-  expect(screen.getByLabelText(/^Party/).value).toBe('');
+  expect(screen.getByLabelText(/^Supplier(?!’)/).value).toBe('');
   expect(screen.getByRole('radio', { name: /^Purchase/ }).checked).toBe(true);
   expect(screen.getAllByRole('button', { name: 'Add this product' })).toHaveLength(1);
 
@@ -224,12 +225,12 @@ test('an assistant draft fills a new entry, keeps its rate and is not saved', as
   const dialog = within(screen.getByRole('dialog'));
   expect(dialog.getByLabelText(/^Name/).value).toBe('Sita Stores');
   fireEvent.click(dialog.getByRole('button', { name: 'Save' }));
-  await waitFor(() => expect(screen.getByLabelText(/^Party/).value).toBe('8'));
+  await waitFor(() => expect(screen.getByLabelText(/^Supplier(?!’)/).value).toBe('8'));
   expect(screen.queryByRole('button', { name: 'Add this party' })).toBeNull();
   expect(screen.getAllByLabelText(/^Rate/)[0].value).toBe('99');
   expect(window.UserAPI.entries.save).not.toHaveBeenCalled();
 
-  fireEvent.click(within(screen.getByRole('navigation', { name: 'Main' })).getByRole('link', { name: 'New entry' }));
+  fireEvent.click(within(screen.getByRole('navigation', { name: 'Main' })).getByRole('link', { name: 'New bill' }));
   await waitFor(() => expect(screen.getByLabelText('Notes').value).toBe(''));
 });
 
@@ -255,7 +256,7 @@ test('Ctrl+S saves the entry and Ctrl+N opens a new one', async () => {
   await waitFor(() => expect(window.UserAPI.entries.save).toHaveBeenCalledWith(expect.objectContaining({ id: 5, items: [expect.objectContaining({ quantity: 7 })] })));
   await screen.findByText('Bill #5 saved');
   fireEvent.keyDown(window, { key: 'n', ctrlKey: true });
-  await screen.findByRole('heading', { name: 'New entry' });
+  await screen.findByRole('heading', { name: 'New bill' });
 });
 
 test('leaving a changed bill asks first, and staying keeps what was typed', async () => {
@@ -266,7 +267,7 @@ test('leaving a changed bill asks first, and staying keeps what was typed', asyn
   fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
   expect(screen.getByLabelText(/^Notes/).value).toBe('call before delivery');
 
-  fireEvent.click(screen.getByRole('link', { name: /^Dashboard/ }));
+  fireEvent.click(screen.getByRole('link', { name: /^Home/ }));
   fireEvent.click(await screen.findByRole('button', { name: 'Leave' }));
   await waitFor(() => expect(window.UserAPI.reports.dashboard).toHaveBeenCalled());
 });
@@ -280,7 +281,7 @@ test('a typed payment that is not added counts as unsaved, also for closing the 
   expect(closing()).toBe(true);
   fireEvent.keyDown(window, { key: 'n', ctrlKey: true });
   fireEvent.click(await screen.findByRole('button', { name: 'Leave' }));
-  await screen.findByRole('heading', { name: 'New entry' });
+  await screen.findByRole('heading', { name: 'New bill' });
   expect(closing()).toBe(false);
 });
 
@@ -309,7 +310,7 @@ test('a payment defaults to the balance and is sent in paise', async () => {
 
 test('a WhatsApp message is sent only after Send, with the edited text', async () => {
   open('/form/5');
-  fireEvent.click(await screen.findByRole('button', { name: 'WhatsApp' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Send on WhatsApp' }));
   const message = await screen.findByLabelText('Message');
   await waitFor(() => expect(message.value).toBe('Bill No. 5'));
   type('Message', 'Namaste');
@@ -338,7 +339,7 @@ test('history filters and paging reach entries.list', async () => {
   const filter = { search: 'ram', type: 'sale', status: 'overdue', from: '2026-01-01', to: '2026-01-31' };
   await waitFor(() => expect(list).toHaveBeenLastCalledWith({ ...filter, limit: 25, offset: 0 }));
 
-  fireEvent.click(screen.getByRole('button', { name: 'Export CSV' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Save for Excel' }));
   await waitFor(() => expect(window.UserAPI.files.exportCsv).toHaveBeenCalledWith(filter));
 });
 
@@ -346,7 +347,7 @@ test('the business profile saves only its own keys', async () => {
   open('/user');
   await screen.findByLabelText('Business name');
   type('Business name', 'Agrawal Traders');
-  fireEvent.click(screen.getByRole('button', { name: 'Save profile' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Save details' }));
   await waitFor(() =>
     expect(window.UserAPI.settings.save).toHaveBeenCalledWith({
       businessName: 'Agrawal Traders',
@@ -374,16 +375,16 @@ test('missing days appear as zero in the chart', () => {
 });
 
 test.each([
-  ['/dashboard', 'Dashboard'],
-  ['/form', 'New entry'],
+  ['/dashboard', 'Home'],
+  ['/form', 'New bill'],
   ['/form/5', 'Bill #5'],
-  ['/history', 'History'],
+  ['/history', 'Bills'],
   ['/parties', 'Parties'],
   ['/parties/3', 'Ram Traders'],
   ['/products', 'Products'],
-  ['/analytics', 'Analytics'],
-  ['/user', 'Business profile'],
-  ['/about', 'About'],
+  ['/analytics', 'Reports'],
+  ['/user', 'Business details'],
+  ['/help', 'Help'],
 ])('%s renders with empty data', async (path, heading) => {
   open(path);
   expect(await screen.findByRole('heading', { level: 1, name: heading })).toBeTruthy();
@@ -400,7 +401,7 @@ test('a dialog cannot be dismissed while its message is being sent', async () =>
   let finish;
   window.UserAPI.whatsapp.send.mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)));
   open('/form/5');
-  fireEvent.click(await screen.findByRole('button', { name: 'WhatsApp' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Send on WhatsApp' }));
   await waitFor(() => expect(screen.getByLabelText('Message').value).toBe('Bill No. 5'));
   fireEvent.click(screen.getByRole('button', { name: 'Send' }));
   const dialog = screen.getByRole('dialog');
@@ -419,12 +420,12 @@ test('a bill with several products fills in GST from the seller, and a rate pick
   const settings = await window.UserAPI.settings.get();
   window.UserAPI.settings.get.mockResolvedValue({ ...settings, businessGstin: '08ABCDE1234F1Z7', businessState: '08' });
   open('/form');
-  await screen.findByLabelText(/^Party/);
+  await screen.findByLabelText(/^Customer/);
   const change = (field, value) => fireEvent.change(field, { target: { value } });
   const all = (label) => screen.getAllByLabelText(label, { selector: 'select, input' });
   const total = () => screen.getByRole('status', { name: 'Total' });
 
-  type(/^Party/, '3');
+  type(/^Customer/, '3');
   change(all(/^Product/)[0], '7');
   change(all(/^Quantity/)[0], '2');
   fireEvent.click(screen.getByRole('button', { name: 'Add another product' }));
@@ -433,7 +434,7 @@ test('a bill with several products fills in GST from the seller, and a rate pick
   expect(all('GST').map((field) => field.value)).toEqual(['1800', '500']);
   expect(total().textContent).toBe('₹957.12');
   expect(total().parentElement.textContent).toContain('₹144.62 GST (CGST and SGST)');
-  type(/^Party/, '8');
+  type(/^Customer/, '8');
   expect(total().parentElement.textContent).toContain('GST (IGST)');
 
   type(/^Place of supply/, '08');
@@ -451,7 +452,7 @@ test('a bill with several products fills in GST from the seller, and a rate pick
   fireEvent.click(screen.getByRole('button', { name: 'Remove Cement' }));
   expect(document.activeElement.textContent).toBe('Add another product');
   expect(all(/^Product/).map((field) => field.value)).toEqual(['4']);
-  fireEvent.click(screen.getByRole('button', { name: 'Save entry' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Save bill' }));
   await waitFor(() =>
     expect(window.UserAPI.entries.save).toHaveBeenCalledWith(
       expect.objectContaining({ type: 'purchase', partyId: 8, items: [{ productId: 4, quantity: 1, unitPricePaise: 1250, gstRateBp: 1200 }] }),
@@ -462,7 +463,7 @@ test('a bill with several products fills in GST from the seller, and a rate pick
 test('without a GSTIN a sale shows no GST, and a purchase does', async () => {
   window.UserAPI.products.list.mockResolvedValue([product]);
   open('/form');
-  await screen.findByLabelText(/^Party/);
+  await screen.findByLabelText(/^Customer/);
   expect(screen.queryByLabelText('GST')).toBeNull();
   fireEvent.click(screen.getByRole('radio', { name: /^Purchase/ }));
   expect(screen.getByLabelText('GST').value).toBe('0');
@@ -510,16 +511,16 @@ test('the first start sets up the business step by step, then opens the ledger',
   type('UPI ID', 'shree@bank');
   fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
   await screen.findByRole('heading', { name: 'Your ledger is ready' });
-  fireEvent.click(screen.getByRole('button', { name: 'Go to dashboard' }));
-  await screen.findByRole('heading', { name: 'Dashboard' });
+  fireEvent.click(screen.getByRole('button', { name: 'Go to Home' }));
+  await screen.findByRole('heading', { name: 'Home' });
   expect(save).toHaveBeenLastCalledWith({ setup: 'done' });
 });
 
 test.each([
   [{}, 'Set up your business'],
   [{ setup: 'started', businessName: 'Shree' }, 'Set up your business'],
-  [{ setup: 'done' }, 'Dashboard'],
-  [{ businessName: 'Shree' }, 'Dashboard'],
+  [{ setup: 'done' }, 'Home'],
+  [{ businessName: 'Shree' }, 'Home'],
 ])('settings %o open on %s', async (change, heading) => {
   const settings = await window.UserAPI.settings.get();
   window.UserAPI.settings.get.mockResolvedValue({ ...settings, ...change });
@@ -603,4 +604,61 @@ test.each([
   await screen.findByRole('button', { name: 'Bold' });
   if (server) expect(screen.getByText(/the texts and footer you wrote/).textContent).toContain(`are sent to ${server}.`);
   else expect(screen.queryByText(/the texts and footer you wrote/)).toBeNull();
+});
+
+test('money received is recorded from Home, for a party that has to pay', async () => {
+  window.UserAPI.parties.list.mockResolvedValue([{ ...party, receivablePaise: 80050 }, { ...party, id: 8, name: 'Settled Stores' }]);
+  open('/dashboard');
+  fireEvent.click(await screen.findByRole('button', { name: /^Money received/ }));
+  const dialog = within(screen.getByRole('dialog'));
+  expect(dialog.queryByRole('option', { name: /Settled Stores/ })).toBeNull();
+  fireEvent.change(dialog.getByLabelText(/^Who paid you/), { target: { value: '3' } });
+  expect(dialog.getByLabelText(/^Amount/).value).toBe('800.5');
+  fireEvent.change(dialog.getByLabelText(/^Amount/), { target: { value: '500' } });
+  fireEvent.change(dialog.getByLabelText(/^Date/), { target: { value: '2026-01-12' } });
+  fireEvent.change(dialog.getByLabelText(/^How was it paid/), { target: { value: 'upi' } });
+  fireEvent.click(dialog.getByRole('button', { name: 'Save' }));
+  await screen.findByText(/₹500\.00 received from Ram Traders, for bill #5/);
+  expect(window.UserAPI.payments.settle).toHaveBeenCalledWith({ type: 'sale', partyId: 3, amountPaise: 50000, paidOn: '2026-01-12', method: 'upi', note: '' });
+  expect(window.UserAPI.reports.dashboard).toHaveBeenCalledTimes(2);
+});
+
+test('with nobody to pay, Money paid says so', async () => {
+  open('/dashboard');
+  fireEvent.click(await screen.findByRole('button', { name: /^Money paid/ }));
+  expect(within(screen.getByRole('dialog')).getByText(/You do not have to pay anybody/)).toBeTruthy();
+});
+
+test('Home opens a purchase directly, and a new shop sees what to do next', async () => {
+  window.UserAPI.products.list.mockResolvedValue([product]);
+  open('/dashboard');
+  expect(await screen.findByRole('link', { name: 'Add details' })).toBeTruthy();
+  expect(screen.queryByRole('link', { name: 'Add products' })).toBeNull();
+  fireEvent.click(screen.getByRole('link', { name: /^New purchase/ }));
+  expect((await screen.findByRole('radio', { name: /^Purchase/ })).checked).toBe(true);
+});
+
+test('a hidden part of the bill opens when something in it is wrong', async () => {
+  open('/form');
+  const address = await screen.findByLabelText('Delivery address');
+  const details = address.closest('details');
+  expect(details.open).toBe(false);
+  fireEvent.invalid(address);
+  expect(details.open).toBe(true);
+});
+
+test('every help topic opens a page of the app', async () => {
+  const paths = routes[1].children.map(({ path }) => `/${path}`);
+  for (const { steps, to } of Object.values(TOPICS)) {
+    expect(paths).toContain(to);
+    expect(steps.length).toBeLessThanOrEqual(3);
+  }
+});
+
+test('a larger text size is used at once and saved', async () => {
+  window.UserAPI.settings.save.mockResolvedValue({ textSize: 'large' });
+  open('/settings');
+  fireEvent.click(await screen.findByRole('radio', { name: 'Large' }));
+  await waitFor(() => expect(document.documentElement.style.fontSize).toBe('112.5%'));
+  expect(window.UserAPI.settings.save).toHaveBeenCalledWith({ textSize: 'large' });
 });

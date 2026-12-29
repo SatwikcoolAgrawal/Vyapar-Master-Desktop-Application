@@ -132,7 +132,7 @@ async function setUpBusiness({ evaluate, call }) {
   await press('Set up your business', 'Continue');
   await press('Are you registered for GST?', 'Continue');
   await press('How do customers pay you?', 'Continue');
-  await press('Your ledger is ready', 'Go to dashboard');
+  await press('Your ledger is ready', 'Go to Home');
   await until('the dashboard', MINUTE, () => evaluate("Boolean(document.querySelector('nav a'))"));
   const { businessName, setup } = await call('settings.get');
   if (businessName !== 'Shree Stores' || setup !== 'done') throw new Error('The setup was not saved');

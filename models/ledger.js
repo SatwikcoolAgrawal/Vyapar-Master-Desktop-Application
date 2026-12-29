@@ -192,7 +192,7 @@ function createLedger(db) {
       const { lines, taxPaise, totalPaise } = billTotals({ items, loadingChargePaise: input.loadingChargePaise, interstate });
       if (input.type === 'sale' && !canChargeGst(issued) && items.some((item) => item.gstRateBp)) {
         throw new Error(
-          issued.businessGstin ? 'A business in the composition scheme cannot charge GST on a sale' : 'Add your GSTIN in Business profile before you charge GST on a sale',
+          issued.businessGstin ? 'A business in the composition scheme cannot charge GST on a sale' : 'Add your GSTIN in Business details before you charge GST on a sale',
         );
       }
       if (current) {

@@ -98,8 +98,8 @@ function Report({ report: { range, totals, monthly, topProducts, topParties, gst
   if (!totals.count) {
     return (
       <Card>
-        <EmptyState title="No entries in this period" message="Choose a longer period, or record an entry.">
-          <LinkButton to="/form">New entry</LinkButton>
+        <EmptyState title="No bills in this period" message="Choose a longer period, or make a bill.">
+          <LinkButton to="/form">New bill</LinkButton>
         </EmptyState>
       </Card>
     );
@@ -110,14 +110,14 @@ function Report({ report: { range, totals, monthly, topProducts, topParties, gst
         <Stat label="Sales" value={formatMoney(totals.salePaise)} tone="text-in" />
         <Stat label="Purchases" value={formatMoney(totals.purchasePaise)} tone="text-out" />
         <Stat label="Sales minus purchases" value={formatMoney(totals.salePaise - totals.purchasePaise)} hint="Not profit: stock and expenses are not counted" />
-        <Stat label="Entries" value={totals.count.toLocaleString('en-IN')} />
+        <Stat label="Bills" value={totals.count.toLocaleString('en-IN')} />
       </StatGrid>
       <div className="grid gap-x-10 gap-y-4 [&>*]:min-w-0 xl:grid-cols-2">
         <Card title="Sales and purchases by month" className="xl:col-span-2">
           <SalesPurchasesChart rows={fillPeriods(monthly, range, 7)} />
         </Card>
-        <RankCard title="Top products by sales" nameLabel="Product" rows={topProducts} salePaise={totals.salePaise} />
-        <RankCard title="Top parties by sales" nameLabel="Party" rows={topParties} salePaise={totals.salePaise} />
+        <RankCard title="Products you sold the most" nameLabel="Product" rows={topProducts} salePaise={totals.salePaise} />
+        <RankCard title="Customers who bought the most" nameLabel="Customer" rows={topParties} salePaise={totals.salePaise} />
         {hasGst && <GstCard title="GST on sales" rows={gst.filter(({ type }) => type === 'sale')} />}
         {hasGst && <GstCard title="GST on purchases" rows={gst.filter(({ type }) => type === 'purchase')} />}
       </div>
@@ -131,7 +131,7 @@ export default function Analytics() {
   const range = request.data?.range;
   return (
     <>
-      <PageHeader title="Analytics" description={range ? `${formatDate(range.from)} to ${formatDate(range.to)}` : 'Sales and purchases over time'}>
+      <PageHeader title="Reports" description={range ? `${formatDate(range.from)} to ${formatDate(range.to)}` : 'Sales and purchases over time'}>
         <Field label="Period" as="select" className="w-52" value={preset} onChange={(event) => setPreset(event.target.value)}>
           {Object.entries(PRESETS).map(([key, { label }]) => (
             <option key={key} value={key}>

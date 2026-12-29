@@ -354,7 +354,7 @@ function previewHtml(entry, business, look) {
 }
 
 function requireBusinessName({ businessName }) {
-  if (!businessName) throw new Error('Add your business name in Business profile first, so the party knows who this is from.');
+  if (!businessName) throw new Error('Add your business name in Business details first, so the party knows who this is from.');
 }
 
 // The printer repeats this on every page. It has its own styles because the page's styles do not reach it.

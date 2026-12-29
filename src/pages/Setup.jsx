@@ -12,10 +12,10 @@ import { useAction } from '../components/useAction';
 import { useApi } from '../lib/useApi';
 
 const STEPS = [
-  { label: 'Your business', title: 'Set up your business', description: 'These details go on your bills and WhatsApp messages. You can change them later in Business profile.' },
+  { label: 'Your business', title: 'Set up your business', description: 'These details go on your bills and WhatsApp messages. You can change them later in Business details.' },
   { label: 'GST', title: 'Are you registered for GST?', description: 'This decides if your sales charge GST, and what your bills are called.' },
   { label: 'Getting paid', title: 'How do customers pay you?', description: 'Unpaid bills show these details. Leave them blank if you only take cash.' },
-  { label: 'Ready', title: 'Your ledger is ready', description: 'Start with your products, or go straight to your first entry.' },
+  { label: 'Ready', title: 'Your ledger is ready', description: 'Start with your products, or go straight to your first bill.' },
 ];
 
 const GST_CHOICES = [
@@ -161,10 +161,10 @@ function Wizard({ loaded }) {
                     Add products
                   </Button>
                   <Button variant="secondary" disabled={busy} onClick={() => finish.run('/form')}>
-                    Make the first entry
+                    Make your first bill
                   </Button>
                   <Button variant="secondary" disabled={busy} onClick={() => finish.run('/dashboard')}>
-                    Go to dashboard
+                    Go to Home
                   </Button>
                 </div>
                 <AssistantOffer />

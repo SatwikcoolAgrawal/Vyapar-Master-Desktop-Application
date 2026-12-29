@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
 import { LuTrash2 } from 'react-icons/lu';
 import DeleteModal from '../../components/DeleteModal';
+import { METHODS } from '../../components/PaymentModal';
 import { useToast } from '../../components/Toast';
 import { Button, Card, Cell, Field, NumberField, Table } from '../../components/ui';
 import { useAction } from '../../components/useAction';
 import { formatDate, formatMoney, localDate, toPaise, toRupees } from '../../lib/format';
 
-const METHODS = { cash: 'Cash', upi: 'UPI', bank: 'Bank transfer', cheque: 'Cheque', other: 'Other' };
 const COLUMNS = [
   { key: 'date', label: 'Date' },
   { key: 'method', label: 'Method' },
@@ -37,7 +37,7 @@ function PaymentForm({ entry, onAdded, onUnsaved }) {
       <div className="grid grid-cols-2 gap-x-4 gap-y-3">
         <NumberField label="Amount (₹)" name="amount" required min="0.01" max={balance} defaultValue={balance} />
         <Field label="Date" name="paidOn" type="date" required defaultValue={localDate()} />
-        <Field label="Method" name="method" as="select">
+        <Field label="How was it paid?" name="method" as="select">
           {Object.entries(METHODS).map(([value, label]) => (
             <option key={value} value={value}>
               {label}

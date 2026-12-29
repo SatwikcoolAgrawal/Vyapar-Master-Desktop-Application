@@ -135,9 +135,9 @@ export function ConfirmModal({ title, message, confirmLabel = 'Delete', busy, on
 
 const STATUS = {
   paid: { label: 'Paid', Icon: LuCheck, className: 'text-ink-faint' },
-  partial: { label: 'Partial', Icon: LuContrast, className: 'text-ink-soft' },
-  unpaid: { label: 'Unpaid', Icon: LuCircle, className: 'text-ink-soft' },
-  overdue: { label: 'Overdue', Icon: LuClockAlert, className: 'font-semibold text-warn' },
+  partial: { label: 'Part paid', Icon: LuContrast, className: 'text-ink-soft' },
+  unpaid: { label: 'Not paid', Icon: LuCircle, className: 'text-ink-soft' },
+  overdue: { label: 'Late', Icon: LuClockAlert, className: 'font-semibold text-warn' },
 };
 
 function IconLabel({ label, Icon, className }) {

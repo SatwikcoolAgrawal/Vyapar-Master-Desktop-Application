@@ -1,5 +1,7 @@
+import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { Card, Cell, EmptyState, LinkButton, Loadable, PageHeader, Stat, StatGrid, Table, TypeLabel } from '../components/ui';
+import PaymentModal from '../components/PaymentModal';
+import { Button, Card, Cell, EmptyState, LinkButton, Loadable, PageHeader, Stat, StatGrid, Table, TypeLabel } from '../components/ui';
 import { formatDate, formatMoney } from '../lib/format';
 import { useApi } from '../lib/useApi';
 
@@ -7,10 +9,10 @@ const COLUMNS = [
   { key: 'date', label: 'Date' },
   { key: 'bill', label: 'Bill' },
   { key: 'details', label: 'Details' },
-  { key: 'debit', label: 'Debit', numeric: true },
-  { key: 'credit', label: 'Credit', numeric: true },
+  { key: 'debit', label: 'You gave', numeric: true },
+  { key: 'credit', label: 'You got', numeric: true },
   { key: 'balance', label: 'Balance', numeric: true },
-  { key: 'side', label: 'Dr or Cr', hidden: true },
+  { key: 'side', label: 'To get or give', hidden: true },
 ];
 
 const PAYMENT_METHODS = { cash: 'Cash', upi: 'UPI', bank: 'Bank', cheque: 'Cheque', other: 'Other' };
@@ -27,7 +29,7 @@ const sumOf = (lines, sign) => lines.reduce((sum, { amountPaise }) => (amountPai
 
 const sideOf = (paise) => {
   if (paise === 0) return '';
-  return paise > 0 ? 'Dr' : 'Cr';
+  return paise > 0 ? 'to get' : 'to give';
 };
 
 function BalanceCells({ paise, className }) {
@@ -36,7 +38,7 @@ function BalanceCells({ paise, className }) {
       <Cell numeric className={`${RULED} ${className}`}>
         {formatMoney(Math.abs(paise))}
       </Cell>
-      <Cell className={`w-8 !pl-0 text-xs text-ink-soft ${className}`}>{sideOf(paise)}</Cell>
+      <Cell className={`w-16 whitespace-nowrap !pl-0 text-xs text-ink-soft ${className}`}>{sideOf(paise)}</Cell>
     </>
   );
 }
@@ -51,24 +53,33 @@ function LineDetails({ line: { kind, amountPaise, description } }) {
   );
 }
 
-function Statement({ party, lines }) {
+function Statement({ party, lines, onChange }) {
+  const [paying, setPaying] = useState(false);
   const balancePaise = party.receivablePaise - party.payablePaise;
   return (
     <>
       <PageHeader title={party.name} description={[party.phone, party.address, party.gstin && `GSTIN ${party.gstin}`].filter(Boolean).join(' · ')}>
         <LinkButton to="/parties" variant="secondary">
-          All parties
+          Back to parties
+        </LinkButton>
+        {(party.receivablePaise > 0 || party.payablePaise > 0) && (
+          <Button variant="secondary" onClick={() => setPaying(true)}>
+            Record payment
+          </Button>
+        )}
+        <LinkButton to="/form" state={{ start: { partyId: String(party.id) } }}>
+          New bill
         </LinkButton>
       </PageHeader>
       <StatGrid>
         <Stat label="You will get" value={formatMoney(party.receivablePaise)} tone="text-in" />
         <Stat label="You will give" value={formatMoney(party.payablePaise)} tone="text-out" />
-        <Stat label="Net balance" value={formatMoney(Math.abs(balancePaise))} hint={standing(balancePaise)} />
+        <Stat label="In total" value={formatMoney(Math.abs(balancePaise))} hint={standing(balancePaise)} />
       </StatGrid>
       <Card title="Statement">
         {lines.length ? (
           <>
-            <p className="mb-4 text-sm text-ink-soft">A Dr balance means they owe you. A Cr balance means you owe them.</p>
+            <p className="mb-4 text-sm text-ink-soft">You gave: goods you sold and money you paid. You got: goods you bought and money you received.</p>
             <Table label="Statement" columns={COLUMNS}>
               {lines.map((line, index) => (
                 <tr key={index}>
@@ -92,7 +103,7 @@ function Statement({ party, lines }) {
               ))}
               <tr className="border-t !border-ink">
                 <td colSpan={3} className="py-2.5 pt-3 font-semibold">
-                  Closing balance
+                  Balance now
                 </td>
                 <Cell numeric className={`${RULED} ${CLOSING}`}>
                   {formatMoney(sumOf(lines, 1))}
@@ -105,11 +116,25 @@ function Statement({ party, lines }) {
             </Table>
           </>
         ) : (
-          <EmptyState title="No entries with this party yet">
-            <LinkButton to="/form">New entry</LinkButton>
+          <EmptyState title="No bills with this party yet">
+            <LinkButton to="/form" state={{ start: { partyId: String(party.id) } }}>
+              New bill
+            </LinkButton>
           </EmptyState>
         )}
       </Card>
+      {paying && (
+        <PaymentModal
+          parties={[party]}
+          type={party.receivablePaise > 0 ? 'sale' : 'purchase'}
+          partyId={party.id}
+          onClose={() => setPaying(false)}
+          onSaved={() => {
+            setPaying(false);
+            onChange();
+          }}
+        />
+      )}
     </>
   );
 }
@@ -117,5 +142,5 @@ function Statement({ party, lines }) {
 export default function PartyStatement() {
   const { id } = useParams();
   const request = useApi(() => window.UserAPI.parties.statement(Number(id)), [id]);
-  return <Loadable request={request}>{(statement) => <Statement {...statement} />}</Loadable>;
+  return <Loadable request={request}>{(statement) => <Statement {...statement} onChange={request.reload} />}</Loadable>;
 }

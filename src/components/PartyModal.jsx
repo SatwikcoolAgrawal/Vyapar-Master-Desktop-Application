@@ -5,7 +5,7 @@ import { Field } from './ui';
 export default function PartyModal({ party, defaults, onSaved, onClose }) {
   return (
     <RecordModal
-      title={party ? 'Edit party' : 'New party'}
+      title={party ? 'Edit party' : 'New party (customer or supplier)'}
       save={(values) => window.UserAPI.parties.save(party ? { ...values, id: party.id } : values)}
       onSaved={onSaved}
       onClose={onClose}

@@ -1,12 +1,12 @@
 import { useId, useState } from 'react';
 import { FaWhatsapp } from 'react-icons/fa';
 import { LuFileDown } from 'react-icons/lu';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import DeleteModal from '../../components/DeleteModal';
 import Money from '../../components/Money';
 import { useToast } from '../../components/Toast';
 import UnsavedGuard from '../../components/UnsavedGuard';
-import { Button, PageHeader, StatusBadge } from '../../components/ui';
+import { Button, LinkButton, PageHeader, StatusBadge } from '../../components/ui';
 import { useAction } from '../../components/useAction';
 import { shortcutLabel, useShortcut } from '../../components/useShortcut';
 import { formatMoney } from '../../lib/format';
@@ -33,7 +33,7 @@ function SaveBar({ formId, type, totals: { taxPaise, totalPaise, interstate }, s
       <div className="flex items-center gap-4">
         <span className="text-sm text-ink-soft">{note}</span>
         <Button type="submit" form={formId} disabled={disabled}>
-          {isNew ? 'Save entry' : 'Save changes'}
+          {isNew ? 'Save bill' : 'Save changes'}
         </Button>
       </div>
     </div>
@@ -47,7 +47,7 @@ function BillNotice({ entry, disabled, onRefresh }) {
     <div role="status" className="mb-6 flex flex-wrap items-center justify-between gap-3 border-l-2 border-warn bg-warn-wash px-3 py-2 text-sm text-warn">
       <div className="min-w-0 flex-1 break-words">
         {missing.length > 0 && <p>To be a complete tax invoice, this bill still needs {new Intl.ListFormat('en-IN').format(missing)}.</p>}
-        {entry.outdated && <p>The party, your business profile or an HSN code has changed since this bill was made. The bill keeps its old details.</p>}
+        {entry.outdated && <p>The party, your business details or an HSN code has changed since this bill was made. The bill keeps its old details.</p>}
       </div>
       {entry.outdated && (
         <Button variant="secondary" disabled={disabled} onClick={() => onRefresh()}>
@@ -58,12 +58,13 @@ function BillNotice({ entry, disabled, onRefresh }) {
   );
 }
 
-export default function EntryEditor({ partyList, productList, business: profile, entry: loaded, draft }) {
+export default function EntryEditor({ partyList, productList, business: profile, entry: loaded, draft, start }) {
   const formId = useId();
   const toast = useToast();
   const navigate = useNavigate();
+  const { state } = useLocation();
   const [entry, setEntry] = useState(loaded);
-  const [blank] = useState(newFields);
+  const [blank] = useState(() => ({ ...newFields(), ...start }));
   const [parties, setParties] = useState(partyList);
   const [products, setProducts] = useState(productList);
   const [fields, setFields] = useState(() => {
@@ -89,7 +90,7 @@ export default function EntryEditor({ partyList, productList, business: profile,
     } else {
       // Stays locked until the saved bill opens, so another click cannot create a second entry.
       setCreated(true);
-      navigate(`/form/${saved.id}`, { replace: true });
+      navigate(`/form/${saved.id}`, { replace: true, state: { isNew: true } });
     }
   }, toast.error);
 
@@ -117,18 +118,18 @@ export default function EntryEditor({ partyList, productList, business: profile,
   return (
     <>
       <PageHeader
-        title={entry ? `Bill ${entry.label}` : 'New entry'}
-        description={entry ? <StatusBadge status={entry.status} /> : 'Record a sale or a purchase'}
+        title={entry ? `Bill ${entry.label}` : 'New bill'}
+        description={entry ? <StatusBadge status={entry.status} /> : 'For goods you sold or bought'}
       >
         {entry && (
           <>
             <Button variant="secondary" disabled={changed} title={changed ? 'Save your changes first' : undefined} onClick={() => setDialog('whatsapp')}>
               <FaWhatsapp aria-hidden="true" />
-              WhatsApp
+              Send on WhatsApp
             </Button>
             <Button variant="secondary" disabled={changed || savingPdf} title={changed ? 'Save your changes first' : undefined} onClick={() => savePdf()}>
               <LuFileDown aria-hidden="true" />
-              Save PDF
+              Save as PDF
             </Button>
             <Button variant="secondary" onClick={() => setDialog('delete')}>
               Delete
@@ -136,6 +137,14 @@ export default function EntryEditor({ partyList, productList, business: profile,
           </>
         )}
       </PageHeader>
+      {entry && state?.isNew && (
+        <div role="status" className="mb-6 flex flex-wrap items-center justify-between gap-3 border-l-2 border-in bg-in-wash px-3 py-2 text-sm">
+          <p className="min-w-0 flex-1">The bill is saved. You can now send it on WhatsApp, save it as a PDF, or record a payment.</p>
+          <LinkButton variant="secondary" to="/form">
+            Make another bill
+          </LinkButton>
+        </div>
+      )}
       {entry && <BillNotice entry={entry} disabled={changed || refreshing} onRefresh={refresh} />}
       <div className={entry ? 'grid items-start gap-x-10 gap-y-4 [&>*]:min-w-0 xl:grid-cols-[3fr_2fr]' : 'max-w-4xl'}>
         <div>
@@ -167,7 +176,7 @@ export default function EntryEditor({ partyList, productList, business: profile,
       {dialog === 'delete' && (
         <DeleteModal
           title={`Delete bill ${entry.label}?`}
-          message={`The entry and all payments recorded on it will be deleted. This cannot be undone.${entry.type === 'sale' && entry.billNo ? ' Its bill number will not be used again.' : ''}`}
+          message={`The bill and all payments recorded on it will be deleted. This cannot be undone.${entry.type === 'sale' && entry.billNo ? ' Its bill number will not be used again.' : ''}`}
           remove={() => window.UserAPI.entries.remove(entry.id)}
           onDeleted={() => navigate('/history', { replace: true })}
           onClose={() => setDialog(null)}

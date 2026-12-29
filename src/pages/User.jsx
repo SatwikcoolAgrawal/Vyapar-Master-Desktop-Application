@@ -14,7 +14,7 @@ function ProfileForm({ settings }) {
     await window.UserAPI.settings.save(profile);
     setUnsaved(false);
     window.dispatchEvent(new Event('business-profile-saved'));
-    toast.success('Business profile saved');
+    toast.success('Business details saved');
   }, toast.error);
 
   const submit = (event) => {
@@ -49,7 +49,7 @@ function ProfileForm({ settings }) {
       <PaymentFields settings={settings} />
       <div className="flex justify-end">
         <Button type="submit" disabled={busy}>
-          Save profile
+          Save details
         </Button>
       </div>
     </form>
@@ -60,7 +60,7 @@ export default function User() {
   const request = useApi(() => window.UserAPI.settings.get());
   return (
     <div className="max-w-2xl">
-      <PageHeader title="Business profile" description="What your bills and messages say about you" />
+      <PageHeader title="Business details" description="What your bills and messages say about you" />
       <Card>
         <Loadable request={request}>{(settings) => <ProfileForm settings={settings} />}</Loadable>
       </Card>

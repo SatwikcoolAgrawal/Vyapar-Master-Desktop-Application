@@ -3,14 +3,14 @@ import {
   LuBot,
   LuBuilding2,
   LuChartColumn,
+  LuCircleHelp,
   LuFilePlus2,
-  LuHistory,
-  LuInfo,
-  LuLayoutDashboard,
+  LuHouse,
   LuPackage,
   LuPalette,
   LuPanelLeftClose,
   LuPanelLeftOpen,
+  LuReceiptText,
   LuSettings,
   LuUsers,
 } from 'react-icons/lu';
@@ -21,19 +21,19 @@ import { shortcutLabel } from '../useShortcut';
 
 const SECTIONS = [
   [
-    { to: '/dashboard', label: 'Dashboard', Icon: LuLayoutDashboard },
-    { to: '/form', label: 'New entry', Icon: LuFilePlus2, end: true, shortcut: 'n' },
-    { to: '/history', label: 'History', Icon: LuHistory },
+    { to: '/dashboard', label: 'Home', Icon: LuHouse },
+    { to: '/form', label: 'New bill', Icon: LuFilePlus2, end: true, shortcut: 'n' },
+    { to: '/history', label: 'Bills', Icon: LuReceiptText },
     { to: '/parties', label: 'Parties', Icon: LuUsers },
     { to: '/products', label: 'Products', Icon: LuPackage },
-    { to: '/analytics', label: 'Analytics', Icon: LuChartColumn },
+    { to: '/analytics', label: 'Reports', Icon: LuChartColumn },
     { to: '/assistant', label: 'Assistant', Icon: LuBot },
   ],
   [
-    { to: '/user', label: 'Business profile', Icon: LuBuilding2 },
+    { to: '/user', label: 'Business details', Icon: LuBuilding2 },
     { to: '/bill-design', label: 'Bill design', Icon: LuPalette },
     { to: '/settings', label: 'Settings', Icon: LuSettings },
-    { to: '/about', label: 'About', Icon: LuInfo },
+    { to: '/help', label: 'Help', Icon: LuCircleHelp },
   ],
 ];
 
@@ -67,7 +67,7 @@ function SidebarLink({ to, label, Icon, end, shortcut, open }) {
 export default function Sidebar() {
   const [open, setOpen] = useState(true);
   const { data: settings, reload } = useApi(() => window.UserAPI.settings.get());
-  const toggleLabel = open ? 'Collapse sidebar' : 'Expand sidebar';
+  const toggleLabel = open ? 'Make the menu small' : 'Show the menu names';
   const ToggleIcon = open ? LuPanelLeftClose : LuPanelLeftOpen;
 
   useEffect(() => {
@@ -104,7 +104,7 @@ export default function Sidebar() {
           className={`${ITEM} border-transparent text-cover-text hover:bg-cover-deep`}
         >
           <ToggleIcon size={18} aria-hidden="true" className="shrink-0" />
-          {open && 'Collapse'}
+          {open && 'Smaller menu'}
         </button>
       </div>
     </aside>

@@ -79,7 +79,7 @@ function Spine({ netPaise }) {
       {/* The dashes run along whichever side of the spine is long: down it between pages, across it when they stack. */}
       <Stitch />
       <p>
-        <span className="block text-xs text-ink-soft">Net position</span>
+        <span className="block text-xs text-ink-soft">In total</span>
         <span className="block text-lg font-semibold">
           <Money paise={Math.abs(netPaise)} />
         </span>
@@ -90,7 +90,7 @@ function Spine({ netPaise }) {
   );
 }
 
-export default function Spread({ receivablePaise, payablePaise, parties, isNew, title, action }) {
+export default function Spread({ receivablePaise, payablePaise, parties, isNew }) {
   const [opening] = useState(!opened);
   const longest = Math.max(largest(parties, 'receivablePaise').length, largest(parties, 'payablePaise').length);
   const lines = isNew ? LINES : Math.min(LINES, longest);
@@ -102,8 +102,6 @@ export default function Spread({ receivablePaise, payablePaise, parties, isNew, 
   return (
     <div className="spread">
       <div className={`spread-pages ${opening ? 'spread-opening' : ''}`}>
-        <div className="spread-title">{title}</div>
-        <div className="spread-action">{action}</div>
         <Page side="receivablePaise" totalPaise={receivablePaise} parties={parties} lines={lines} />
         <Spine netPaise={receivablePaise - payablePaise} />
         <Page side="payablePaise" totalPaise={payablePaise} parties={parties} lines={lines} />

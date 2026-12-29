@@ -9,8 +9,8 @@ import { formatMoney, toPaise, toRupees } from '../../lib/format';
 import { byId, changeTrade, newLine, usualGstRate } from './fields';
 
 const TYPES = {
-  sale: { hint: 'Money comes in', checked: 'peer-checked:border-in peer-checked:bg-in-wash' },
-  purchase: { hint: 'Money goes out', checked: 'peer-checked:border-out peer-checked:bg-out-wash' },
+  sale: { hint: 'You sold goods', checked: 'peer-checked:border-in peer-checked:bg-in-wash' },
+  purchase: { hint: 'You bought goods', checked: 'peer-checked:border-out peer-checked:bg-out-wash' },
 };
 
 function TypeToggle({ value, onChange, autoFocus }) {
@@ -64,8 +64,9 @@ function RecordSelect({ label, records, onAdd, ...props }) {
           </option>
         ))}
       </Field>
-      <Button variant="secondary" className="!px-3" aria-label={`Add new ${label.toLowerCase()}`} title={`Add new ${label.toLowerCase()}`} onClick={onAdd}>
+      <Button variant="secondary" aria-label={`Add new ${label.toLowerCase()}`} onClick={onAdd}>
         <LuPlus aria-hidden="true" />
+        New
       </Button>
     </div>
   );
@@ -130,6 +131,7 @@ export default function EntryFields({ formId, fields, setFields, onSubmit, recor
   const bind = (name) => ({ value: fields[name], onChange: (event) => change({ [name]: event.target.value }) });
   const changeLine = (index, values) => setFields((current) => ({ ...current, lines: current.lines.map((line, at) => (at === index ? { ...line, ...values } : line)) }));
   const isSale = fields.type === 'sale';
+  const [hasMore] = useState(() => ['dispatchDate', 'deliveryLocation', 'supplyState', 'contactName', 'contactPhone', 'notes'].some((name) => fields[name]));
   const showGst = !isSale || canChargeGst(business);
 
   const chooseProduct = (index, chosen, known = records) => {
@@ -144,14 +146,14 @@ export default function EntryFields({ formId, fields, setFields, onSubmit, recor
   return (
     <>
       <form id={formId} onSubmit={onSubmit} className="space-y-2">
-        <Card title="What was traded" className="space-y-5">
+        <Card title={isSale ? 'What did you sell?' : 'What did you buy?'} className="space-y-5">
           <TypeToggle autoFocus={autoFocus} value={fields.type} onChange={(type) => setFields((current) => changeTrade(current, { type }, records))} />
           {draft && !fields.partyId && (
             <MissingRecord kind="party" name={draft.partyName} onAdd={() => setAdding({ kind: 'party', defaults: { name: draft.partyName } })} />
           )}
           <div className="grid gap-x-6 gap-y-5 lg:grid-cols-[3fr_2fr]">
             <RecordSelect
-              label="Party"
+              label={isSale ? 'Customer' : 'Supplier'}
               records={parties}
               onAdd={() => setAdding({ kind: 'party' })}
               value={fields.partyId}
@@ -162,7 +164,7 @@ export default function EntryFields({ formId, fields, setFields, onSubmit, recor
               maxLength={16}
               pattern="[A-Za-z0-9\/\-]*"
               title="Letters, digits, / or -"
-              placeholder={isSale ? 'Next number' : ''}
+              placeholder={isSale ? 'Filled in for you' : ''}
               {...bind('billNo')}
             />
           </div>
@@ -195,13 +197,20 @@ export default function EntryFields({ formId, fields, setFields, onSubmit, recor
             <NumberField label="Loading charge (₹)" className="w-40" {...bind('loadingCharge')} />
           </div>
         </Card>
-        <Card title="Dates and delivery" className="space-y-5">
-          <div className="grid grid-cols-2 gap-4 lg:grid-cols-3">
-            <Field label="Order date" type="date" required {...bind('orderDate')} />
-            <Field label="Due date" type="date" min={fields.orderDate} {...bind('dueDate')} />
-            <Field label="Dispatch date" type="date" {...bind('dispatchDate')} />
+        <Card title="Dates">
+          <div className="grid grid-cols-2 gap-4">
+            <Field label="Bill date" type="date" required {...bind('orderDate')} />
+            <Field label="Pay by" type="date" min={fields.orderDate} hint="Leave empty if there is no last date" {...bind('dueDate')} />
           </div>
-          <Field label="Delivery location" maxLength={300} {...bind('deliveryLocation')} />
+        </Card>
+        {/* A closed part cannot show what is wrong in it, so it opens first. */}
+        <details open={hasMore} onInvalidCapture={(event) => (event.currentTarget.open = true)} className="border-t border-ink pb-6 pt-3">
+          <summary className="cursor-pointer text-lg font-semibold">
+            Delivery and notes <span className="text-sm font-normal text-ink-soft">(if you need them)</span>
+          </summary>
+          <div className="mt-4 space-y-5">
+          <Field label="Sent on" type="date" className="max-w-60" {...bind('dispatchDate')} />
+          <Field label="Delivery address" maxLength={300} {...bind('deliveryLocation')} />
           {showGst && (
             <Field
               label={isSale ? 'Place of supply' : 'Supplier’s state'}
@@ -217,8 +226,9 @@ export default function EntryFields({ formId, fields, setFields, onSubmit, recor
             <Field label="Contact name" maxLength={120} {...bind('contactName')} />
             <Field label="Contact phone" type="tel" maxLength={20} {...bind('contactPhone')} />
           </div>
-          <Field label="Notes" as="textarea" rows={2} maxLength={1000} {...bind('notes')} />
-        </Card>
+          <Field label="Notes" as="textarea" rows={2} maxLength={1000} hint="Only you see these. They are not on the bill." {...bind('notes')} />
+          </div>
+        </details>
       </form>
       {adding?.kind === 'party' && (
         <PartyModal
