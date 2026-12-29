@@ -35,10 +35,10 @@ function Filters({ filters, onChange }) {
       </Field>
       <Field label="Status" as="select" {...bind('status')}>
         <option value="">All</option>
-        <option value="pending">Pending (any balance)</option>
-        <option value="unpaid">Unpaid</option>
-        <option value="partial">Partly paid</option>
-        <option value="overdue">Overdue</option>
+        <option value="pending">Not fully paid</option>
+        <option value="unpaid">Not paid at all</option>
+        <option value="partial">Part paid</option>
+        <option value="overdue">Late</option>
         <option value="paid">Paid</option>
       </Field>
       <Field label="From" type="date" max={filters.to || undefined} {...bind('from')} />

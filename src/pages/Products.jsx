@@ -65,7 +65,7 @@ export default function Products() {
           }
           return (
             <Card>
-              <Field label="Search" type="search" placeholder="Product name" className="mb-5 max-w-xs" value={search} onChange={(event) => setSearch(event.target.value)} />
+              <Field label="Search" type="search" placeholder="Product name" className="mb-5" value={search} onChange={(event) => setSearch(event.target.value)} />
               {shown.length ? <ProductTable products={shown} onEdit={setEditing} onDelete={setDeleting} /> : <EmptyState title="No products match" />}
             </Card>
           );

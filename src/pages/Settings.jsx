@@ -70,7 +70,7 @@ function ConnectionForm({ title, settings, urlField, nameField, keyField, test, 
           save.run();
         }}
       >
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,13rem),1fr))] items-start gap-4">
           <Field label={urlField.label} hint={urlField.hint} placeholder={urlField.placeholder} value={values.url} onChange={change('url')} maxLength={300} spellCheck={false} />
           <Field label={nameField.label} hint={nameField.hint} placeholder={nameField.placeholder} value={values.name} onChange={change('name')} maxLength={120} spellCheck={false} />
         </div>
@@ -326,22 +326,26 @@ export default function Settings() {
   const [serverUnsaved, setServerUnsaved] = useState(false);
 
   return (
-    <div className="max-w-3xl">
+    <>
       <UnsavedGuard when={whatsappUnsaved || serverUnsaved} />
       <PageHeader title="Settings" description="Text size, backup, assistant, WhatsApp and updates" />
       <Loadable request={request}>
         {(settings) => (
-          <div className="space-y-4">
-            <TextSize settings={settings} />
-            <DataSettings />
-            <AssistantCard settings={settings} onUnsaved={setServerUnsaved} />
-            <Card title="WhatsApp">
-              <WhatsappForm settings={settings} onUnsaved={setWhatsappUnsaved} />
-            </Card>
-            <UpdateSettings settings={settings} />
+          <div className="halves">
+            <div className="space-y-4">
+              <TextSize settings={settings} />
+              <DataSettings />
+              <UpdateSettings settings={settings} />
+            </div>
+            <div className="space-y-4">
+              <AssistantCard settings={settings} onUnsaved={setServerUnsaved} />
+              <Card title="WhatsApp">
+                <WhatsappForm settings={settings} onUnsaved={setWhatsappUnsaved} />
+              </Card>
+            </div>
           </div>
         )}
       </Loadable>
-    </div>
+    </>
   );
 }

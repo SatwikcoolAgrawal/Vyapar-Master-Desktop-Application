@@ -25,29 +25,37 @@ function ProfileForm({ settings }) {
   return (
     <form onSubmit={submit} onChange={() => setUnsaved(true)} className="space-y-4">
       <UnsavedGuard when={unsaved} />
-      <ContactFields settings={settings} />
-      <h2 className="border-t border-rule pt-5 text-lg font-semibold">GST</h2>
-      <Field
-        label="GSTIN"
-        name="businessGstin"
-        maxLength={15}
-        className="[&_input]:uppercase"
-        defaultValue={settings.businessGstin}
-        hint="With a GSTIN, sales can charge GST and print as tax invoices. Leave it blank if you are not registered."
-      />
-      <div className="grid grid-cols-2 gap-4">
-        <Field key={settings.businessState} label="State" name="businessState" as="select" defaultValue={settings.businessState} hint="Taken from the GSTIN when there is one">
-          <option value="">Choose…</option>
-          <StateOptions />
-        </Field>
-        <Field label="GST scheme" name="gstScheme" as="select" defaultValue={settings.gstScheme} hint="A composition dealer cannot charge GST">
-          <option value="regular">Regular</option>
-          <option value="composition">Composition</option>
-        </Field>
+      <div className="halves">
+        <Card title="Your business" className="space-y-4">
+          <ContactFields settings={settings} />
+        </Card>
+        <div>
+          <Card title="GST" className="space-y-4">
+            <Field
+              label="GSTIN"
+              name="businessGstin"
+              maxLength={15}
+              className="[&_input]:uppercase"
+              defaultValue={settings.businessGstin}
+              hint="With a GSTIN, sales can charge GST and print as tax invoices. Leave it blank if you are not registered."
+            />
+            <div className="grid grid-cols-2 gap-4">
+              <Field key={settings.businessState} label="State" name="businessState" as="select" defaultValue={settings.businessState} hint="Taken from the GSTIN when there is one">
+                <option value="">Choose…</option>
+                <StateOptions />
+              </Field>
+              <Field label="GST scheme" name="gstScheme" as="select" defaultValue={settings.gstScheme} hint="A composition dealer cannot charge GST">
+                <option value="regular">Regular</option>
+                <option value="composition">Composition</option>
+              </Field>
+            </div>
+          </Card>
+          <Card title="Getting paid" className="space-y-4">
+            <PaymentFields settings={settings} />
+          </Card>
+        </div>
       </div>
-      <h2 className="border-t border-rule pt-5 text-lg font-semibold">Getting paid</h2>
-      <PaymentFields settings={settings} />
-      <div className="flex justify-end">
+      <div className="flex justify-end border-t border-ink pt-4">
         <Button type="submit" disabled={busy}>
           Save details
         </Button>
@@ -59,11 +67,9 @@ function ProfileForm({ settings }) {
 export default function User() {
   const request = useApi(() => window.UserAPI.settings.get());
   return (
-    <div className="max-w-2xl">
+    <>
       <PageHeader title="Business details" description="What your bills and messages say about you" />
-      <Card>
-        <Loadable request={request}>{(settings) => <ProfileForm settings={settings} />}</Loadable>
-      </Card>
-    </div>
+      <Loadable request={request}>{(settings) => <ProfileForm settings={settings} />}</Loadable>
+    </>
   );
 }
