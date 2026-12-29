@@ -283,7 +283,7 @@ function DataSettings() {
   return (
     <Card title="Data">
       <p className="text-sm text-ink-soft">
-        A backup is one file with your whole ledger, including customer names and phone numbers, so keep it somewhere safe. Saved API keys only work on this computer.
+        A backup is one file with your whole ledger, including customer details and your bank details, so keep it somewhere safe. Saved API keys only work on this computer.
       </p>
       <div className="mt-4 flex flex-wrap gap-2">
         <Button disabled={backup.busy} onClick={backup.run}>

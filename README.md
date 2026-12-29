@@ -2,7 +2,9 @@
 
 A desktop ledger for a small trading business. It runs on macOS, Windows and Linux.
 
-- Record sales and purchases, and the payments against them.
+- Record sales and purchases with several products on one bill, and the payments against them.
+- Charge GST, print tax invoices, and see the GST on sales and purchases by rate.
+- Design your bills, with your logo, UPI ID and bank details.
 - Keep parties and products, and see the statement of each party.
 - See what is receivable, payable and overdue, with charts by month, product and party.
 - Export entries to CSV. Back up and restore the whole ledger.
@@ -38,6 +40,8 @@ sha256sum --check --ignore-missing SHA256SUMS.txt  # Linux
 - **Windows**: if SmartScreen shows a warning, click **More info**, then **Run anyway**.
 - **Linux**: run `sudo apt install ./vyapar-master-<version>-linux-amd64.deb`.
 
+The app then asks for your business details, your GST registration, and how customers pay you. Click **Set up later** to skip this. You can change everything in **Business profile**.
+
 ### Updates
 
 The app asks GitHub for a newer version when it starts, and then once a day. It sends nothing about you or your ledger. To stop it, open **Settings** and turn off **Check for new versions**.
@@ -46,6 +50,18 @@ The app asks GitHub for a newer version when it starts, and then once a day. It 
 - **macOS**: the app shows that a new version is there and opens the download page. Install it over the old one.
 
 Your data stays. On Windows and Linux the app also saves a copy of the ledger first, in the data folder below, as `vyapar.sqlite3.before-update-<old version>.sqlite3`.
+
+## Bills and GST
+
+- **Numbers**: sales are numbered `26-27/1`, `26-27/2` and so on, and start again each April. To continue your own series, type the next number on your first sale. The number of a deleted bill is not used again.
+- **Tax**: a sale in your own state has CGST and SGST (UTGST in a union territory). A sale to another state has IGST. The app takes the state from **Place of supply** on the bill, and from the party when that is empty.
+- **Loading charge**: it is shared over the products by amount, and taxed at the rate of each product.
+- **Not registered, or in the composition scheme**: sales have no GST. A registered seller gets a bill of supply instead of a tax invoice.
+- **Old bills**: a bill keeps the names, addresses and GSTINs it was made with. To replace them, open the bill and click **Use current details**.
+
+To change how bills look, open **Bill design**.
+
+The app does not handle reverse charge, credit notes, exports, e-invoices, e-way bills or GST returns. Show a sample bill to your accountant before you use it with customers.
 
 ## Your data
 
@@ -57,7 +73,7 @@ The ledger is one SQLite file, `vyapar.sqlite3`, on your computer:
 | Windows | `%APPDATA%\vyapar-master` |
 | Linux | `~/.config/vyapar-master` |
 
-To back up, open **Settings** and click **Back up ledger**. Keep the file on another disk. It holds customer names and phone numbers and is not encrypted.
+To back up, open **Settings** and click **Back up ledger**. Keep the file on another disk. It holds customer details and your bank details, and is not encrypted.
 
 **Restore from backup** replaces the current ledger and restarts the app. The ledger you had is first saved in the folder above, as `vyapar.sqlite3.before-restore-<time>.sqlite3`.
 
