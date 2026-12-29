@@ -38,7 +38,14 @@ sha256sum --check --ignore-missing SHA256SUMS.txt  # Linux
 - **Windows**: if SmartScreen shows a warning, click **More info**, then **Run anyway**.
 - **Linux**: run `sudo apt install ./vyapar-master-<version>-linux-amd64.deb`.
 
-The app does not update itself. To update, install the newer version over the old one. Your data stays.
+### Updates
+
+The app asks GitHub for a newer version when it starts, and then once a day. It sends nothing about you or your ledger. To stop it, open **Settings** and turn off **Check for new versions**.
+
+- **Windows and Linux**: the new version downloads in the background. Click **Restart to update** when it suits you. The app never restarts by itself. The system may ask for your password.
+- **macOS**: the app shows that a new version is there and opens the download page. Install it over the old one.
+
+Your data stays. On Windows and Linux the app also saves a copy of the ledger first, in the data folder below, as `vyapar.sqlite3.before-update-<version>.sqlite3`.
 
 ## Your data
 
@@ -54,7 +61,7 @@ To back up, open **Settings** and click **Back up ledger**. Keep the file on ano
 
 **Restore from backup** replaces the current ledger and restarts the app. The ledger you had is first saved in the folder above, as `vyapar.sqlite3.before-restore-<time>.sqlite3`.
 
-A restore keeps the WhatsApp and AI settings of this computer and ignores those in the backup. On a new computer, enter them again.
+A restore keeps the WhatsApp, AI and update settings of this computer and ignores those in the backup. On a new computer, enter them again.
 
 ## WhatsApp
 
@@ -70,6 +77,14 @@ Messages go through [WAHA](https://waha.devlike.pro), a WhatsApp gateway that yo
 2. Open http://localhost:3000/dashboard. Sign in with the username and password that WAHA prints in its startup log.
 3. Start the `default` session and scan the QR code from WhatsApp > Linked devices on your phone.
 4. In the app, open **Settings**, enter `http://localhost:3000` and the key, save, and click **Test connection**.
+
+Before you send to customers, try it once with a second phone of your own:
+
+1. Add a party with the number of that phone, and a sale for it.
+2. Send the bill with the PDF. Check that the PDF opens and the amounts are right.
+3. Send the bill without the PDF. Check that the text arrives.
+4. Send with the one-tap question. Check that the choices show and that you can tap one.
+5. Send a payment reminder. Check the balance in it.
 
 WAHA automates WhatsApp Web. It is not an official WhatsApp service. Sending in bulk can get your number restricted.
 
@@ -122,10 +137,39 @@ A merge to `main` publishes a release when the version in `package.json` is new.
 
 2. Commit `package.json` and `package-lock.json`, and merge the pull request.
 
-The [Release workflow](.github/workflows/release.yml) then runs the tests, builds each installer and starts each built app. If all of that passes, it creates the tag and publishes the release with the installers and `SHA256SUMS.txt`.
+The [Release workflow](.github/workflows/release.yml) then runs the tests and builds each installer. It installs each one on its own system, goes through the first setup and asks the assistant a question. If all of that passes, it creates the tag and publishes the release.
+
+Every pull request builds and tests the installers in the same way. It also checks the WhatsApp messages against a real WAHA server, without a linked phone, so nothing is delivered.
+
+A release also has `latest.yml`, `latest-linux.yml` and a `.blockmap` file. Installed apps need them to update, so do not delete or rename any file of a release.
 
 If a run fails for a temporary reason, use **Re-run failed jobs** in GitHub Actions. If the code needs a fix, merge the fix. The version is not used up, because nothing was published.
 
 A version such as `1.2.0-beta.1` becomes a pre-release.
 
 To test the builds without releasing, open Actions > Release > **Run workflow**. The installers are kept with that run for 7 days.
+
+### Signing
+
+The installers are unsigned until you add these secrets in GitHub, under Settings > Secrets and variables > Actions. Pull requests never get them. Add all the secrets of a system together. Prices are from the pages linked here, on 29 December 2026.
+
+**macOS**: join the [Apple Developer Program](https://developer.apple.com/programs/enroll/), 99 US dollars a year. In India you enrol in the Apple Developer app. Create a **Developer ID Application** certificate and export it with its private key as a `.p12` file.
+
+| Secret | Value |
+| --- | --- |
+| `CSC_LINK` | the `.p12` file as text, from `base64 -i certificate.p12` |
+| `CSC_KEY_PASSWORD` | the password of the `.p12` file |
+| `APPLE_ID` | the email of your Apple account |
+| `APPLE_APP_SPECIFIC_PASSWORD` | an app-specific password from [account.apple.com](https://account.apple.com) |
+| `APPLE_TEAM_ID` | the Team ID from your membership page |
+
+**Windows**: buy an [IV code signing certificate](https://www.ssl.com/products/software-integrity/code-signing/iv/) from SSL.com, 129 US dollars a year, with [eSigner](https://www.ssl.com/guide/esigner-pricing-for-code-signing/) cloud signing, from 20 US dollars a month for 20 signings. One release uses about 5. Microsoft's own [Artifact Signing](https://learn.microsoft.com/en-us/azure/artifact-signing/quickstart) is cheaper but not open to sellers in India.
+
+| Secret | Value |
+| --- | --- |
+| `ES_USERNAME` | your SSL.com username |
+| `ES_PASSWORD` | your SSL.com password |
+| `ES_CREDENTIAL_ID` | the credential ID of the certificate |
+| `ES_TOTP_SECRET` | the secret shown with the eSigner QR code |
+
+Windows can still warn about a signed app until enough people have installed it.
