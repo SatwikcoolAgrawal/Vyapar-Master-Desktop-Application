@@ -71,14 +71,14 @@ function createAssistant({ ledger, config, model, timeoutMs = 180000, builtinTim
     return { aiUrl: settings.aiUrl, aiModel: settings.aiModel, key: config.getSecret('aiApiKey') };
   }
 
-  async function complete({ messages, name, schema }, settings) {
+  async function complete({ messages, name, schema, limit }, settings) {
     let response;
     let text;
     try {
       response = await fetch(`${settings.aiUrl}/chat/completions`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...(settings.key && { Authorization: `Bearer ${settings.key}` }) },
-        body: JSON.stringify({ model: settings.aiModel, messages, response_format: { type: 'json_schema', json_schema: { name, schema } }, stream: false }),
+        body: JSON.stringify({ model: settings.aiModel, messages, response_format: { type: 'json_schema', json_schema: { name, schema } }, stream: false, ...(limit && { max_tokens: limit }) }),
         redirect: 'error',
         signal: AbortSignal.timeout(settings.builtin ? builtinTimeoutMs : timeoutMs),
       });
@@ -95,18 +95,26 @@ function createAssistant({ ledger, config, model, timeoutMs = 180000, builtinTim
     return parsed.data.choices[0].message.content;
   }
 
-  const askJson = async (input) => findJson(await complete(input, await connect()));
+  const askText = async (input) => complete(input, await connect());
+  const askJson = async (input) => findJson(await askText(input));
 
   async function ask({ messages }) {
     const recent = messages.slice(-MAX_HISTORY);
     const question = recent.at(-1).content;
-    const understood = correct(readRequest(await askJson({ messages: [{ role: 'system', content: PROMPT }, ...recent], name: 'request', schema: requestSchema })), question);
+    const previous = request.safeParse(parseJson(recent.at(-2)?.content ?? '')).data;
+    const understood = correct(readRequest(await askJson({ messages: [{ role: 'system', content: PROMPT }, ...recent], name: 'request', schema: requestSchema })), question, previous);
     const said = recent.filter(({ role }) => role === 'user').map(({ content }) => content).join('\n');
     // The request goes back with the next question, so "and last month?" has something to change.
     return { ...answer(understood, { question, said }), request: JSON.stringify(understood) };
   }
 
-  return { ask, askJson };
+  // Reading the instructions takes most of the first answer, so the built-in model starts on them when the page opens.
+  async function prepare() {
+    if (config.getPublic().aiProvider === 'server') return;
+    await askText({ messages: [{ role: 'system', content: PROMPT }, { role: 'user', content: 'Hello' }], name: 'request', schema: requestSchema, limit: 1 });
+  }
+
+  return { ask, askJson, prepare };
 }
 
 module.exports = { createAssistant };

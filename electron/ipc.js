@@ -1,5 +1,5 @@
 const { app, ipcMain } = require('electron');
-const { z, id, party, product, entry, payment, settlement, entryFilter, range } = require('../models/validation');
+const { z, id, party, product, entry, newEntry, payment, settlement, entryFilter, range } = require('../models/validation');
 const { settingsInput } = require('./config');
 const { look, suggestion } = require('./design');
 
@@ -31,8 +31,11 @@ const routes = ({ ledger, config, files, bills, design, whatsapp, assistant, mod
   'entries:list': [entryFilter, ledger.listEntries],
   'entries:get': [id, ledger.getEntry],
   'entries:save': [entry, ledger.saveEntry],
+  'entries:preview': [newEntry, ledger.previewEntry],
+  'entries:create': [newEntry, ledger.createEntry],
   'entries:remove': [id, ledger.removeEntry],
   'payments:add': [payment, ledger.addPayment],
+  'payments:split': [settlement, ledger.splitPayment],
   'payments:settle': [settlement, ledger.settle],
   'payments:remove': [id, ledger.removePayment],
   'reports:dashboard': [nothing, ledger.dashboard],
@@ -53,6 +56,7 @@ const routes = ({ ledger, config, files, bills, design, whatsapp, assistant, mod
   'whatsapp:preview': [z.object({ entryId: id, kind: z.enum(['bill', 'reminder']) }), whatsapp.preview],
   'whatsapp:send': [message, whatsapp.send],
   'assistant:ask': [chat, assistant.ask],
+  'assistant:prepare': [nothing, assistant.prepare],
   'model:status': [nothing, model.status],
   'model:download': [nothing, model.download],
   'model:cancel': [nothing, model.cancel],

@@ -47,6 +47,11 @@ const entryItem = z.object({
   gstRateBp,
 });
 
+const dueAfterOrder = [
+  (value) => !value.dueDate || value.dueDate >= value.orderDate,
+  { message: 'Due date cannot be before the order date', path: ['dueDate'] },
+];
+
 const entry = z
   .object({
     id: id.optional(),
@@ -65,11 +70,28 @@ const entry = z
     contactPhone: phone,
     notes: text(1000),
   })
-  .refine((value) => !value.dueDate || value.dueDate >= value.orderDate, {
-    message: 'Due date cannot be before the order date',
-    path: ['dueDate'],
-  })
+  .refine(...dueAfterOrder)
   .refine((value) => billTotals(value).totalPaise <= 1e14, { message: 'Amount is too large', path: ['items'] });
+
+// A bill from the assistant, whose party and products may not be saved yet. They are then added with it.
+const newEntry = z
+  .strictObject({
+    type: z.enum(['sale', 'purchase']),
+    partyId: id.optional(),
+    partyName: name('Party name'),
+    items: z
+      .array(z.strictObject({ ...entryItem.shape, productId: id.optional(), productName: name('Product name'), unit: product.shape.unit }))
+      .min(1, 'Add at least one product')
+      .max(100),
+    loadingChargePaise: paise.default(0),
+    orderDate: recordDate,
+    dueDate: optionalDate,
+    deliveryLocation: text(300),
+    notes: text(1000),
+    // What the owner saw before saving.
+    totalPaise: paise.optional(),
+  })
+  .refine(...dueAfterOrder);
 
 const payment = z.object({
   entryId: id,
@@ -97,4 +119,4 @@ const entryFilter = z
 
 const range = z.object({ from: date, to: date });
 
-module.exports = { z, id, gstin, state, party, product, entry, payment, settlement, entryFilter, range };
+module.exports = { z, id, gstin, state, party, product, entry, newEntry, payment, settlement, entryFilter, range };

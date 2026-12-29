@@ -1,11 +1,10 @@
-const { billTotals } = require('../models/bill.mjs');
-const { entry } = require('../models/validation');
 const { day } = require('./bills');
-const { isoDate, readDate, resolvePeriod } = require('./periods');
+const { closeTo, findNamed, findProduct, isTypo, namesOf, startsInside } = require('./names');
+const { isoDate, resolvePeriod } = require('./periods');
+const { Unclear, billCard, createTasks } = require('./tasks');
 
 const MAX_ROWS = 10;
 const MAX_LIMIT = 50;
-const MAX_NAMES = 5;
 const PAGE = 1000;
 const STATUS_FILTERS = { paid: 'paid', not_paid: 'pending', partly_paid: 'partial', overdue: 'overdue' };
 
@@ -13,62 +12,21 @@ const rupees = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'IN
 const quantities = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 3 });
 const monthName = new Intl.DateTimeFormat('en-IN', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 const money = (paise) => rupees.format(paise / 100);
-const toPaise = (value) => Math.round(value * 100);
 const sum = (rows, field) => rows.reduce((total, row) => total + row[field], 0);
 
-const words = (text) => (text.toLowerCase().replaceAll('&', ' and ').match(/[\p{L}\p{M}\p{N}]+/gu) ?? []).join(' ');
-const findNamed = (rows, name) => rows.find((row) => words(row.name) === words(name));
-const contains = (longer, shorter) => Boolean(words(shorter)) && ` ${words(longer)} `.includes(` ${words(shorter)} `);
-const startsInside = (row, name) => Boolean(words(name)) && ` ${words(row.name)}`.includes(` ${words(name)}`);
+const HINGLISH = /(?<![a-z])(hai|hain|tha|thi|kitn[aei]|kya|kaun|kis|kisk[aeio]|kisne|kab|se|ka|ki|ke|ko|ne|maine|mujhe|hum|humne|aur|pichhle|pichle|is|aaj|kal|bech[aei]|bikri|khari(?:da|di|de)|lena|dena|baaki|baki|udhaar|udhar|liya|di[ye]a|batao|dikhao|mahin[ae]|hafte|saal|nahi|sabse|zyada|jyada|kam|sab|wala|wale|paisa|paise|rupaye|karo|kar|do|diye|mil[ae]|ise|isk[aio]|usk[aio]|bhej(?:o|a|e|do|na)?|bana(?:o|do)?|nikal(?:o|do)?|jod(?:o|do)?|gay[ae]|kaise)(?![a-z])/gi;
+const ENGLISH_TOO = new Set(['is', 'do', 'ne', 'se', 'ke', 'ka', 'ki', 'ko', 'hum', 'kar', 'sab', 'kam', 'diya', 'mila', 'bana', 'gaya']);
 
-// How many letters differ, so a typing mistake can be told from another name.
-function distance(a, b) {
-  let previous = Array.from({ length: b.length + 1 }, (_, index) => index);
-  for (let i = 1; i <= a.length; i += 1) {
-    const current = [i];
-    for (let j = 1; j <= b.length; j += 1) current[j] = Math.min(previous[j] + 1, current[j - 1] + 1, previous[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
-    previous = current;
-  }
-  return previous[b.length];
+// One clear Hindi word is enough. Names and English words such as "diya" and "is" look like Hindi, so it takes two of them, without "is" and "do".
+function isHinglish(text) {
+  if (/\p{Script=Devanagari}/u.test(text)) return true;
+  const found = new Set([...text.matchAll(HINGLISH)].map(([word]) => word.toLowerCase()));
+  return [...found].some((word) => !ENGLISH_TOO.has(word)) || [...found].filter((word) => word !== 'is' && word !== 'do').length > 1;
 }
 
-const isTypo = (row, name) => {
-  const wanted = words(name);
-  const allowed = wanted.length > 7 ? 2 : 1;
-  return wanted.length > 3 && [words(row.name), ...words(row.name).split(' ')].some((part) => distance(part, wanted) <= allowed);
-};
-// Only for suggestions: "Ram Kumar" and a saved "Ram" can be two different people.
-const closeTo = (rows, name) => rows.filter((row) => startsInside(row, name) || contains(name, row.name) || isTypo(row, name));
-const namesOf = (rows) => rows.slice(0, MAX_NAMES).map((row) => row.name).join(', ');
+function createAnswers(ledger) {
+  const { listParties, listProducts, listEntries, getEntry } = ledger;
 
-// "10 bags of cement" means the saved product Cement, but "white cement" is another product.
-function findProduct(rows, name) {
-  const matches = rows.filter((row) => {
-    const unit = words(row.unit).split(' ');
-    const rest = ` ${words(name)} `.replace(` ${words(row.name)} `, ' ').split(' ').filter(Boolean);
-    return contains(name, row.name) && rest.every((word) => word === 'of' || /^\d+$/.test(word) || unit.includes(word) || unit.includes(word.replace(/e?s$/, '')));
-  });
-  return findNamed(rows, name) ?? (matches.length === 1 ? matches[0] : undefined);
-}
-
-const NUMBER_WORDS = { one: 1, ek: 1, two: 2, do: 2, three: 3, teen: 3, four: 4, char: 4, chaar: 4, five: 5, paanch: 5, panch: 5, six: 6, chhe: 6, seven: 7, saat: 7, eight: 8, aath: 8, nine: 9, nau: 9, ten: 10, das: 10, twelve: 12, barah: 12, fifteen: 15, twenty: 20, bees: 20, fifty: 50, pachas: 50, hundred: 100, sau: 100 };
-// "5k" and "2 lakh" count as the full number too.
-const readNumbers = (text) =>
-  [...text.toLowerCase().matchAll(/(\d[\d,]*(?:\.\d+)?)\s*(k|hazaa?r|thousand|lakh|lac)?(?![a-z])/g)].flatMap(([, digits, scale]) => {
-    const number = Number(digits.replaceAll(',', ''));
-    return scale ? [number, number * (/^la/.test(scale) ? 100000 : 1000)] : [number];
-  });
-
-const HINGLISH = /(?<![a-z])(hai|hain|tha|thi|kitn[aei]|kya|kaun|kis|kisk[aeio]|kisne|kab|se|ka|ki|ke|ko|ne|maine|mujhe|hum|humne|aur|pichhle|pichle|is|aaj|kal|bech[aei]|bikri|khari(?:da|di|de)|lena|dena|baaki|baki|udhaar|udhar|liya|di[ye]a|batao|dikhao|mahin[ae]|hafte|saal|nahi|sabse|zyada|jyada|kam|sab|wala|wale|paisa|paise|rupaye|karo|kar|do)(?![a-z])/gi;
-const ENGLISH_TOO = new Set(['is', 'do', 'ne', 'se', 'ke', 'ka', 'ki', 'ko', 'hum', 'kar', 'sab', 'kam', 'diya']);
-
-// One clear Hindi word is enough, while short words such as "is" and "do" also belong to English.
-const isHinglish = (text) => /\p{Script=Devanagari}/u.test(text) || [...text.matchAll(HINGLISH)].some(([word]) => !ENGLISH_TOO.has(word.toLowerCase()));
-
-// A problem the user can solve by asking again. It is shown as the reply.
-class Unclear extends Error {}
-
-function createAnswers({ listParties, listProducts, listEntries, getEntry }) {
   // In pages, because one query can only name about 32,000 bills.
   function allEntries(filter) {
     const found = [];
@@ -82,7 +40,6 @@ function createAnswers({ listParties, listProducts, listEntries, getEntry }) {
   function answer(request, { question, said = question, now = new Date() }) {
     const hindi = isHinglish(question);
     const say = (english, hinglish) => (hindi ? hinglish : english);
-    const today = isoDate(now);
 
     // Returns the saved row and a note that says which name was used when it is not the one typed.
     function find(rows, name, kinds) {
@@ -219,7 +176,8 @@ function createAnswers({ listParties, listProducts, listEntries, getEntry }) {
       );
     }
 
-    function bill({ number }) {
+    function findBills(number, partyId) {
+      if (/^last$/i.test(number)) return { typed: number, found: allEntries({ partyId }).sort((a, b) => b.id - a.id).slice(0, 1) };
       // The model sometimes drops the front of a number, and then another bill would be opened.
       const typed = [...said.matchAll(/[0-9A-Za-z/#-]+/g)].map(([part]) => part).findLast((part) => part.toLowerCase().endsWith(number.toLowerCase())) ?? number;
       const short = typed.replace(/^(bill|number|no|-)+(?=[#\d])/i, '');
@@ -233,11 +191,16 @@ function createAnswers({ listParties, listProducts, listEntries, getEntry }) {
         isShort && !short.startsWith('#') ? candidates.filter(({ label, billNo }) => [label, billNo].some((saved) => saved.replace(/^.*\D/, '') === digits)) : numbered(short),
         isShort ? candidates.filter(({ label }) => label.endsWith(`/${digits}`)) : [],
       ].find((rows) => rows.length) ?? [];
+      return { typed, found };
+    }
+
+    function bill({ number }) {
+      const { typed, found } = findBills(number || 'last');
       const nameOf = ({ type, partyName }) => (type === 'sale' ? say(`sale to ${partyName}`, `${partyName} ko bikri`) : say(`purchase from ${partyName}`, `${partyName} se kharid`));
       if (!found.length) throw new Unclear(say(`There is no bill ${typed}.`, `${typed} number ka koi bill nahi hai.`));
       if (found.length > 1) {
         const rows = found.slice(0, MAX_ROWS).map((row) => [`${row.label}, ${nameOf(row)}, ${day(row.orderDate)}`, money(row.totalPaise)]);
-        return { reply: say(`${found.length} bills have the number ${digits}. Ask with the full number.`, `${digits} number ke ${found.length} bill hain. Poora number likhiye.`), facts: list('Bills', rows, found.length) };
+        return { reply: say(`${found.length} bills have the number ${typed}. Ask with the full number.`, `${typed} number ke ${found.length} bill hain. Poora number likhiye.`), facts: list('Bills', rows, found.length) };
       }
       const [row] = found;
       const left = row.balancePaise > 0 ? say(`${money(row.balancePaise)} is not paid yet.`, `${money(row.balancePaise)} baaki hai.`) : say('It is fully paid.', 'Poora paid hai.');
@@ -246,7 +209,7 @@ function createAnswers({ listParties, listProducts, listEntries, getEntry }) {
       if (row.taxPaise) rows.push(['GST', money(row.taxPaise)]);
       rows.push([say('Total', 'Kul'), money(row.totalPaise)], ['Paid', money(row.paidPaise)]);
       if (row.dueDate) rows.push(['Due date', day(row.dueDate)]);
-      return { reply: `${row.label}, ${nameOf(row)}, ${day(row.orderDate)}, ${money(row.totalPaise)}. ${left}`, facts: list(row.label, rows) };
+      return { reply: `${row.label}, ${nameOf(row)}, ${day(row.orderDate)}, ${money(row.totalPaise)}. ${left}`, facts: list(row.label, rows), card: billCard('open', row) };
     }
 
     function top({ type, by, party, product, period, order, limit }) {
@@ -311,86 +274,20 @@ function createAnswers({ listParties, listProducts, listEntries, getEntry }) {
       return { reply: (found.note ?? '') + sides.map(({ title, total }) => `${title}: ${money(total)}.`).join('\n'), facts: sides.filter(({ total }) => total).map(({ title, rows }) => ({ title, rows })) };
     }
 
-    function draftItem({ product, quantity, rate }, products) {
-      if (!product) throw new Unclear(say('Which product is it for?', 'Kaun sa product?'));
-      if (!saidNumber(quantity)) throw new Unclear(say(`How much ${product}?`, `${product} kitna?`));
-      const found = findProduct(products, product);
-      // "10 bags for 4000" is a price for all of them, which a model may already have divided.
-      const known = numbersSaid.has(rate) || numbersSaid.has(Number((rate * quantity).toFixed(2)));
-      const unitPricePaise = rate && known ? toPaise(rate) : found?.unitPricePaise;
-      if (!unitPricePaise) throw new Unclear(say(`What is the price of one ${found?.unit ?? 'unit'} of ${found?.name ?? product}?`, `${found?.name ?? product} ka rate kya hai?`));
-      return { ...(found && { productId: found.id, unit: found.unit }), productName: found?.name ?? product, quantity, unitPricePaise, gstRateBp: found?.gstRateBp ?? 0 };
-    }
-
-    function draftDate(text, ahead) {
-      if (!text) return null;
-      const read = readDate(text, { ahead, now });
-      if (!read) throw new Unclear(say(`I could not read the date “${text}”. Write it like 5 December.`, `“${text}” tareekh samajh nahi aayi. Aise likhiye: 5 December.`));
-      return ahead ? read.to : read.from;
-    }
-
-    // Drops what the model filled in by itself. Every number and every other word must come from the user.
-    const numbersSaid = new Set([...readNumbers(said), ...words(said).split(' ').map((word) => NUMBER_WORDS[word])]);
-    const spoken = ` ${words(said)} `;
-    const isSaid = (text) => words(text).split(' ').every((word) => spoken.includes(` ${word} `));
-    const saidNumber = (value) => (numbersSaid.has(value) ? value : 0);
-    const saidDate = (text) => {
-      const numbers = readNumbers(text);
-      return (numbers.length ? numbers.every((number) => numbersSaid.has(number)) : isSaid(text) || readDate(text, { now })) ? text : '';
-    };
-
-    function draft({ type, party, items, loading, date, due, delivery, notes }) {
-      if (!isSaid(party)) throw new Unclear(type === 'sale' ? say('Whom did you sell to?', 'Kisko becha?') : say('Whom did you buy from?', 'Kisse kharida?'));
-      // A model that leaves out "kal" would date the bill today.
-      const forgotten = !date && !due ? /\b(yesterday|kal|parson?)\b/i.exec(question)?.[0] : '';
-      const orderDate = draftDate(saidDate(date || forgotten || ''), false) ?? today;
-      if (orderDate > today) throw new Unclear(say('The date of a sale or purchase cannot be in the future.', 'Bikri ya kharid ki tareekh aage ki nahi ho sakti.'));
-      const parties = listParties();
-      const products = listProducts();
-      // Only the exact name, because a similar name can be another person.
-      const saved = findNamed(parties, party);
-      const drafted = items.map((item) => draftItem(item, products));
-      const hasGst = drafted.some((item) => item.gstRateBp);
-      // The form knows the rates and the states, so it adds the GST.
-      const lines = drafted.map(({ gstRateBp, ...item }) => item);
-      const prepared = {
-        type,
-        ...(saved && { partyId: saved.id }),
-        partyName: saved?.name ?? party,
-        items: lines,
-        loadingChargePaise: toPaise(saidNumber(loading)),
-        orderDate,
-        dueDate: draftDate(saidDate(due), true),
-        deliveryLocation: isSaid(delivery) ? delivery : '',
-        notes: isSaid(notes) ? notes : '',
-      };
-      checkDraft(prepared);
-      const missing = [!saved && party, ...lines.filter((line) => !line.productId).map((line) => line.productName)].filter(Boolean);
-      const similar = [...(saved ? [] : closeTo(parties, party)), ...lines.filter((line) => !line.productId).flatMap((line) => closeTo(products, line.productName))];
-      const total = money(billTotals({ ...prepared, items: lines.map((line) => ({ ...line, gstRateBp: 0 })) }).totalPaise) + (hasGst ? say(' before GST', ', GST alag') : '');
-      return {
-        draft: prepared,
-        reply: [
-          type === 'sale' ? say(`Draft of a sale to ${prepared.partyName}, ${total}. It is not saved until you check it and save it.`, `${prepared.partyName} ko bikri ka draft, ${total}. Dekh kar save kijiye, abhi save nahi hua.`) : say(`Draft of a purchase from ${prepared.partyName}, ${total}. It is not saved until you check it and save it.`, `${prepared.partyName} se kharid ka draft, ${total}. Dekh kar save kijiye, abhi save nahi hua.`),
-          missing.length && say(`Not saved in your ledger yet: ${missing.join(', ')}.`, `Ledger mein abhi nahi hai: ${missing.join(', ')}.`),
-          similar.length && say(`Similar names you have: ${namesOf(similar)}.`, `Milte naam: ${namesOf(similar)}.`),
-        ].filter(Boolean).join(' '),
-      };
-    }
-
     const OTHER = {
       not_in_ledger: say(
-        'I can only answer from this ledger: sales, purchases, payments, who owes whom, and bills. I can also draft a sale or purchase.',
-        'Main sirf is ledger se bata sakta hoon: bikri, kharid, payment, lena dena aur bill. Bikri ya kharid ka draft bhi bana sakta hoon.',
+        'I can only answer from this ledger: sales, purchases, payments, who owes whom, and bills. I can also make a bill, record a payment, or add a party or product.',
+        'Main sirf is ledger se bata sakta hoon: bikri, kharid, payment, lena dena aur bill. Main bill bana sakta hoon, payment likh sakta hoon, aur party ya product jod sakta hoon.',
       ),
       change_or_send: say(
-        'I cannot save, change, delete or send anything. I can draft a sale or purchase for you to check and save. For the rest, open the entry in the app.',
-        'Main kuch save, change, delete ya send nahi kar sakta. Bikri ya kharid ka draft bana sakta hoon, save aap karenge. Baaki ke liye app mein entry kholiye.',
+        'I cannot do that. I can make a bill, record a payment, send a bill or reminder on WhatsApp, save a PDF, or add a party or product.',
+        'Yeh main nahi kar sakta. Main bill bana sakta hoon, payment likh sakta hoon, WhatsApp par bill ya yaad dilane ka message bhej sakta hoon, PDF bana sakta hoon, aur party ya product jod sakta hoon.',
       ),
       unclear: say('I did not understand. Try, for example: “Who owes me money?” or “Sales last month”.', 'Samajh nahi aaya. Aise puchhiye: “Kisse paisa lena hai?” ya “Pichle mahine ki bikri”.'),
     };
 
-    const RUN = { owed, entries, bill, top, payments, gst, draft, other: ({ reason }) => ({ reply: OTHER[reason] }) };
+    const tasks = createTasks(ledger, { question, said, now, say, findBills, allEntries });
+    const RUN = { owed, entries, bill, top, payments, gst, ...tasks, other: ({ reason }) => ({ reply: OTHER[reason] }) };
     try {
       const { facts, ...rest } = RUN[request.intent](request);
       return { ...rest, ...(facts?.length && { facts }) };
@@ -401,12 +298,6 @@ function createAnswers({ listParties, listProducts, listEntries, getEntry }) {
   }
 
   return answer;
-}
-
-// Placeholder ids let the save schema check a draft whose party or product does not exist yet.
-function checkDraft({ partyId = 1, items, ...values }) {
-  const checked = entry.safeParse({ ...values, partyId, items: items.map(({ productId = 1, quantity, unitPricePaise }) => ({ productId, quantity, unitPricePaise })) });
-  if (!checked.success) throw new Unclear(checked.error.issues[0].message);
 }
 
 module.exports = { createAnswers };

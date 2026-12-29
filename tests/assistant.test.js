@@ -29,7 +29,6 @@ const DEFAULTS = {
   top: { type: 'sale', by: 'party', party: '', product: '', period: 'all', order: 'most', limit: 0 },
   payments: { direction: 'both', party: '', period: 'all' },
   gst: { type: 'any', party: '', period: 'all' },
-  draft: { type: 'sale', loading: 0, date: '', due: '', delivery: '', notes: '' },
   other: {},
 };
 const understood = (intent, values) => say(JSON.stringify({ intent, ...DEFAULTS[intent], ...values }));
@@ -40,7 +39,6 @@ const answer = (intent, values, question) => {
   replies = [understood(intent, values)];
   return ask(question);
 };
-const counts = () => [ledger.listParties().length, ledger.listProducts().length, ledger.listEntries().count];
 
 beforeEach(async () => {
   // Only the date, so the requests and their timeouts still run.
@@ -117,7 +115,7 @@ test.each([
   ['payments', { direction: 'received', period: 'this_month' }, 'received', 'Payments received, 01 Dec 2026 to 29 Dec 2026: ₹21,520.00 (4).'],
   ['payments', { party: 'Krishna Steel' }, 'payments', 'Payments received, Krishna Steel: none.\nPayments you made, Krishna Steel: ₹27,200.00 (2).'],
   ['gst', { period: 'this_month' }, 'gst', 'GST on sales, 01 Dec 2026 to 29 Dec 2026: ₹936.00.\nGST on purchases, 01 Dec 2026 to 29 Dec 2026: ₹2,700.00.'],
-  ['other', { reason: 'change_or_send' }, 'delete it', 'I cannot save, change, delete or send anything. I can draft a sale or purchase for you to check and save. For the rest, open the entry in the app.'],
+  ['other', { reason: 'change_or_send' }, 'delete it', 'I cannot do that. I can make a bill, record a payment, send a bill or reminder on WhatsApp, save a PDF, or add a party or product.'],
 ])('%s %j is answered from the ledger', async (intent, values, question, expected) => {
   await expect(answer(intent, values, question)).resolves.toMatchObject({ reply: expected });
 });
@@ -197,7 +195,7 @@ test.each([
   ['entries', { type: 'sale' }, 'How much did my shop sell this month?'],
   ['entries', { type: 'purchase' }, 'What did my shop buy this month?'],
   ['entries', { type: 'sale' }, 'Mujhe batao is mahine kitna becha'],
-  ['draft', { type: 'sale', party: 'Ram', items: [{ product: 'cement', quantity: 10, rate: 0 }] }, 'Mujhe draft bana do, Ram ko 10 cement becha'],
+  ['draft', { type: 'sale', party: 'Ram', items: [{ product: 'cement', quantity: 10, rate: 0 }], loading: 0, date: '', due: '', delivery: '', notes: '' }, 'Mujhe draft bana do, Ram ko 10 cement becha'],
   ['owed', { direction: 'they_owe_me' }, 'Mujhe kis kis ne paise dene hai?'],
 ])('a request the model read right stays as it is: %s %j', async (intent, values, question) => {
   const { request } = await answer(intent, values, question);
@@ -217,50 +215,6 @@ test('an unclear name is asked about, and a near one is named', async () => {
   await expect(answer('owed', { party: 'Mohan Lall' })).resolves.toMatchObject({ reply: expect.stringMatching(/closest name\.\nMohan Lal owes you/) });
   await expect(answer('owed', { party: 'Ram Kumar' })).resolves.toMatchObject({ reply: 'No party is saved as “Ram Kumar”. Similar names: Ram. Which one do you mean?' });
   await expect(answer('entries', { period: { in: 'Diwali' } })).resolves.toMatchObject({ reply: expect.stringContaining('could not read the dates') });
-});
-
-test('a draft holds several products and writes nothing', async () => {
-  const before = counts();
-  const question = 'sold 2 cement at 400 and 5 tiles to ram traders yesterday, loading 50, due 15 January, deliver to Rohini';
-  const items = [{ product: 'cement', quantity: 2, rate: 400 }, { product: 'tiles', quantity: 5, rate: 0 }];
-  const { draft, reply } = await answer('draft', { party: 'ram traders', items, loading: 50, date: 'yesterday', due: '15 January', delivery: 'Rohini' }, question);
-  expect(draft).toEqual({
-    type: 'sale', partyId: expect.any(Number), partyName: 'Ram Traders',
-    items: [
-      { productId: expect.any(Number), productName: 'Cement', unit: 'bag', quantity: 2, unitPricePaise: 40000 },
-      { productId: expect.any(Number), productName: 'Tiles', unit: 'box', quantity: 5, unitPricePaise: 65000 },
-    ],
-    loadingChargePaise: 5000, orderDate: '2026-12-28', dueDate: '2027-01-15', deliveryLocation: 'Rohini', notes: '',
-  });
-  expect(reply).toBe('Draft of a sale to Ram Traders, ₹4,100.00 before GST. It is not saved until you check it and save it.');
-  expect(counts()).toEqual(before);
-});
-
-test('a draft never takes a longer name for a saved shorter one', async () => {
-  const { draft, reply } = await answer('draft', { party: 'Ram Kumar', items: [{ product: 'Grey Cement', quantity: 2, rate: 300 }] }, 'Sold 2 Grey Cement to Ram Kumar at 300');
-  expect(draft.partyName).toBe('Ram Kumar');
-  expect(draft).not.toHaveProperty('partyId');
-  expect(draft.items[0]).toEqual({ productName: 'Grey Cement', quantity: 2, unitPricePaise: 30000 });
-  expect(reply).toContain('Not saved in your ledger yet: Ram Kumar, Grey Cement. Similar names you have: Ram, Cement.');
-});
-
-test('a draft is dated yesterday when the model leaves out "kal"', async () => {
-  const { draft } = await answer('draft', { party: 'Ram', items: [{ product: 'cement', quantity: 2, rate: 0 }] }, 'kal Ram ko 2 cement becha');
-  expect(draft.orderDate).toBe('2026-12-28');
-});
-
-test('a draft leaves out what the user did not say, and asks for what is missing', async () => {
-  const items = [{ product: 'cement', quantity: 2, rate: 999 }];
-  const { draft } = await answer('draft', { party: 'Ram', items, loading: 70, due: '5 days', delivery: 'Mumbai', notes: 'urgent' }, 'sold 2 cement to Ram');
-  expect(draft).toMatchObject({ items: [{ unitPricePaise: 40000 }], loadingChargePaise: 0, dueDate: null, deliveryLocation: '', notes: '' });
-  const missing = [
-    [{ party: 'Ram', items: [{ product: 'Marble', quantity: 2, rate: 0 }] }, 'What is the price of one unit of Marble?'],
-    [{ party: '', items }, 'Whom did you sell to?'],
-    [{ party: 'Ramesh Kumar', items }, 'Whom did you sell to?'],
-    [{ party: 'Ram', items: [{ product: 'Cement', quantity: 12, rate: 0 }] }, 'How much Cement?'],
-    [{ party: 'Ram', items, date: 'tomorrow' }, 'The date of a sale or purchase cannot be in the future.'],
-  ];
-  for (const [values, expected] of missing) await expect(answer('draft', values, 'sold 2 to Ram')).resolves.toEqual({ reply: expected, asked: true, request: expect.any(String) });
 });
 
 test.each([
@@ -314,4 +268,14 @@ test('the model gets only the latest messages', async () => {
   const messages = Array.from({ length: 21 }, (_, index) => ({ role: index % 2 ? 'assistant' : 'user', content: `message ${index}` }));
   await createAssistant({ ledger, config: { getPublic: () => settings }, model }).ask({ messages });
   expect(requests[0].body.messages.slice(1)).toEqual(messages.slice(-7));
+});
+
+test('the built-in model reads its instructions ahead, and another server is left alone', async () => {
+  replies = [say('{')];
+  await assistant().prepare();
+  expect(requests).toHaveLength(0);
+  model.start.mockResolvedValue({ url: settings.aiUrl, key: 'engine-key', model: 'builtin' });
+  settings = { aiProvider: 'builtin' };
+  await assistant().prepare();
+  expect(requests[0].body).toMatchObject({ max_tokens: 1, messages: [{ role: 'system' }, { role: 'user', content: 'Hello' }] });
 });

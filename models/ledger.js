@@ -1,5 +1,5 @@
 const { and, asc, desc, eq, gte, inArray, lte, or, sql } = require('drizzle-orm');
-const { billLabel, billTotals, canChargeGst, financialYear, isInterstate } = require('./bill.mjs');
+const { billLabel, billTotals, canChargeGst, financialYear, isInterstate, stateTaxName } = require('./bill.mjs');
 const { entries, entryItems, parties, payments, products, settings } = require('./schema');
 
 // Drizzle drops table names in single-table selects, which would rebind entries.id to payments.id here.
@@ -37,6 +37,8 @@ function translateConstraint(error, messages) {
   const kind = Object.keys(messages).find((key) => code.startsWith(`SQLITE_CONSTRAINT_${key}`));
   return kind ? new Error(messages[kind], { cause: error }) : error;
 }
+
+const PARTY_EXISTS = { UNIQUE: 'A party with this name already exists' };
 
 function createLedger(db) {
   const entryColumns = {
@@ -179,6 +181,12 @@ function createLedger(db) {
     if (number > Number(getSettings()[lastNumberKey(year)] ?? 0)) saveSettings({ [lastNumberKey(year)]: String(number) });
   }
 
+  function priceOf({ type, items, loadingChargePaise, supplyState }, party, issued) {
+    const state = supplyState || party.state || issued.businessState;
+    const interstate = isInterstate(issued.businessState, state);
+    return { supplyState: state, interstate, ...billTotals({ items, loadingChargePaise, interstate }) };
+  }
+
   function saveEntry({ items, refreshDetails = false, ...input }) {
     return db.transaction(() => {
       const party = db.select().from(parties).where(eq(parties.id, input.partyId)).get();
@@ -187,9 +195,7 @@ function createLedger(db) {
       const current = input.id && getEntry(input.id);
       const sameDeal = current && current.type === input.type && current.partyId === input.partyId;
       const issued = sameDeal && !refreshDetails ? current.issued : currentDetails(party);
-      const supplyState = input.supplyState || party.state || issued.businessState;
-      const interstate = isInterstate(issued.businessState, supplyState);
-      const { lines, taxPaise, totalPaise } = billTotals({ items, loadingChargePaise: input.loadingChargePaise, interstate });
+      const { supplyState, interstate, lines, taxPaise, totalPaise } = priceOf({ ...input, items }, party, issued);
       if (input.type === 'sale' && !canChargeGst(issued) && items.some((item) => item.gstRateBp)) {
         throw new Error(
           issued.businessGstin ? 'A business in the composition scheme cannot charge GST on a sale' : 'Add your GSTIN in Business details before you charge GST on a sale',
@@ -217,6 +223,46 @@ function createLedger(db) {
       });
       db.insert(entryItems).values(rows).run();
       return getEntry(row.id);
+    });
+  }
+
+  // What createEntry would save, with the usual GST rates. Nothing is written.
+  function previewEntry({ totalPaise: _, ...input }) {
+    const party = input.partyId ? db.select().from(parties).where(eq(parties.id, input.partyId)).get() : { name: input.partyName, address: '', gstin: '', state: '' };
+    if (!party) throw new Error('This party no longer exists');
+    const issued = currentDetails(party);
+    // Only a registered seller charges GST: the business on a sale, the party on a purchase.
+    const chargesGst = input.type === 'sale' ? canChargeGst(issued) : Boolean(party.gstin);
+    const saved = new Map(db.select().from(products).all().map((row) => [row.id, row]));
+    const items = input.items.map((item) => {
+      const found = saved.get(item.productId);
+      if (item.productId && !found) throw new Error('This product no longer exists');
+      return {
+        ...item,
+        productName: found?.name ?? item.productName,
+        unit: found?.unit ?? item.unit,
+        unitPricePaise: item.unitPricePaise || (found?.unitPricePaise ?? 0),
+        gstRateBp: (chargesGst && found?.gstRateBp) || 0,
+      };
+    });
+    const { interstate, lines, taxPaise, totalPaise } = priceOf({ ...input, items }, party, issued);
+    return { draft: { ...input, partyName: party.name, items, totalPaise }, amounts: lines.map((line) => line.amountPaise), taxPaise, taxName: interstate ? 'IGST' : `CGST and ${stateTaxName(issued.businessState)}` };
+  }
+
+  // Adds the party and the products that are new, and saves the bill. All of it is saved or nothing.
+  function createEntry({ partyId, partyName, items, totalPaise, ...input }) {
+    return db.transaction(() => {
+      const party = partyId ?? save(parties, { name: partyName }, PARTY_EXISTS).id;
+      const added = new Map();
+      const productOf = ({ productId, productName, unit, unitPricePaise }) => {
+        const key = productName.toLowerCase();
+        if (!productId && !added.has(key)) added.set(key, saveProduct({ name: productName, unit, unitPricePaise }).id);
+        return productId ?? added.get(key);
+      };
+      const lines = items.map((item) => ({ productId: productOf(item), quantity: item.quantity, unitPricePaise: item.unitPricePaise, gstRateBp: item.gstRateBp }));
+      const entry = saveEntry({ ...input, billNo: '', partyId: party, items: lines });
+      if (entry.totalPaise !== totalPaise) throw new Error('The total is not the one you saw, because something was changed since. Ask for the bill again.');
+      return entry;
     });
   }
 
@@ -440,7 +486,7 @@ function createLedger(db) {
   return {
     listParties,
     partyStatement,
-    saveParty: (input) => save(parties, input, { UNIQUE: 'A party with this name already exists' }),
+    saveParty: (input) => save(parties, input, PARTY_EXISTS),
     removeParty: (id) => remove(parties, id, 'This party has bills, so it cannot be deleted'),
     listProducts: () => db.select().from(products).orderBy(asc(sql`lower(${products.name})`)).all(),
     saveProduct,
@@ -450,6 +496,8 @@ function createLedger(db) {
     saveEntry,
     removeEntry: (id) => remove(entries, id, ''),
     addPayment,
+    previewEntry,
+    createEntry,
     splitPayment,
     settle,
     removePayment,
