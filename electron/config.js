@@ -41,6 +41,7 @@ const settingsInput = z
     aiModel: text(120),
     aiApiKey: text(500),
     updateCheck: z.enum(['on', 'off']),
+    learning: z.enum(['on', 'off']),
     textSize: z.enum(['normal', 'large', 'largest']),
   })
   .partial()
@@ -65,12 +66,13 @@ const defaults = {
   aiUrl: '',
   aiModel: '',
   updateCheck: 'on',
+  learning: 'on',
   textSize: 'normal',
 };
 
 const SECRET_FOR_URL = { whatsappUrl: 'whatsappApiKey', aiUrl: 'aiApiKey' };
 const SECRETS = Object.values(SECRET_FOR_URL);
-const CONNECTION_KEYS = [...Object.keys(SECRET_FOR_URL), ...SECRETS, 'whatsappSession', 'aiProvider', 'aiModel', 'updateCheck', 'textSize'];
+const CONNECTION_KEYS = [...Object.keys(SECRET_FOR_URL), ...SECRETS, 'whatsappSession', 'aiProvider', 'aiModel', 'updateCheck', 'learning', 'textSize'];
 
 function createConfig(ledger, vault = safeStorage) {
   const stored = () => ({ ...defaults, ...ledger.getSettings() });

@@ -127,6 +127,19 @@ The assistant shows a card with what it understood. Nothing is saved or sent unt
 
 The model is [Qwen3.5 4B](https://huggingface.co/Qwen/Qwen3.5-4B) by Alibaba, in the [smaller version by Unsloth](https://huggingface.co/unsloth/Qwen3.5-4B-GGUF). Its Apache 2.0 licence allows business use free of charge. It runs on [llama.cpp](https://github.com/ggml-org/llama.cpp), which is part of the installer.
 
+### It learns from you
+
+The assistant gets used to your way of working. Everything it learns is kept in your ledger file, on your computer.
+
+- **Your requests**: when you save a card, it remembers what you wrote and what you saved. If an answer is wrong, click **Not right** and say it in other words.
+- **Names**: when you pick a party or product for a word such as "sariya", that word means it next time. The card says so.
+- **WhatsApp messages**: if you change a message before you send it, the next one of that kind uses your wording, with the new name and amounts. It does this only when every amount and date can be put back exactly.
+- **Last rate**: a card says when this party last paid another rate for a product.
+
+To find earlier requests by meaning, it downloads a second model once, [EmbeddingGemma 2](https://huggingface.co/ggml-org/embeddinggemma-2-GGUF) (310 MB, Apache 2.0), and searches with [SQLite-Vector](https://github.com/sqliteai/sqlite-vector) (Apache 2.0). It uses about 0.5 GB more memory, and a question takes about a second longer. A card still needs your click, so check it as before.
+
+Open **Settings** and look for **What the assistant has learnt** to see it, delete a line, forget everything, or turn learning off. Earlier requests are never sent to another AI server.
+
 ### Use another server
 
 In **Settings**, choose **Another server** to use any server that has an OpenAI-compatible API and supports structured output (`response_format` with a JSON schema). For example, with [Ollama](https://ollama.com):

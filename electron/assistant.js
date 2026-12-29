@@ -1,6 +1,6 @@
 const { z } = require('../models/validation');
 const { createAnswers } = require('./answers');
-const { PROMPT, correct, request, requestSchema } = require('./requests');
+const { PROMPT, correct, grounded, request, requestSchema } = require('./requests');
 
 // Enough for follow-up questions; a longer chat only slows a small model down.
 const MAX_HISTORY = 7;
@@ -57,8 +57,18 @@ function readRequest(value) {
   return parsed.data;
 }
 
+// After the fixed instructions, so that the model server still reuses what it read of them.
+const withExamples = (examples) =>
+  examples.length
+    ? `${PROMPT}\n\nEarlier requests of this owner, and what each meant. Take only the meaning from them, never a name, number or date:\n${examples.map(({ words, request }) => `${words}\n${request}`).join('\n')}`
+    : PROMPT;
+
+const CARD_INTENTS = ['draft', 'record_payment', 'bill_task', 'add_party', 'add_product'];
+// Which card it is, and on which side of the money and goods.
+const shapeOf = ({ intent, type, direction, action }) => [intent, type, direction, action].join();
+
 // The model only turns a question into a request. Every name and amount in the reply comes from the ledger.
-function createAssistant({ ledger, config, model, timeoutMs = 180000, builtinTimeoutMs = 600000 }) {
+function createAssistant({ ledger, config, model, learning, timeoutMs = 180000, builtinTimeoutMs = 600000 }) {
   const answer = createAnswers(ledger);
 
   async function connect() {
@@ -102,15 +112,29 @@ function createAssistant({ ledger, config, model, timeoutMs = 180000, builtinTim
     const recent = messages.slice(-MAX_HISTORY);
     const question = recent.at(-1).content;
     const previous = request.safeParse(parseJson(recent.at(-2)?.content ?? '')).data;
-    const understood = correct(readRequest(await askJson({ messages: [{ role: 'system', content: PROMPT }, ...recent], name: 'request', schema: requestSchema })), question, previous);
     const said = recent.filter(({ role }) => role === 'user').map(({ content }) => content).join('\n');
+    const settings = await connect();
+    const read = async (system) => readRequest(findJson(await complete({ messages: [{ role: 'system', content: system }, ...recent], name: 'request', schema: requestSchema }, settings)));
+    // What was learnt goes only to the model on this computer.
+    const examples = (settings.builtin && (await learning?.examples(question))) || [];
+    let raw = await read(withExamples(examples));
+    const leaked = examples.length > 0 && !grounded(raw, said);
+    // Examples may improve what is on a card, but never decide which card or which side. So the model is also asked without them.
+    if (leaked || (examples.length && CARD_INTENTS.includes(raw.intent))) {
+      const plain = await read(PROMPT);
+      // A name or number that the owner did not say may be from an example.
+      if (leaked || shapeOf(plain) !== shapeOf(raw)) raw = plain;
+    }
+    const understood = correct(raw, question, previous);
     // The request goes back with the next question, so "and last month?" has something to change.
-    return { ...answer(understood, { question, said }), request: JSON.stringify(understood) };
+    // learns tells the page that it may report what the owner confirms.
+    return { ...answer(understood, { question, said }), request: JSON.stringify(understood), ...(learning?.isOn() && { learns: true }) };
   }
 
   // Reading the instructions takes most of the first answer, so the built-in model starts on them when the page opens.
   async function prepare() {
     if (config.getPublic().aiProvider === 'server') return;
+    await learning?.prepare();
     await askText({ messages: [{ role: 'system', content: PROMPT }, { role: 'user', content: 'Hello' }], name: 'request', schema: requestSchema, limit: 1 });
   }
 

@@ -1,4 +1,5 @@
 const { TOPICS } = require('../models/help.mjs');
+const { readNumbers, words: plainWords } = require('./names');
 const { z } = require('../models/validation');
 
 const PERIODS = ['all', 'today', 'yesterday', 'this_week', 'last_week', 'this_month', 'last_month', 'this_quarter', 'last_quarter', 'this_year', 'last_year', 'this_financial_year', 'last_financial_year'];
@@ -244,4 +245,22 @@ function correct(request, question, previous) {
   };
 }
 
-module.exports = { request, requestSchema, correct, NEWEST, PROMPT, UNSAVED };
+const NAMED = ['party', 'product', 'name', 'phone', 'address', 'gstin', 'delivery', 'notes', 'date', 'due', 'bill', 'number'];
+const COUNTED = ['quantity', 'rate', 'amount', 'loading', 'gst', 'limit'];
+
+// Every name, number and date of the request is in the text, so nothing on it can come from anywhere else.
+function grounded(understood, text) {
+  const numbers = new Set(readNumbers(text));
+  const spoken = ` ${plainWords(text)} `;
+  const isSaid = (value) => plainWords(value).split(' ').every((word) => spoken.includes(` ${word} `));
+  const check = (key, value) => {
+    if (Array.isArray(value)) return value.every((item) => check('', item));
+    if (value && typeof value === 'object') return Object.entries(value).every(([inner, part]) => check(key === 'period' ? 'date' : inner, part));
+    if (COUNTED.includes(key)) return value === 0 || (key === 'limit' && value === 1) || numbers.has(value);
+    if (NAMED.includes(key)) return !value || value === 'last' || isSaid(value);
+    return true;
+  };
+  return check('', understood);
+}
+
+module.exports = { grounded, request, requestSchema, correct, NEWEST, PROMPT, UNSAVED };

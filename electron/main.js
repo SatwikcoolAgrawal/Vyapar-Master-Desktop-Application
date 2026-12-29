@@ -6,7 +6,8 @@ const { createConfig } = require('./config');
 const { createFiles } = require('./files');
 const { createBills } = require('./bills');
 const { createDesign } = require('./design');
-const { createModel } = require('./model');
+const { createModel, findVectorLibrary, withLearningModel, EMBED_ARGUMENTS, EMBED_MODEL } = require('./model');
+const { createLearning } = require('./learning');
 const { createWhatsapp } = require('./whatsapp');
 const { createAssistant } = require('./assistant');
 const { createUpdates } = require('./updates');
@@ -90,10 +91,14 @@ function closeForUpdate() {
 function start() {
   session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
   const databaseFile = path.join(app.getPath('userData'), 'vyapar.sqlite3');
-  const ledger = openLedger(databaseFile);
+  const ledger = openLedger(databaseFile, { vectorLibrary: findVectorLibrary() });
   const config = createConfig(ledger);
   const model = createModel({ directory: path.join(app.getPath('userData'), 'models') });
-  const assistant = createAssistant({ ledger, config, model });
+  // Without the vector library the second model is of no use, so it is not offered.
+  const embedder = ledger.learnt.canSearch && createModel({ directory: path.join(app.getPath('userData'), 'models', 'learning'), model: EMBED_MODEL, extraArguments: EMBED_ARGUMENTS });
+  const models = embedder ? withLearningModel(model, embedder) : model;
+  const learning = createLearning({ ledger, embedder });
+  const assistant = createAssistant({ ledger, config, model, learning });
   const design = createDesign({ ledger, config, askJson: assistant.askJson, getWindow: () => mainWindow });
   const bills = createBills({ ledger, config, getLook: design.get, getWindow: () => mainWindow });
   const updates = createUpdates({
@@ -105,7 +110,7 @@ function start() {
       await ledger.backupTo(`${databaseFile}.before-update-${app.getVersion()}.sqlite3`);
       if (!(await closeForUpdate())) return false;
       // Windows cannot replace the engine's files while it runs.
-      model.stop();
+      models.stop();
       return true;
     },
     reopen: () => {
@@ -122,13 +127,14 @@ function start() {
       assistant,
       bills,
       design,
-      model,
+      learning,
+      model: models,
       updates,
     },
     isTrustedUrl,
   );
   app.on('will-quit', () => {
-    model.stop();
+    models.stop();
     ledger.close();
   });
   createMainWindow();

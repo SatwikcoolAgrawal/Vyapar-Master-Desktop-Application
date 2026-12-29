@@ -36,11 +36,21 @@ const TARGETS = {
   },
 };
 
+// The vector search that the assistant's learning uses, a library that the app loads into its database.
+const VECTOR_RELEASE = '1.2.0';
+const vector = (platform, sha256, file) => ({ asset: `vector-${platform}-${VECTOR_RELEASE}.tar.gz`, sha256, file });
+const VECTORS = {
+  'mac-arm64': vector('macos-arm64', '8bbd521a2276f2b7d2c63e582981096bebbd817d1b85534cae7fe09ec426861e', 'vector.dylib'),
+  'mac-x64': vector('macos-x86_64', 'd93d477effd07e940fb790919d80952b67065a9bcd9ea0f43f1bed37bffb72b0', 'vector.dylib'),
+  'linux-x64': vector('linux-x86_64', 'c83c25788d86422f31939da9438d98ad4cdc14b44ed98cfa27de09e2cc1d34c5', 'vector.so'),
+  'win-x64': vector('windows-x86_64', '57de71c7068229a12fc67f3d041fd0c31d3cc1472bc65c3900b84ca1b8e36dce', 'vector.dll'),
+};
+
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OS_NAMES = { darwin: 'mac', win32: 'win', linux: 'linux' };
 
-async function download({ asset, sha256 }) {
-  const url = `https://github.com/ggml-org/llama.cpp/releases/download/${RELEASE}/${asset}`;
+async function download({ asset, sha256 }, release = `ggml-org/llama.cpp/releases/download/${RELEASE}`) {
+  const url = `https://github.com/${release}/${asset}`;
   const response = await fetch(url, { signal: AbortSignal.timeout(300000) });
   if (!response.ok) throw new Error(`${url} returned ${response.status}`);
   const data = Buffer.from(await response.arrayBuffer());
@@ -49,10 +59,11 @@ async function download({ asset, sha256 }) {
   return data;
 }
 
+// Git for Windows puts a tar without zip support first in PATH.
+const untar = (archive, folder) => execFileSync(process.platform === 'win32' ? path.join(process.env.SystemRoot, 'System32', 'tar.exe') : 'tar', ['-xf', archive, '-C', folder]);
+
 function extract(archive, folder) {
-  // Git for Windows puts a tar without zip support first in PATH.
-  const tar = process.platform === 'win32' ? path.join(process.env.SystemRoot, 'System32', 'tar.exe') : 'tar';
-  execFileSync(tar, ['-xf', archive, '-C', folder]);
+  untar(archive, folder);
   const [only] = readdirSync(folder);
   return only === `llama-${RELEASE}` ? path.join(folder, only) : folder;
 }
@@ -62,7 +73,7 @@ export async function fetchEngine(name) {
   if (!target) throw new Error(`There is no assistant engine for ${name}`);
   const destination = path.join(root, 'engine', name);
   const stamp = path.join(destination, 'VERSION');
-  const version = `llama.cpp ${RELEASE} ${target.sha256}\n`;
+  const version = `llama.cpp ${RELEASE} ${target.sha256}\nsqlite-vector ${VECTOR_RELEASE} ${VECTORS[name].sha256}\n`;
   if (existsSync(stamp) && readFileSync(stamp, 'utf8') === version) return;
 
   const work = mkdtempSync(path.join(tmpdir(), 'vyapar-engine-'));
@@ -81,6 +92,12 @@ export async function fetchEngine(name) {
     for (const file of wanted) copyFileSync(path.join(source, file), path.join(staged, file));
     if (process.platform === 'win32') for (const file of target.systemFiles ?? []) copyFileSync(path.join(process.env.SystemRoot, 'System32', file), path.join(staged, file));
     else if (target.systemFiles) console.warn(`${name}: built outside Windows, so ${target.systemFiles.join(', ')} are not included`);
+    const library = VECTORS[name];
+    writeFileSync(path.join(work, library.asset), await download(library, `sqliteai/sqlite-vector/releases/download/${VECTOR_RELEASE}`));
+    const vectors = path.join(work, 'vector');
+    mkdirSync(vectors);
+    untar(path.join(work, library.asset), vectors);
+    copyFileSync(path.join(vectors, library.file), path.join(staged, library.file));
     copyFileSync(path.join(root, 'scripts', 'engine-licenses.txt'), path.join(staged, 'LICENSES.txt'));
     if (!name.startsWith('win')) chmodSync(path.join(staged, 'llama-server'), 0o755);
     writeFileSync(path.join(staged, 'VERSION'), version);

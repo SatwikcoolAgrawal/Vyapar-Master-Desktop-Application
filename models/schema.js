@@ -1,5 +1,5 @@
 const { sql } = require('drizzle-orm');
-const { check, index, integer, real, sqliteTable, text, uniqueIndex } = require('drizzle-orm/sqlite-core');
+const { blob, check, index, integer, real, sqliteTable, text, uniqueIndex } = require('drizzle-orm/sqlite-core');
 
 // Money is stored as whole paise so sums never drift the way REAL rupees do.
 const id = () => integer('id').primaryKey({ autoIncrement: true });
@@ -102,4 +102,40 @@ const settings = sqliteTable('settings', {
   value: text('value').notNull(),
 });
 
-module.exports = { parties, products, entries, entryItems, payments, settings };
+// Words of the owner and the request that was right for them. The vector is made from the words and can be made again.
+const learntRequests = sqliteTable(
+  'learnt_requests',
+  {
+    id: id(),
+    words: text('words').notNull().unique(),
+    request: text('request').notNull(),
+    vector: blob('vector', { mode: 'buffer' }),
+    usedAt: text('used_at').notNull().default(sql`(datetime('now'))`),
+  },
+  (table) => [index('learnt_requests_used_idx').on(table.usedAt)],
+);
+
+const learntNames = sqliteTable(
+  'learnt_names',
+  {
+    id: id(),
+    words: text('words').notNull(),
+    partyId: integer('party_id').references(() => parties.id, { onDelete: 'cascade' }),
+    productId: integer('product_id').references(() => products.id, { onDelete: 'cascade' }),
+  },
+  (table) => [
+    uniqueIndex('learnt_names_party_idx').on(table.words).where(sql`party_id is not null`),
+    uniqueIndex('learnt_names_product_idx').on(table.words).where(sql`product_id is not null`),
+    check('learnt_names_one_check', sql`(${table.partyId} is null) <> (${table.productId} is null)`),
+  ],
+);
+
+// The owner's own wording of a message, with places such as {name} to fill.
+const learntMessages = sqliteTable('learnt_messages', {
+  id: id(),
+  kind: text('kind', { enum: ['sale', 'purchase', 'reminder'] }).notNull().unique(),
+  template: text('template').notNull(),
+  facts: text('facts').notNull(),
+});
+
+module.exports = { parties, products, entries, entryItems, payments, settings, learntRequests, learntNames, learntMessages };

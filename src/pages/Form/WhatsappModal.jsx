@@ -59,6 +59,12 @@ export default function WhatsappModal({ entry, firstKind = 'bill', onClose }) {
   const text = edited ?? preview.data?.text ?? '';
   const ready = !preview.loading && !preview.error && text.trim();
 
+  const standard = useAction(async (id) => {
+    await window.UserAPI.learning.remove({ kind: 'message', id });
+    setEdited(null);
+    preview.reload();
+  });
+
   const { run, busy, error } = useAction(async () => {
     const sent = await window.UserAPI.whatsapp.send({ entryId: entry.id, kind, text, attachBill, askReply });
     if (sent.warning) {
@@ -119,7 +125,7 @@ export default function WhatsappModal({ entry, firstKind = 'bill', onClose }) {
           {entry.type === 'sale' && entry.balancePaise > 0 && <option value="reminder">Payment reminder</option>}
         </Field>
         <Loadable request={preview}>
-          {({ to, fileName, poll }) => (
+          {({ to, fileName, poll, yours }) => (
             <>
               <p className="break-words text-sm text-ink-soft">
                 To <span className="font-medium text-ink">{entry.partyName}</span> <span className="whitespace-nowrap tabular-nums">({to})</span>
@@ -134,6 +140,15 @@ export default function WhatsappModal({ entry, firstKind = 'bill', onClose }) {
                 value={text}
                 onChange={(event) => setEdited(event.target.value)}
               />
+              {yours && (
+                <div className="flex flex-wrap items-center gap-2 text-sm text-ink-soft">
+                  <p className="min-w-0">This is worded the way you wrote it last time.</p>
+                  <Button variant="secondary" disabled={preview.loading || busy || standard.busy} onClick={() => standard.run(yours)}>
+                    Use the standard text
+                  </Button>
+                  <FormError error={standard.error} />
+                </div>
+              )}
               <Choice label={entry.type === 'sale' ? 'Attach PDF bill' : 'Attach PDF order'} hint={fileName} checked={attachBill} disabled={busy} onChange={setAttachBill} />
               <Choice
                 label="Ask for a one-tap reply"

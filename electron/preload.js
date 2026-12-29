@@ -12,6 +12,7 @@ const METHODS = {
   design: ['get', 'save', 'chooseLogo', 'preview', 'saveSample', 'suggest'],
   whatsapp: ['status', 'preview', 'send'],
   assistant: ['ask', 'prepare'],
+  learning: ['remember', 'reject', 'forgetName', 'list', 'remove', 'forget'],
   model: ['status', 'download', 'cancel', 'remove'],
   updates: ['status', 'install', 'openPage'],
   app: ['info'],

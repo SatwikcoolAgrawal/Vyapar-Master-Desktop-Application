@@ -1,5 +1,5 @@
 const { day } = require('./bills');
-const { closeTo, findNamed, findProduct, isTypo, namesOf, startsInside } = require('./names');
+const { closeTo, findNamed, findProduct, isTypo, learntRow, namesOf, startsInside } = require('./names');
 const { isoDate, resolvePeriod } = require('./periods');
 const { Unclear, billCard, createTasks } = require('./tasks');
 
@@ -40,12 +40,17 @@ function createAnswers(ledger) {
   function answer(request, { question, said = question, now = new Date() }) {
     const hindi = isHinglish(question);
     const say = (english, hinglish) => (hindi ? hinglish : english);
+    const isLearning = ledger.getSettings().learning !== 'off';
+    const learntNames = (kind) => (isLearning ? ledger.learnt.names(kind) : []);
 
     // Returns the saved row and a note that says which name was used when it is not the one typed.
     function find(rows, name, kinds) {
       if (!name) return {};
       const partial = rows.filter((row) => startsInside(row, name));
-      const row = findNamed(rows, name) ?? findProductIn(rows, name, kinds) ?? (partial.length === 1 ? partial[0] : undefined);
+      const saved = findNamed(rows, name) ?? findProductIn(rows, name, kinds);
+      const learnt = !saved && learntRow(rows, name, learntNames(kinds));
+      if (learnt) return { row: learnt, note: say(`“${name}” is taken as ${learnt.name}, as you picked before.\n`, `“${name}” ko ${learnt.name} mana gaya hai, jaisa aapne pehle chuna tha.\n`) };
+      const row = saved ?? (partial.length === 1 ? partial[0] : undefined);
       if (row) return { row };
       const close = closeTo(rows, name);
       const typos = close.filter((item) => isTypo(item, name));
@@ -286,7 +291,7 @@ function createAnswers(ledger) {
       unclear: say('I did not understand. Try, for example: “Who owes me money?” or “Sales last month”.', 'Samajh nahi aaya. Aise puchhiye: “Kisse paisa lena hai?” ya “Pichle mahine ki bikri”.'),
     };
 
-    const tasks = createTasks(ledger, { question, said, now, say, findBills, allEntries });
+    const tasks = createTasks(ledger, { question, said, now, say, findBills, allEntries, learntNames });
     const RUN = { owed, entries, bill, top, payments, gst, ...tasks, other: ({ reason }) => ({ reply: OTHER[reason] }) };
     try {
       const { facts, ...rest } = RUN[request.intent](request);

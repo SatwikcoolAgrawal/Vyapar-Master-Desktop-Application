@@ -78,6 +78,12 @@ export const TOPICS = {
     to: '/analytics',
     action: 'Open Reports',
   },
+  learning: {
+    title: 'See or clear what the assistant has learnt',
+    steps: ['Open Settings and look for What the assistant has learnt.', 'Delete one line, or click Forget everything.', 'To stop it learning, turn off Learn from what I do.'],
+    to: '/settings',
+    action: 'Open Settings',
+  },
   backup: {
     title: 'Keep your data safe',
     steps: ['Open Settings and click Back up ledger.', 'Save the file on a pen drive or another computer. Do this every week.', 'To bring it back, click Restore from backup, then Choose backup.'],

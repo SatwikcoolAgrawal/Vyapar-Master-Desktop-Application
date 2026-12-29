@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ModelDownload, formatSize, useModel } from '../components/BuiltinModel';
+import Learnt from '../components/Learnt';
 import RestoreBackup from '../components/RestoreBackup';
 import { useToast } from '../components/Toast';
 import { Button, Card, ConfirmModal, Field, FormError, Loadable, PageHeader } from '../components/ui';
@@ -336,6 +337,7 @@ export default function Settings() {
               <TextSize settings={settings} />
               <DataSettings />
               <UpdateSettings settings={settings} />
+              <Learnt settings={settings} />
             </div>
             <div className="space-y-4">
               <AssistantCard settings={settings} onUnsaved={setServerUnsaved} />
