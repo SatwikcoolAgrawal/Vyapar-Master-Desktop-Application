@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       publish:
-        description: Publish the release (untick to only test the installers)
+        description: Publish the release (untick to only build the installers)
         type: boolean
         default: true
 
@@ -16,10 +16,6 @@ concurrency:
   group: release
 
 jobs:
-  test:
-    needs: version
-    uses: ./.github/workflows/ci.yml
-
   version:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -55,7 +51,7 @@ jobs:
           echo "$tag, publish: $PUBLISH" >> "$GITHUB_STEP_SUMMARY"
 
   build:
-    needs: [test, version]
+    needs: version
     uses: ./.github/workflows/build.yml
     secrets:
       CSC_LINK: ${{ secrets.CSC_LINK }}

@@ -36,16 +36,13 @@ jobs:
       matrix:
         include:
           - os: macos-latest
-            targets: --mac --arm64
-          # An Intel runner, so the Intel app is started on the hardware it is made for.
-          - os: macos-15-intel
-            targets: --mac --x64
+            targets: --mac --arm64 --x64
           - os: windows-latest
             targets: --win --x64
           - os: ubuntu-latest
             targets: --linux --x64
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 75
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -77,50 +74,16 @@ jobs:
           if [ -n "$ES_PUBLISHER_NAME" ]; then targets+=("-c.win.signtoolOptions.publisherName=$ES_PUBLISHER_NAME"); fi
           npm run package -- "${targets[@]}"
 
-      - name: Install on macOS
+      - name: Check the signature on macOS
         if: runner.os == 'macOS'
         env:
           SIGNED: ${{ secrets.CSC_LINK != '' }}
         run: |
-          volume="$RUNNER_TEMP/vyapar-master"
-          hdiutil attach -nobrowse -readonly -mountpoint "$volume" dist/*.dmg
-          codesign --verify --deep --strict "$volume/vyapar-master.app"
-          # Gatekeeper only accepts an app that is both signed and notarised.
-          if [ "$SIGNED" = true ]; then spctl --assess --type execute --verbose "$volume/vyapar-master.app"; fi
-          echo "APP=$volume/vyapar-master.app/Contents/MacOS/vyapar-master" >> "$GITHUB_ENV"
-      - name: Install on Windows
-        if: runner.os == 'Windows'
-        run: |
-          $folder = Join-Path $env:RUNNER_TEMP 'vyapar-master'
-          $setup = Start-Process -FilePath (Get-Item dist/*.exe).FullName -ArgumentList '/S', "/D=$folder" -Wait -PassThru
-          if ($setup.ExitCode -ne 0) { throw "The installer stopped with code $($setup.ExitCode)" }
-          # Windows writes dates in the order of this region.
-          Set-Culture en-IN
-          "APP=$folder\vyapar-master.exe" >> $env:GITHUB_ENV
-      - name: Install on Linux
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y ./dist/*.deb
-          echo "APP=/opt/vyapar-master/vyapar-master" >> "$GITHUB_ENV"
-
-      - name: Find the assistant models
-        id: model
-        shell: bash
-        run: |
-          node -p "const { MODEL, EMBED_MODEL } = require('./electron/model.js'); 'sha256=' + MODEL.sha256 + '-' + EMBED_MODEL.sha256" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .cache/model
-          key: model-${{ steps.model.outputs.sha256 }}
-          enableCrossOsArchive: true
-      - name: Use the installed app
-        shell: bash
-        run: |
-          check=(node scripts/smoke.mjs "$APP" --assistant .cache/model)
-          if [ "$RUNNER_OS" != macOS ]; then check+=(--dates); fi
-          if [ "$RUNNER_OS" = Linux ]; then check=(xvfb-run --auto-servernum "${check[@]}"); fi
-          "${check[@]}"
+          for app in dist/mac-arm64/vyapar-master.app dist/mac/vyapar-master.app; do
+            codesign --verify --deep --strict "$app"
+            # Gatekeeper only accepts an app that is both signed and notarised.
+            if [ "$SIGNED" = true ]; then spctl --assess --type execute --verbose "$app"; fi
+          done
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

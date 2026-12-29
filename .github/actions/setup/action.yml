@@ -8,6 +8,3 @@ runs:
         node-version: 26
     - run: npm ci
       shell: bash
-    # Electron downloads itself on first use, and parallel tests would all start that download at once.
-    - run: npx --no install-electron
-      shell: bash

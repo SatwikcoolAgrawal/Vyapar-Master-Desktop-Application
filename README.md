@@ -188,11 +188,11 @@ npm run package  # installer for your system, in dist/
 
 Development runs use a separate `vyapar-master-dev` data folder, so they never open your real ledger.
 
-To change the database, edit `models/schema.js`, run `npm run db:generate`, and commit the new files in `models/migrations`. The app applies them when it starts. CI fails if a migration is missing.
+To change the database, edit `models/schema.js`, run `npm run db:generate`, and commit the new files in `models/migrations`. The app applies them when it starts.
 
 ## Release
 
-A release starts only when you start it. A merge to `main` publishes nothing.
+A release starts only when you start it. A merge to `main` publishes nothing. GitHub only builds the installers, to save build minutes, so test on your computer first.
 
 1. In your branch, set the version:
 
@@ -200,12 +200,18 @@ A release starts only when you start it. A merge to `main` publishes nothing.
    npm version minor --no-git-tag-version   # or patch, or major
    ```
 
-2. Commit `package.json` and `package-lock.json`, and merge the pull request.
-3. On GitHub, open Actions > Release > **Run workflow**, keep the branch on `main`, and run it.
+2. Run the checks. The last command starts the packaged app and asks the assistant to prepare a bill. Its first run downloads 2.90 GB.
 
-The [Release workflow](.github/workflows/release.yml) then runs the tests and builds each installer. It installs each one on its own system, goes through the first setup and asks the assistant a question. If all of that passes, it creates the tag and publishes the release.
+   ```sh
+   npm run check
+   npm run package
+   npm run smoke -- --assistant .cache/model
+   ```
 
-To save build minutes, a pull request runs only the tests, the page build and the dependency check. A change to `.md` files alone runs nothing. After a change to the WhatsApp messages, run Actions > CI > **Run workflow**. It checks them against a real WAHA server, without a linked phone, so nothing is delivered.
+3. Commit `package.json` and `package-lock.json`, and merge the pull request.
+4. On GitHub, open Actions > Release > **Run workflow**, keep the branch on `main`, and run it.
+
+The [Release workflow](.github/workflows/release.yml) then builds the installers for Mac, Windows and Linux, creates the tag and publishes the release.
 
 A release also has `latest.yml`, `latest-linux.yml` and a `.blockmap` file. Installed apps need them to update, so do not delete or rename any file of a release.
 
@@ -213,7 +219,7 @@ If a run fails for a temporary reason, use **Re-run failed jobs** in GitHub Acti
 
 A version such as `1.2.0-beta.1` becomes a pre-release.
 
-To test the installers without releasing, untick **Publish the release** before you run the Release workflow. The installers are kept with that run for 7 days.
+To try the installers before a release, untick **Publish the release** before you run the Release workflow. The installers are kept with that run for 7 days.
 
 ### Signing
 

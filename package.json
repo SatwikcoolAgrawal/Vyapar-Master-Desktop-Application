@@ -16,6 +16,7 @@
     "build": "vite build",
     "start": "npm run build && electron .",
     "test": "vitest run",
+    "check": "vitest run && vite build && drizzle-kit check && npm audit --audit-level=high",
     "db:generate": "drizzle-kit generate",
     "engine": "node scripts/fetch-engine.mjs",
     "package": "npm run build && electron-builder --publish never",

@@ -27,7 +27,7 @@ function strictSchemas(spec) {
   };
 }
 
-// CI runs this against the real WAHA server. Nothing is delivered, because no phone is linked to it.
+// Runs only with WAHA_URL, against a real WAHA server. Nothing is delivered, because no phone is linked to it.
 describe.skipIf(!WAHA_URL)('the real WAHA server', () => {
   let directory;
   let ledger;
