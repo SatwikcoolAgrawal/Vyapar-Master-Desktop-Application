@@ -78,11 +78,11 @@ const STYLE = `
   .items small { display: block; font-weight: 400; color: #444; }
   .tax { margin-top: 5mm; }
   .tax td { padding-top: 1.5mm; padding-bottom: 1.5mm; border-bottom: 0.5pt solid #ddd; }
-  .pay { margin-top: 4mm; break-inside: avoid; }
+  .foot .charge { margin-top: 2mm; }
   .composition { padding-top: 3mm; font-weight: 600; }
-  .sign { margin-top: 6mm; display: flex; justify-content: space-between; align-items: flex-end; gap: 12mm; break-inside: avoid; }
-  .sign p:last-child { min-width: 60mm; text-align: right; }
-  .sign span { display: block; margin-top: 10mm; }
+  .foot { margin-top: 6mm; display: flex; justify-content: space-between; align-items: flex-end; gap: 12mm; break-inside: avoid; }
+  .foot > p { min-width: 60mm; text-align: right; }
+  .foot span { display: block; margin-top: 10mm; }
   .summary { display: grid; grid-template-columns: 1fr 78mm; gap: 12mm; padding-top: 5mm; break-inside: avoid; }
   .totals { display: grid; grid-template-columns: auto auto; }
   .totals dd, .totals dt { padding: 0.5mm 0; }
@@ -127,7 +127,7 @@ function balanceHtml({ balancePaise, dueDate }) {
 function payToHtml({ type, balancePaise }, { upiId, bankName, bankAccount, bankIfsc }) {
   if (type !== 'sale' || balancePaise <= 0 || (!upiId && !bankAccount)) return '';
   const bank = bankAccount && [bankName, `Account ${bankAccount}`, bankIfsc && `IFSC ${bankIfsc}`].filter(Boolean).join(', ');
-  return `<div class="pay">${block('Pay to', '', [upiId && `UPI: ${upiId}`, bank])}</div>`;
+  return block('Pay to', '', [upiId && `UPI: ${upiId}`, bank]);
 }
 
 const stateOf = (code) => (STATES[code] ? `${STATES[code]} (${code})` : '');
@@ -163,9 +163,12 @@ function taxHtml(entry) {
   return `<table class="tax"><thead><tr><th>GST rate</th><th class="number">Taxable value, with loading</th>${headings}</tr></thead><tbody>${rows}</tbody></table>`;
 }
 
-function signatureHtml({ type, taxPaise, issued }, businessName) {
-  if (type !== 'sale' || !issued.businessGstin) return '';
-  return `<div class="sign"><p>${taxPaise ? 'Tax payable on reverse charge: No' : ''}</p><p>For ${escapeHtml(businessName)}<span>Authorised signatory</span></p></div>`;
+function footerHtml(entry, business, businessName) {
+  const { type, taxPaise, issued } = entry;
+  const signed = type === 'sale' && issued.businessGstin;
+  const left = `${payToHtml(entry, business)}${signed && taxPaise ? '<p class="charge">Tax payable on reverse charge: No</p>' : ''}`;
+  if (!left && !signed) return '';
+  return `<div class="foot"><div>${left}</div>${signed ? `<p>For ${escapeHtml(businessName)}<span>Authorised signatory</span></p>` : ''}</div>`;
 }
 
 // Notes are left out on purpose: they are the owner's private remarks and this document goes to the party.
@@ -206,8 +209,7 @@ ${itemsHtml(entry)}
 ${taxHtml(entry)}
 ${paymentsHtml(entry)}
 ${balanceHtml(entry)}
-${payToHtml(entry, business)}
-${signatureHtml(entry, businessName)}
+${footerHtml(entry, business, businessName)}
 </body>
 </html>`;
 }
