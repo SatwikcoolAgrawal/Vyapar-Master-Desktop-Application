@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
 import {
+  LuBookOpenText,
   LuBot,
   LuBuilding2,
   LuChartColumn,
   LuCircleHelp,
   LuFilePlus2,
+  LuHardDriveDownload,
   LuHouse,
   LuPackage,
   LuPalette,
@@ -27,11 +29,13 @@ const SECTIONS = [
     { to: '/parties', label: 'Parties', Icon: LuUsers },
     { to: '/products', label: 'Products', Icon: LuPackage },
     { to: '/analytics', label: 'Reports', Icon: LuChartColumn },
+    { to: '/accounts', label: 'Accounts', Icon: LuBookOpenText },
     { to: '/assistant', label: 'Assistant', Icon: LuBot },
   ],
   [
     { to: '/user', label: 'Business details', Icon: LuBuilding2 },
     { to: '/bill-design', label: 'Bill design', Icon: LuPalette },
+    { to: '/files', label: 'Backup and files', Icon: LuHardDriveDownload },
     { to: '/settings', label: 'Settings', Icon: LuSettings },
     { to: '/help', label: 'Help', Icon: LuCircleHelp },
   ],

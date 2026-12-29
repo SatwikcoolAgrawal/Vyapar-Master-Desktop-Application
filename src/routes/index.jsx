@@ -3,10 +3,12 @@ import { Navigate } from 'react-router-dom';
 import Layout from '../layout';
 import Setup from '../pages/Setup';
 
+const Accounts = lazy(() => import('../pages/Accounts'));
 const Analytics = lazy(() => import('../pages/Analytics'));
 const Assistant = lazy(() => import('../pages/Assistant'));
 const BillDesign = lazy(() => import('../pages/BillDesign'));
 const Dashboard = lazy(() => import('../pages/Dashboard'));
+const Files = lazy(() => import('../pages/Files'));
 const Form = lazy(() => import('../pages/Form'));
 const Help = lazy(() => import('../pages/Help'));
 const History = lazy(() => import('../pages/History'));
@@ -33,9 +35,11 @@ export const routes = [
       { path: 'parties/:id', element: <PartyStatement /> },
       { path: 'products', element: <Products /> },
       { path: 'analytics', element: <Analytics /> },
+      { path: 'accounts', element: <Accounts /> },
       { path: 'assistant', element: <Assistant /> },
       { path: 'bill-design', element: <BillDesign /> },
       { path: 'user', element: <User /> },
+      { path: 'files', element: <Files /> },
       { path: 'settings', element: <Settings /> },
       { path: 'help', element: <Help /> },
       { path: '*', element: <Navigate to="/dashboard" replace /> },

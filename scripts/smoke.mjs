@@ -56,8 +56,10 @@ async function connect() {
   let lastId = 0;
   socket.onmessage = ({ data }) => {
     const { id, result, error } = JSON.parse(data);
-    waiting.get(id)?.({ result, error });
+    const settle = waiting.get(id);
     waiting.delete(id);
+    // Events of the page have no id.
+    if (typeof settle === 'function') settle({ result, error });
   };
   socket.onclose = () => waiting.forEach((settle) => settle({ error: { message: 'The app closed the connection' } }));
   await new Promise((resolve, reject) => {
