@@ -711,11 +711,37 @@ test('a bill from the chat that is saved on the New bill page cannot be saved in
   await waitFor(() => expect(result.current.messages.at(-1).done).toBeTruthy());
 });
 
-test('WhatsApp that is not connected is said before a message is written', async () => {
-  window.UserAPI.whatsapp.status.mockResolvedValue({ configured: false, status: null, message: '' });
+test('without any setup, the message opens in the own WhatsApp of the owner', async () => {
+  const openChat = vi.fn(async () => ({ hasApp: false, textFilled: true, pdf: 'copied' }));
+  Object.assign(window.UserAPI.whatsapp, {
+    status: vi.fn(async () => ({ configured: false, status: null, message: '' })),
+    preview: vi.fn(async () => ({ ...preview, direct: true })),
+    open: openChat,
+    showPdf: vi.fn(async () => {}),
+  });
   open('/form/5');
   fireEvent.click(await screen.findByRole('button', { name: 'Send on WhatsApp' }));
-  expect(await screen.findByText(/not connected to this app yet.*Save as PDF/)).toBeTruthy();
+  const button = await screen.findByRole('button', { name: 'Open WhatsApp' });
+  await waitFor(() => expect(button.disabled).toBe(false));
+  expect(screen.queryByLabelText('Ask for a one-tap reply')).toBeNull();
+  type('Message', 'Namaste');
+  fireEvent.click(button);
+  expect(await screen.findByText('Now press Send in WhatsApp')).toBeTruthy();
+  expect(openChat.mock.calls).toEqual([[{ entryId: 5, kind: 'bill', text: 'Namaste', attachBill: true }]]);
+  expect(window.UserAPI.whatsapp.send).not.toHaveBeenCalled();
+  expect(screen.getByText(/to add the PDF/)).toBeTruthy();
+  expect(screen.getByText(/not installed on this computer/)).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Show PDF' }));
+  await waitFor(() => expect(window.UserAPI.whatsapp.showPdf).toHaveBeenCalledWith());
+  fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+});
+
+test('a WhatsApp gateway that does not work is said before a message is written', async () => {
+  window.UserAPI.whatsapp.status.mockResolvedValue({ configured: true, status: 'STOPPED', message: 'The session is stopped.' });
+  open('/form/5');
+  fireEvent.click(await screen.findByRole('button', { name: 'Send on WhatsApp' }));
+  expect(await screen.findByText(/The session is stopped/)).toBeTruthy();
   expect(screen.getByRole('link', { name: 'Open Settings' })).toBeTruthy();
   expect(screen.queryByLabelText('Message')).toBeNull();
 });

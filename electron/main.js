@@ -1,6 +1,6 @@
 const path = require('path');
 const { pathToFileURL } = require('url');
-const { app, BrowserWindow, dialog, session, shell } = require('electron');
+const { app, BrowserWindow, clipboard, dialog, session, shell } = require('electron');
 const { openLedger } = require('../models');
 const { createConfig } = require('./config');
 const { createAccountsFiles } = require('./accounts');
@@ -9,6 +9,7 @@ const { createBills } = require('./bills');
 const { createDesign } = require('./design');
 const { createModel, findVectorLibrary, withLearningModel, EMBED_ARGUMENTS, EMBED_MODEL } = require('./model');
 const { createLearning } = require('./learning');
+const { createOutbox } = require('./outbox');
 const { createWhatsapp } = require('./whatsapp');
 const { createAssistant } = require('./assistant');
 const { createUpdates } = require('./updates');
@@ -119,13 +120,25 @@ function start() {
       createMainWindow();
     },
   });
+  const outbox = createOutbox({ directory: path.join(app.getPath('userData'), 'outbox'), showInFolder: (file) => shell.showItemInFolder(file) });
+  const whatsapp = createWhatsapp({
+    ledger,
+    config,
+    bills,
+    outbox,
+    desktop: {
+      hasApp: (url) => Boolean(app.getApplicationNameForProtocol(url)),
+      openUrl: (url) => shell.openExternal(url),
+      copyText: (text) => clipboard.writeText(text),
+    },
+  });
   registerIpc(
     {
       ledger,
       config,
       accounts: createAccountsFiles({ ledger, getWindow: () => mainWindow }),
       files: createFiles({ ledger, databaseFile, getWindow: () => mainWindow }),
-      whatsapp: createWhatsapp({ ledger, config, bills }),
+      whatsapp,
       assistant,
       bills,
       design,
@@ -137,6 +150,7 @@ function start() {
   );
   app.on('will-quit', () => {
     models.stop();
+    outbox.clear();
     ledger.close();
   });
   createMainWindow();

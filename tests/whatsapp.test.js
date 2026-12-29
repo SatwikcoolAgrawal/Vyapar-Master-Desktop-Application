@@ -286,7 +286,7 @@ test('status explains a missing address and a server that is not running', async
   await expect(whatsapp.status()).rejects.toThrow('not reachable');
   settings.whatsappUrl = '';
   await expect(whatsapp.status()).resolves.toMatchObject({ configured: false });
-  await expect(whatsapp.send(outgoing())).rejects.toThrow('not set up');
+  await expect(whatsapp.send(outgoing())).rejects.toThrow('WAHA address');
 });
 
 test('a bill needs a business name first', () => {

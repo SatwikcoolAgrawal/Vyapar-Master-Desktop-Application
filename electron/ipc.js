@@ -75,6 +75,8 @@ const routes = ({ ledger, config, files, accounts, bills, design, whatsapp, assi
   'whatsapp:status': [nothing, whatsapp.status],
   'whatsapp:preview': [z.object({ entryId: id, kind: z.enum(['bill', 'reminder']) }), whatsapp.preview],
   'whatsapp:send': [message, whatsapp.send],
+  'whatsapp:open': [message.omit({ askReply: true }), whatsapp.open],
+  'whatsapp:showPdf': [nothing, whatsapp.showPdf],
   'assistant:ask': [chat, assistant.ask],
   'assistant:prepare': [nothing, assistant.prepare],
   'learning:remember': [learnt, learning.remember],

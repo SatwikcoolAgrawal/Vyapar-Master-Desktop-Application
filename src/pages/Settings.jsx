@@ -318,7 +318,14 @@ export default function Settings() {
             <div className="space-y-4">
               <AssistantCard settings={settings} onUnsaved={setServerUnsaved} />
               <Card title="WhatsApp">
-                <WhatsappForm settings={settings} onUnsaved={setWhatsappUnsaved} />
+                <p className="text-sm text-ink-soft">
+                  Nothing to set up. Open a bill and click Send on WhatsApp. Your own WhatsApp opens with the message ready, and you press Send.
+                </p>
+                <details open={Boolean(settings.whatsappUrl)} className="mt-4 border-t border-rule pt-3">
+                  <summary className="cursor-pointer text-sm font-medium text-ink">Advanced: send without opening WhatsApp</summary>
+                  <p className="mb-4 mt-2 text-sm text-ink-soft">Most shops do not need this. It needs a computer person to run a WhatsApp gateway.</p>
+                  <WhatsappForm settings={settings} onUnsaved={setWhatsappUnsaved} />
+                </details>
               </Card>
             </div>
           </div>

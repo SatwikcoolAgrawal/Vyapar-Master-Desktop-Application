@@ -21,6 +21,9 @@ const maybeSent = (what) => `The ${what} may still have been delivered, so check
 
 const MAX_ITEMS_LENGTH = 250;
 
+// Windows refuses to open a longer address, and Hindi takes nine characters for each letter.
+const MAX_WINDOWS_URL = 2000;
+
 const POLLS = {
   purchase: { ask: 'can you confirm this order?', options: ['Confirmed', 'Need a change', 'Please call me'] },
   sale: { ask: 'did you receive it?', options: ['Received, thank you', 'Query about this bill', 'Please call me'] },
@@ -194,7 +197,7 @@ async function serverMessage(response) {
   return String(body?.exception?.message ?? body?.message ?? body?.error ?? '').slice(0, 200);
 }
 
-function createWhatsapp({ ledger, config, bills, timeoutMs = 30000 }) {
+function createWhatsapp({ ledger, config, bills, outbox, desktop, platform = process.platform, timeoutMs = 30000 }) {
   function request(path, options) {
     const key = config.getSecret('whatsappApiKey');
     return fetch(`${config.getPublic().whatsappUrl}${path}`, {
@@ -207,7 +210,7 @@ function createWhatsapp({ ledger, config, bills, timeoutMs = 30000 }) {
 
   async function status() {
     const { whatsappUrl: url, whatsappSession: session } = config.getPublic();
-    if (!url) return { configured: false, status: null, message: 'WhatsApp is not set up. Add the WAHA address in Settings.' };
+    if (!url) return { configured: false, status: null, message: 'Add the WAHA address first.' };
     const response = await request(`/api/sessions/${encodeURIComponent(session)}`).catch((error) => {
       throw networkError(error, url, `WAHA at ${url} did not answer. Check that it is running and try again.`);
     });
@@ -234,6 +237,15 @@ function createWhatsapp({ ledger, config, bills, timeoutMs = 30000 }) {
     if (saved) ledger.learnt.saveMessage({ kind: type, ...saved });
   }
 
+  function keepWording(entry, kind, text) {
+    try {
+      learnWording(entry, kind, text);
+    } catch (error) {
+      // The message is on its way, so a failure here must not look like a failure to send.
+      console.error('The wording was not kept:', error.message);
+    }
+  }
+
   function preview({ entryId, kind }) {
     const entry = ledger.getEntry(entryId);
     const business = config.getPublic();
@@ -243,6 +255,8 @@ function createWhatsapp({ ledger, config, bills, timeoutMs = 30000 }) {
     const own = saved ? fill(saved, factsOf(entry, type, business), knownNames()) : null;
     return {
       to: `+${recipient(entry, business.countryCode)}`,
+      // Without a gateway, the owner sends the message in their own WhatsApp.
+      direct: !business.whatsappUrl,
       text: TEXTS[type](entry, plain(business.businessName), business),
       // Only offered, because a sentence that was meant for one customer cannot be told from the rest.
       ...(own && { yours: own }),
@@ -282,12 +296,7 @@ function createWhatsapp({ ledger, config, bills, timeoutMs = 30000 }) {
     if (current.status !== 'WORKING') throw new Error(current.message);
     const chat = { session: config.getPublic().whatsappSession, chatId: `${number}@c.us` };
     await sendMain(chat, { entryId, text, attachBill });
-    try {
-      learnWording(entry, kind, text);
-    } catch (error) {
-      // The message is sent, so a failure here must not look like a failure to send.
-      console.error('The wording was not kept:', error.message);
-    }
+    keepWording(entry, kind, text);
     const sent = { to: `+${number}` };
     if (!askReply) return sent;
     try {
@@ -299,7 +308,26 @@ function createWhatsapp({ ledger, config, bills, timeoutMs = 30000 }) {
     }
   }
 
-  return { status, preview, send };
+  // Opens the owner's own WhatsApp with the message filled in. Nothing is sent until they press Send there.
+  async function open({ entryId, kind, text, attachBill }) {
+    const entry = ledger.getEntry(entryId);
+    documentKind(entry, kind);
+    const number = recipient(entry, config.getPublic().countryCode);
+    const hasApp = desktop.hasApp('whatsapp://');
+    const chat = hasApp ? `whatsapp://send?phone=${number}` : `https://wa.me/${number}`;
+    const filled = `${chat}${hasApp ? '&' : '?'}text=${encodeURIComponent(text)}`;
+    const fits = platform !== 'win32' || filled.length <= MAX_WINDOWS_URL;
+    if (attachBill) outbox.put(await bills.render(entryId));
+    else outbox.clear();
+    if (!fits) await desktop.copyText(text);
+    // The clipboard holds one thing, so a message that has to be pasted leaves the PDF to be dragged.
+    const pdfCopied = attachBill && fits && (await outbox.copyFile());
+    await desktop.openUrl(fits ? filled : chat);
+    keepWording(entry, kind, text);
+    return { hasApp, textFilled: fits, pdf: attachBill ? (pdfCopied ? 'copied' : 'saved') : null };
+  }
+
+  return { status, preview, send, open, showPdf: outbox?.show };
 }
 
 module.exports = { createWhatsapp, normalisePhone };
