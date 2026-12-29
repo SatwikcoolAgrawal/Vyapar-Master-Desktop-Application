@@ -5,6 +5,7 @@ const { openLedger } = require('../models');
 const { createConfig } = require('./config');
 const { createFiles } = require('./files');
 const { createBills } = require('./bills');
+const { createDesign } = require('./design');
 const { createModel } = require('./model');
 const { createWhatsapp } = require('./whatsapp');
 const { createAssistant } = require('./assistant');
@@ -91,8 +92,10 @@ function start() {
   const databaseFile = path.join(app.getPath('userData'), 'vyapar.sqlite3');
   const ledger = openLedger(databaseFile);
   const config = createConfig(ledger);
-  const bills = createBills({ ledger, config, getWindow: () => mainWindow });
   const model = createModel({ directory: path.join(app.getPath('userData'), 'models') });
+  const assistant = createAssistant({ ledger, config, model });
+  const design = createDesign({ ledger, config, askJson: assistant.askJson, getWindow: () => mainWindow });
+  const bills = createBills({ ledger, config, getLook: design.get, getWindow: () => mainWindow });
   const updates = createUpdates({
     version: app.getVersion(),
     config,
@@ -116,8 +119,9 @@ function start() {
       config,
       files: createFiles({ ledger, databaseFile, getWindow: () => mainWindow }),
       whatsapp: createWhatsapp({ ledger, config, bills }),
-      assistant: createAssistant({ ledger, config, model }),
+      assistant,
       bills,
+      design,
       model,
       updates,
     },

@@ -9,6 +9,7 @@ const METHODS = {
   files: ['exportCsv', 'backup', 'restore'],
   settings: ['get', 'save'],
   bills: ['save'],
+  design: ['get', 'save', 'chooseLogo', 'preview', 'saveSample', 'suggest'],
   whatsapp: ['status', 'preview', 'send'],
   assistant: ['ask'],
   model: ['status', 'download', 'cancel', 'remove'],

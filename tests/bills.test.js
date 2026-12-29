@@ -12,7 +12,7 @@ const sale = {
   dispatchDate: '2026-01-11', deliveryLocation: 'Plot 22', contactName: 'Suresh', contactPhone: '98280 11223', notes: 'Bad payer',
   payments: [{ id: 1, paidOn: '2026-01-12', method: 'upi', amountPaise: 5525, note: 'Private remark' }],
 };
-const body = (html) => html.slice(html.indexOf('<body>'));
+const body = (html) => html.slice(html.indexOf('<body '));
 
 test.each([
   [0, 'Rupees zero only'],

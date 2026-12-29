@@ -6,6 +6,7 @@ import Setup from '../pages/Setup';
 const About = lazy(() => import('../pages/About'));
 const Analytics = lazy(() => import('../pages/Analytics'));
 const Assistant = lazy(() => import('../pages/Assistant'));
+const BillDesign = lazy(() => import('../pages/BillDesign'));
 const Dashboard = lazy(() => import('../pages/Dashboard'));
 const Form = lazy(() => import('../pages/Form'));
 const History = lazy(() => import('../pages/History'));
@@ -33,6 +34,7 @@ export const routes = [
       { path: 'products', element: <Products /> },
       { path: 'analytics', element: <Analytics /> },
       { path: 'assistant', element: <Assistant /> },
+      { path: 'bill-design', element: <BillDesign /> },
       { path: 'user', element: <User /> },
       { path: 'settings', element: <Settings /> },
       { path: 'about', element: <About /> },

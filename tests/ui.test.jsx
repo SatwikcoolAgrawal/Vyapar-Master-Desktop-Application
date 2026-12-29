@@ -4,6 +4,7 @@ import { RouterProvider, createMemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { fillPeriods } from '../src/components/SalesPurchasesChart';
 import { ToastProvider } from '../src/components/Toast';
+import { DEFAULT_DESIGN } from '../models/design.mjs';
 import { routes } from '../src/routes';
 
 vi.mock('react-apexcharts', () => ({ default: () => null }));
@@ -62,6 +63,14 @@ const emptyApi = () => ({
       pending: [],
     })),
     analytics: vi.fn(async () => ({ totals: { salePaise: 0, purchasePaise: 0, count: 0 }, monthly: [], topProducts: [], topParties: [], gst: [] })),
+  },
+  design: {
+    get: vi.fn(async () => ({ design: DEFAULT_DESIGN, logo: '' })),
+    save: vi.fn(async (look) => look),
+    preview: vi.fn(async () => '<p>Sample</p>'),
+    chooseLogo: vi.fn(async () => ({ logo: 'data:image/png;base64,AAAA' })),
+    saveSample: vi.fn(async () => ({ saved: false })),
+    suggest: vi.fn(),
   },
   bills: { save: vi.fn(async () => ({ saved: false })) },
   files: { exportCsv: vi.fn(async () => ({ saved: false })), backup: vi.fn(), restore: vi.fn() },
@@ -549,4 +558,28 @@ test('the update check can be turned off in Settings', async () => {
   fireEvent.click(box);
   await waitFor(() => expect(box.checked).toBe(false));
   expect(window.UserAPI.settings.save).toHaveBeenCalledWith({ updateCheck: 'off' });
+});
+
+test('a bill design is changed by hand or by the assistant, shown at once, and saved only on request', async () => {
+  const { design: api } = window.UserAPI;
+  open('/bill-design');
+  fireEvent.click(await screen.findByRole('button', { name: 'Bold' }));
+  type('Footer', 'E&OE');
+  fireEvent.click(screen.getByRole('button', { name: 'Choose logo' }));
+  fireEvent.change(await screen.findByLabelText('Logo place'), { target: { value: 'right' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Move Signature up' }));
+  expect(screen.getByRole('checkbox', { name: /^Totals/ }).disabled).toBe(true);
+  await waitFor(() => expect(api.preview).toHaveBeenLastCalledWith({ logo: 'data:image/png;base64,AAAA', design: expect.objectContaining({ header: 'band', footer: 'E&OE', logoPlace: 'right' }) }));
+
+  api.suggest.mockImplementation(async ({ design }) => ({ design: { ...design, accent: '#14532D' }, done: ['Colour: #14532D.'] }));
+  type(/^Change/, 'green');
+  fireEvent.click(screen.getByRole('button', { name: 'Change the design' }));
+  await screen.findByText('Colour: #14532D.');
+  fireEvent.click(screen.getByRole('button', { name: 'Undo these changes' }));
+  expect(api.save).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Save design' }));
+  await screen.findByText(/Bill design saved/);
+  const { design } = api.save.mock.calls[0][0];
+  expect(design.accent).toBe('#0F4C5C');
+  expect(design.sections.at(-2).id).toBe('signature');
 });

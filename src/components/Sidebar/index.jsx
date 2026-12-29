@@ -8,6 +8,7 @@ import {
   LuInfo,
   LuLayoutDashboard,
   LuPackage,
+  LuPalette,
   LuPanelLeftClose,
   LuPanelLeftOpen,
   LuSettings,
@@ -30,6 +31,7 @@ const SECTIONS = [
   ],
   [
     { to: '/user', label: 'Business profile', Icon: LuBuilding2 },
+    { to: '/bill-design', label: 'Bill design', Icon: LuPalette },
     { to: '/settings', label: 'Settings', Icon: LuSettings },
     { to: '/about', label: 'About', Icon: LuInfo },
   ],

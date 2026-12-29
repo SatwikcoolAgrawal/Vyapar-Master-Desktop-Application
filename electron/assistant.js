@@ -46,9 +46,13 @@ function serverError(status, text, { aiUrl, aiModel }) {
 }
 
 // Servers that ignore the schema often wrap the JSON in a code fence or put their thinking before it.
-function readRequest(content) {
+function findJson(content) {
   const text = (content ?? '').replace(/<think>[\s\S]*?<\/think>/g, '');
-  const parsed = request.safeParse(parseJson(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)));
+  return parseJson(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1));
+}
+
+function readRequest(value) {
+  const parsed = request.safeParse(value);
   if (!parsed.success) throw new Error('The model did not reply in the form the app needs. Ask in other words, or choose a larger model.');
   return parsed.data;
 }
@@ -67,14 +71,14 @@ function createAssistant({ ledger, config, model, timeoutMs = 180000, builtinTim
     return { aiUrl: settings.aiUrl, aiModel: settings.aiModel, key: config.getSecret('aiApiKey') };
   }
 
-  async function complete(messages, settings) {
+  async function complete({ messages, name, schema }, settings) {
     let response;
     let text;
     try {
       response = await fetch(`${settings.aiUrl}/chat/completions`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...(settings.key && { Authorization: `Bearer ${settings.key}` }) },
-        body: JSON.stringify({ model: settings.aiModel, messages, response_format: { type: 'json_schema', json_schema: { name: 'request', schema: requestSchema } }, stream: false }),
+        body: JSON.stringify({ model: settings.aiModel, messages, response_format: { type: 'json_schema', json_schema: { name, schema } }, stream: false }),
         redirect: 'error',
         signal: AbortSignal.timeout(settings.builtin ? builtinTimeoutMs : timeoutMs),
       });
@@ -91,17 +95,18 @@ function createAssistant({ ledger, config, model, timeoutMs = 180000, builtinTim
     return parsed.data.choices[0].message.content;
   }
 
+  const askJson = async (input) => findJson(await complete(input, await connect()));
+
   async function ask({ messages }) {
-    const settings = await connect();
     const recent = messages.slice(-MAX_HISTORY);
     const question = recent.at(-1).content;
-    const understood = correct(readRequest(await complete([{ role: 'system', content: PROMPT }, ...recent], settings)), question);
+    const understood = correct(readRequest(await askJson({ messages: [{ role: 'system', content: PROMPT }, ...recent], name: 'request', schema: requestSchema })), question);
     const said = recent.filter(({ role }) => role === 'user').map(({ content }) => content).join('\n');
     // The request goes back with the next question, so "and last month?" has something to change.
     return { ...answer(understood, { question, said }), request: JSON.stringify(understood) };
   }
 
-  return { ask };
+  return { ask, askJson };
 }
 
 module.exports = { createAssistant };

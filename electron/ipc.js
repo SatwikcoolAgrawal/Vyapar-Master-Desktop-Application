@@ -1,6 +1,7 @@
 const { app, ipcMain } = require('electron');
 const { z, id, party, product, entry, payment, entryFilter, range } = require('../models/validation');
 const { settingsInput } = require('./config');
+const { look, suggestion } = require('./design');
 
 const nothing = z.undefined();
 
@@ -19,7 +20,7 @@ const message = z.object({
   askReply: z.boolean(),
 });
 
-const routes = ({ ledger, config, files, bills, whatsapp, assistant, model, updates }) => ({
+const routes = ({ ledger, config, files, bills, design, whatsapp, assistant, model, updates }) => ({
   'parties:list': [nothing, ledger.listParties],
   'parties:statement': [id, ledger.partyStatement],
   'parties:save': [party, ledger.saveParty],
@@ -41,6 +42,12 @@ const routes = ({ ledger, config, files, bills, whatsapp, assistant, model, upda
   'settings:get': [nothing, config.getPublic],
   'settings:save': [settingsInput, config.save],
   'bills:save': [id, bills.save],
+  'design:get': [nothing, design.get],
+  'design:save': [look, design.save],
+  'design:chooseLogo': [nothing, design.chooseLogo],
+  'design:preview': [look, design.preview],
+  'design:saveSample': [look, design.saveSample],
+  'design:suggest': [suggestion, design.suggest],
   'whatsapp:status': [nothing, whatsapp.status],
   'whatsapp:preview': [z.object({ entryId: id, kind: z.enum(['bill', 'reminder']) }), whatsapp.preview],
   'whatsapp:send': [message, whatsapp.send],

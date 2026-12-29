@@ -2,6 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const { app, BrowserWindow, dialog, session } = require('electron');
 const { STATES, stateTaxName } = require('../models/bill.mjs');
+const { COLUMNS, DEFAULT_DESIGN, SECTIONS, TEXT_IDS, fillText, readable, textOn } = require('../models/design.mjs');
 
 const METHODS = { cash: 'Cash', upi: 'UPI', bank: 'Bank transfer', cheque: 'Cheque', other: 'Other' };
 const TITLES = { sale: 'Bill', purchase: 'Purchase order' };
@@ -49,49 +50,100 @@ function amountInWords(paise) {
 const ENTITIES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 const escapeHtml = (value) => String(value).replace(/[&<>"']/g, (character) => ENTITIES[character]);
 
+const FONTS = {
+  sans: "'Helvetica Neue', 'Segoe UI', Arial, 'Noto Sans', sans-serif",
+  serif: "Georgia, 'Times New Roman', 'Noto Serif', serif",
+  typewriter: "'Courier New', Courier, 'Noto Sans Mono', monospace",
+};
+const TEXT_SCALE = { small: 0.9, normal: 1, large: 1.12 };
+const SPACE_SCALE = { compact: 0.7, normal: 1, roomy: 1.3 };
+const LOGO_MM = { small: 14, medium: 22, large: 34 };
+const PAPERS = {
+  A4: { width: 210, height: 297, top: 16, side: 17, scale: 1 },
+  A5: { width: 148, height: 210, top: 11, side: 10, scale: 0.78 },
+};
+
+function styleOf(design) {
+  const paper = PAPERS[design.paper];
+  const variables = {
+    accent: design.accent,
+    'accent-text': readable(design.accent),
+    'on-accent': textOn(design.accent),
+    text: TEXT_SCALE[design.size] * paper.scale,
+    gap: SPACE_SCALE[design.spacing] * paper.scale,
+    wide: paper.scale,
+    logo: `${LOGO_MM[design.logoSize] * paper.scale}mm`,
+  };
+  return `
+  :root { ${Object.entries(variables).map(([name, value]) => `--${name}: ${value};`).join(' ')} }
+  @page { size: ${design.paper}; margin: ${paper.top}mm ${paper.side}mm; }
+  body { font-family: ${FONTS[design.font]}; }
+${STYLE}`;
+}
+
 const STYLE = `
-  @page { size: A4; margin: 16mm 17mm; }
-  * { box-sizing: border-box; margin: 0; padding: 0; }
-  body { font: 10pt/1.45 'Helvetica Neue', 'Segoe UI', Arial, 'Noto Sans', sans-serif; color: #000; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-  header { display: flex; justify-content: space-between; align-items: flex-end; gap: 12mm; padding-bottom: 5mm; border-bottom: 2.5pt solid #7E1621; }
-  h1 { font-size: 21pt; line-height: 1.15; font-weight: 700; letter-spacing: -0.01em; }
-  header p { max-width: 105mm; }
-  h1 + p { margin-top: 2mm; }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-print-color-adjust: exact; }
+  body { font-size: calc(10pt * var(--text)); line-height: 1.45; color: #000; font-variant-numeric: lining-nums tabular-nums; overflow-wrap: anywhere; }
+  .top { display: flex; justify-content: space-between; align-items: flex-end; gap: calc(12mm * var(--wide)); padding-bottom: calc(5mm * var(--gap)); }
+  .header-line .top { border-bottom: 2.5pt solid var(--accent); }
+  .header-box .top { border: 1.25pt solid var(--accent); padding: calc(5mm * var(--gap)); }
+  .header-band .top { background: var(--accent); color: var(--on-accent); padding: calc(6mm * var(--gap)); }
+  .brand { display: flex; align-items: center; gap: calc(5mm * var(--wide)); }
+  .logo { display: block; flex: none; max-height: var(--logo); max-width: calc(var(--logo) * 2.5); object-fit: contain; }
+  .logo-center { margin: 0 auto calc(4mm * var(--gap)); }
+  .logo-bottom { margin: calc(6mm * var(--gap)) auto 0; }
+  .title .logo { margin: 0 0 calc(3mm * var(--gap)) auto; }
+  .watermark { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; opacity: 0.08; z-index: -1; }
+  .watermark img { width: 60%; max-height: 60%; object-fit: contain; }
+  h1 { font-size: calc(21pt * var(--text)); line-height: 1.15; font-weight: 700; letter-spacing: -0.01em; }
+  .top p { max-width: 105mm; }
+  h1 + p { margin-top: calc(2mm * var(--gap)); }
   .title { flex: none; text-align: right; }
-  .title strong { display: block; font-size: 15pt; line-height: 1.2; color: #7E1621; }
-  h2 { font-size: 8.5pt; font-weight: 600; margin-bottom: 1mm; color: #444; }
-  .parties { display: grid; grid-template-columns: 1fr 1fr 48mm; gap: 8mm; padding: 7mm 0 8mm; }
-  .name { font-size: 11.5pt; font-weight: 600; line-height: 1.3; }
+  .title strong { display: block; font-size: calc(15pt * var(--text)); line-height: 1.2; color: var(--accent-text); }
+  .header-band .title strong { color: inherit; }
+  h2 { font-size: calc(8.5pt * var(--text)); font-weight: 600; margin-bottom: 1mm; color: #444; }
+  .parties { display: grid; grid-template-columns: 1fr 1fr calc(48mm * var(--text)); gap: calc(8mm * var(--wide)); margin: calc(7mm * var(--gap)) 0 calc(8mm * var(--gap)); }
+  .name { font-size: calc(11.5pt * var(--text)); font-weight: 600; line-height: 1.3; }
   .dates div { display: flex; justify-content: space-between; gap: 4mm; }
   dt { color: #444; }
   dd { text-align: right; white-space: nowrap; }
   table { width: 100%; border-collapse: collapse; }
-  th { white-space: nowrap; font-size: 8.5pt; font-weight: 600; color: #444; text-align: left; padding: 0 0 1.5mm; border-bottom: 0.75pt solid #000; }
-  td { padding: 2.5mm 0; vertical-align: top; }
-  th + th, td + td { padding-left: 8mm; }
+  th { white-space: nowrap; font-size: calc(8.5pt * var(--text)); font-weight: 600; color: #444; text-align: left; padding: 0 0 1.5mm; border-bottom: 0.75pt solid #000; }
+  td { padding: calc(2.5mm * var(--gap)) 0; vertical-align: top; }
+  th + th, td + td { padding-left: calc(6mm * var(--wide)); }
   .number { text-align: right; }
   td.number { white-space: nowrap; }
   tr { break-inside: avoid; }
-  .items th:first-child { width: 100%; }
-  .items td { padding-top: 2.5mm; padding-bottom: 2.5mm; border-bottom: 0.5pt solid #bbb; }
-  .items td:first-child { font-weight: 600; }
-  .items small { display: block; font-weight: 400; color: #444; }
-  .tax { margin-top: 5mm; }
-  .tax td { padding-top: 1.5mm; padding-bottom: 1.5mm; border-bottom: 0.5pt solid #ddd; }
-  .foot .charge { margin-top: 2mm; }
+  .items .item { width: 100%; }
+  .items td { border-bottom: 0.5pt solid #bbb; }
+  .items td.item { font-weight: 600; }
+  .items small { display: block; font-size: calc(8.5pt * var(--text)); font-weight: 400; color: #444; }
+  .items-grid th, .items-grid td, .items-striped th, .items-striped td, .head-filled th, .head-filled td { padding-left: calc(2.5mm * var(--wide)); padding-right: calc(2.5mm * var(--wide)); }
+  .items-grid th, .items-grid td { border: 0.75pt solid #777; }
+  .items-grid th, .head-filled th { padding-top: 1.5mm; }
+  .items-striped td { border-bottom: 0; }
+  .items-striped tbody tr:nth-child(odd) { background: #F1F2F4; }
+  .items-plain td { border-bottom: 0; }
+  .head-filled th { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+  .tax { margin-top: calc(5mm * var(--gap)); }
+  .tax td { padding-top: calc(1.5mm * var(--gap)); padding-bottom: calc(1.5mm * var(--gap)); border-bottom: 0.5pt solid #ddd; }
   .composition { padding-top: 3mm; font-weight: 600; }
-  .foot { margin-top: 6mm; display: flex; justify-content: space-between; align-items: flex-end; gap: 12mm; break-inside: avoid; }
-  .foot > p { min-width: 60mm; text-align: right; }
+  .foot { margin-top: calc(6mm * var(--gap)); display: flex; justify-content: space-between; align-items: flex-end; gap: calc(12mm * var(--wide)); break-inside: avoid; }
+  .foot > div { min-width: 0; }
+  .foot > div > * + * { margin-top: calc(2.5mm * var(--gap)); }
+  .foot > p { flex: none; max-width: 50%; min-width: calc(50mm * var(--wide)); text-align: right; }
   .foot span { display: block; margin-top: 10mm; }
-  .summary { display: grid; grid-template-columns: 1fr 78mm; gap: 12mm; padding-top: 5mm; break-inside: avoid; }
+  .extra { margin-top: calc(5mm * var(--gap)); }
+  .extra p { white-space: pre-line; }
+  .summary { display: grid; grid-template-columns: 1fr calc(78mm * var(--wide)); gap: calc(12mm * var(--wide)); margin-top: calc(5mm * var(--gap)); break-inside: avoid; }
   .totals { display: grid; grid-template-columns: auto auto; }
   .totals dd, .totals dt { padding: 0.5mm 0; }
-  .totals .strong { font-size: 12pt; font-weight: 700; color: #000; border-top: 0.75pt solid #000; padding-top: 2mm; margin-top: 1mm; }
-  .payments { margin-top: 6mm; }
-  .payments td { padding-top: 2mm; padding-bottom: 2mm; border-bottom: 0.5pt solid #ddd; }
-  .balance { display: flex; justify-content: space-between; align-items: baseline; gap: 8mm; margin-top: 7mm; padding: 3mm 0; border-top: 1.25pt solid #7E1621; border-bottom: 1.25pt solid #7E1621; break-inside: avoid; }
-  .balance span { font-size: 11.5pt; font-weight: 600; }
-  .balance strong { font-size: 16pt; line-height: 1.2; white-space: nowrap; }
+  .totals .strong { font-size: calc(12pt * var(--text)); font-weight: 700; color: #000; border-top: 0.75pt solid #000; padding-top: 2mm; margin-top: 1mm; }
+  .payments { margin-top: calc(6mm * var(--gap)); }
+  .payments td { padding-top: calc(2mm * var(--gap)); padding-bottom: calc(2mm * var(--gap)); border-bottom: 0.5pt solid #ddd; }
+  .balance { display: flex; justify-content: space-between; align-items: baseline; gap: 8mm; margin-top: calc(7mm * var(--gap)); padding: calc(3mm * var(--gap)) 0; border-top: 1.25pt solid var(--accent); border-bottom: 1.25pt solid var(--accent); break-inside: avoid; }
+  .balance span { font-size: calc(11.5pt * var(--text)); font-weight: 600; }
+  .balance strong { font-size: calc(16pt * var(--text)); line-height: 1.2; white-space: nowrap; }
 `;
 
 const lines = (values) => values.filter(Boolean).map((value) => `<p>${escapeHtml(value)}</p>`).join('');
@@ -133,16 +185,27 @@ function payToHtml({ type, balancePaise }, { upiId, bankName, bankAccount, bankI
 const stateOf = (code) => (STATES[code] ? `${STATES[code]} (${code})` : '');
 const gstinLine = (gstin) => gstin && `GSTIN: ${gstin}`;
 
-function itemsHtml({ items, taxPaise }) {
-  const rows = items
-    .map((item) => {
-      const name = `${escapeHtml(item.productName)}${item.hsn ? `<small>HSN ${escapeHtml(item.hsn)}</small>` : ''}`;
-      const numbers = [escapeHtml(quantityOf(item)), money(item.unitPricePaise), ...(taxPaise ? [percent(item.gstRateBp)] : []), money(item.amountPaise)];
-      return `<tr><td>${name}</td>${numbers.map((value) => `<td class="number">${value}</td>`).join('')}</tr>`;
-    })
-    .join('');
-  const headings = ['Quantity', 'Rate', ...(taxPaise ? ['GST'] : []), 'Amount'].map((heading) => `<th class="number">${heading}</th>`).join('');
-  return `<table class="items"><thead><tr><th>Item</th>${headings}</tr></thead><tbody>${rows}</tbody></table>`;
+// A tax invoice must show these by law (rule 46 of the CGST Rules), so a design cannot hide them there.
+const visible = (list, rules, isTaxInvoice) => list.filter(({ id, show }) => show || rules[id].always || (isTaxInvoice && rules[id].taxInvoice));
+
+const CELLS = {
+  number: (_item, index) => String(index + 1),
+  hsn: (item) => escapeHtml(item.hsn),
+  quantity: (item) => escapeHtml(quantityOf(item)),
+  rate: (item) => money(item.unitPricePaise),
+  gst: (item) => percent(item.gstRateBp),
+  tax: (item) => money(item.taxPaise),
+  amount: (item) => money(item.amountPaise),
+};
+
+function itemsHtml({ type, items, taxPaise }, design) {
+  const columns = visible(design.columns, COLUMNS, type === 'sale' && taxPaise > 0).filter(({ id }) => (id !== 'gst' && id !== 'tax') || taxPaise);
+  const ownHsn = columns.some(({ id }) => id === 'hsn');
+  const itemCell = (item) => `<td class="item">${escapeHtml(item.productName)}${item.hsn && !ownHsn ? `<small>HSN ${escapeHtml(item.hsn)}</small>` : ''}</td>`;
+  const cell = (item, index) => ({ id }) => (id === 'item' ? itemCell(item) : `<td class="number">${CELLS[id](item, index)}</td>`);
+  const rows = items.map((item, index) => `<tr>${columns.map(cell(item, index)).join('')}</tr>`).join('');
+  const headings = columns.map(({ id, label }) => `<th class="${id === 'item' ? 'item' : 'number'}">${escapeHtml(label)}</th>`).join('');
+  return `<table class="items items-${design.tableStyle} head-${design.tableHead}"><thead><tr>${headings}</tr></thead><tbody>${rows}</tbody></table>`;
 }
 
 const taxAmounts = (taxPaise, { interstate, issued }) =>
@@ -163,62 +226,142 @@ function taxHtml(entry) {
   return `<table class="tax"><thead><tr><th>GST rate</th><th class="number">Taxable value, with loading</th>${headings}</tr></thead><tbody>${rows}</tbody></table>`;
 }
 
-function footerHtml(entry, business, businessName) {
+function partiesHtml(entry) {
   const { type, taxPaise, issued } = entry;
-  const signed = type === 'sale' && issued.businessGstin;
-  const left = `${payToHtml(entry, business)}${signed && taxPaise ? '<p class="charge">Tax payable on reverse charge: No</p>' : ''}`;
-  if (!left && !signed) return '';
-  return `<div class="foot"><div>${left}</div>${signed ? `<p>For ${escapeHtml(businessName)}<span>Authorised signatory</span></p>` : ''}</div>`;
+  const placeOfSupply = type === 'sale' && taxPaise ? stateOf(entry.supplyState) : '';
+  return `<div class="parties">
+  ${block(type === 'sale' ? 'Bill to' : 'Supplier', issued.partyName, [issued.partyAddress || entry.partyAddress, phoneLine(entry.partyPhone), gstinLine(issued.partyGstin), placeOfSupply && `Place of supply: ${placeOfSupply}`])}
+  ${deliveryHtml(entry)}
+  ${datesHtml(entry)}
+</div>`;
 }
 
+function totalsHtml(entry) {
+  const { taxPaise, loadingChargePaise, totalPaise } = entry;
+  const totals = [['Amount', goodsOf(entry)], ['Loading charge', loadingChargePaise], ...(taxPaise ? taxAmounts(taxPaise, entry) : [])];
+  return `<div class="summary">
+  <section><h2>Total in words</h2><p>${amountInWords(totalPaise)}</p></section>
+  <dl class="totals">
+    ${totals.map(([label, paise]) => `<dt>${label}</dt><dd>${money(paise)}</dd>`).join('\n    ')}
+    <dt class="strong">Total</dt><dd class="strong">${money(totalPaise)}</dd>
+  </dl>
+</div>`;
+}
+
+const textHtml = ({ title, text }, values) => {
+  const filled = fillText(text, values).trim();
+  return filled && `<section class="extra">${title ? `<h2>${escapeHtml(title)}</h2>` : ''}<p>${escapeHtml(filled)}</p></section>`;
+};
+
+function sectionsHtml(entry, business, design, values) {
+  const { type, taxPaise, issued } = entry;
+  const isSale = type === 'sale';
+  const render = {
+    parties: () => partiesHtml(entry),
+    items: () => itemsHtml(entry, design),
+    totals: () => totalsHtml(entry),
+    tax: () => taxHtml(entry),
+    payments: () => paymentsHtml(entry),
+    balance: () => balanceHtml(entry),
+    pay: () => payToHtml(entry, business),
+    // The texts are written for customers, so an order to a supplier leaves them out.
+    ...Object.fromEntries(TEXT_IDS.map((id) => [id, () => (isSale ? textHtml(design.texts[id], values) : '')])),
+  };
+  const registered = isSale && issued.businessGstin;
+  const parts = visible(design.sections, SECTIONS, registered)
+    .map(({ id }) => ({ id, html: render[id]?.() }))
+    .filter(({ id, html }) => html || (id === 'signature' && registered));
+  const charge = registered && taxPaise ? '<p>Tax payable on reverse charge: No</p>' : '';
+  const isSmall = ({ id }) => id === 'pay' || TEXT_IDS.includes(id);
+  const html = [];
+  for (let index = 0; index < parts.length; index += 1) {
+    if (!isSmall(parts[index]) && parts[index].id !== 'signature') {
+      html.push(parts[index].html);
+      continue;
+    }
+    // The signature stands beside the small sections above it, which saves a page on most bills.
+    let end = index;
+    while (end < parts.length && isSmall(parts[end])) end += 1;
+    const signed = parts[end]?.id === 'signature';
+    const left = parts.slice(index, end).map((part) => part.html).join('');
+    if (signed) html.push(`<div class="foot"><div>${left}${charge}</div><p>For ${escapeHtml(values.business)}<span>Authorised signatory</span></p></div>`);
+    else html.push(`<div class="foot"><div>${left}</div></div>`);
+    index = signed ? end : end - 1;
+  }
+  return html.join('\n');
+}
+
+function valuesOf(entry, business) {
+  return {
+    party: entry.issued.partyName,
+    business: entry.issued.businessName || business.businessName,
+    bill_number: numberOf(entry),
+    total: money(entry.totalPaise),
+    balance: money(entry.balancePaise),
+    due_date: entry.dueDate ? day(entry.dueDate) : '',
+    upi: business.upiId,
+  };
+}
+
+const footerText = (entry, business, { footer }) => (entry.type === 'sale' ? escapeHtml(fillText(footer, valuesOf(entry, business)).trim()) : '');
+
 // Notes are left out on purpose: they are the owner's private remarks and this document goes to the party.
-function billHtml(entry, business) {
-  const { type, taxPaise, loadingChargePaise, issued } = entry;
+function billHtml(entry, business, { design = DEFAULT_DESIGN, logo = '' } = {}, extra = '') {
+  const { type, taxPaise, issued } = entry;
   // A bill made before the profile was filled in still needs a name on it. A GSTIN is never added later.
   const [businessName, businessAddress, businessPhone] = ['businessName', 'businessAddress', 'businessPhone'].map((key) => issued[key] || business[key]);
   const kind = kindOf(entry);
   const composition = type === 'sale' && issued.gstScheme === 'composition' && issued.businessGstin;
-  const totals = [['Amount', goodsOf(entry)], ['Loading charge', loadingChargePaise], ...(taxPaise ? taxAmounts(taxPaise, entry) : [])];
-  const placeOfSupply = type === 'sale' && taxPaise ? stateOf(entry.supplyState) : '';
+  const image = (place) => (logo && design.logoPlace === place ? `<img class="logo logo-${place}" src="${logo}" alt="">` : '');
   return `<!doctype html>
 <html lang="en-IN">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:">
 <title>${kind} No. ${escapeHtml(numberOf(entry))}</title>
-<style>${STYLE}</style>
+<style>${styleOf(design)}</style>
 </head>
-<body>
-<header>
-  <div>${businessName ? `<h1>${escapeHtml(businessName)}</h1>` : ''}${lines([businessAddress, phoneLine(businessPhone), gstinLine(issued.businessGstin)])}</div>
-  <p class="title"><strong>${kind}</strong>No. ${escapeHtml(numberOf(entry))}${type === 'sale' && taxPaise ? '<br>Original for recipient' : ''}</p>
+<body class="header-${design.header}">
+${logo && design.logoPlace === 'watermark' ? `<div class="watermark"><img src="${logo}" alt=""></div>` : ''}${image('center')}
+<header class="top">
+  <div class="brand">${image('left')}<div>${businessName ? `<h1>${escapeHtml(businessName)}</h1>` : ''}${lines([businessAddress, phoneLine(businessPhone), gstinLine(issued.businessGstin)])}</div></div>
+  <div class="title">${image('right')}<strong>${kind}</strong>No. ${escapeHtml(numberOf(entry))}${type === 'sale' && taxPaise ? '<br>Original for recipient' : ''}</div>
 </header>${composition ? '\n<p class="composition">Composition taxable person, not eligible to collect tax on supplies</p>' : ''}
-<div class="parties">
-  ${block(entry.type === 'sale' ? 'Bill to' : 'Supplier', issued.partyName, [issued.partyAddress || entry.partyAddress, phoneLine(entry.partyPhone), gstinLine(issued.partyGstin), placeOfSupply && `Place of supply: ${placeOfSupply}`])}
-  ${deliveryHtml(entry)}
-  ${datesHtml(entry)}
-</div>
-${itemsHtml(entry)}
-<div class="summary">
-  <section><h2>Total in words</h2><p>${amountInWords(entry.totalPaise)}</p></section>
-  <dl class="totals">
-    ${totals.map(([label, paise]) => `<dt>${label}</dt><dd>${money(paise)}</dd>`).join('\n    ')}
-    <dt class="strong">Total</dt><dd class="strong">${money(entry.totalPaise)}</dd>
-  </dl>
-</div>
-${taxHtml(entry)}
-${paymentsHtml(entry)}
-${balanceHtml(entry)}
-${footerHtml(entry, business, businessName)}
+${sectionsHtml(entry, business, design, { ...valuesOf(entry, business), business: businessName })}
+${image('bottom')}
+${extra}
 </body>
 </html>`;
+}
+
+// On screen the page has no printer margins, so the preview draws the paper itself.
+function previewHtml(entry, business, look) {
+  const { design } = look;
+  const paper = PAPERS[design.paper];
+  const footer = [footerText(entry, business, design), design.pageNumbers && 'Page 1'].filter(Boolean).join(' · ');
+  const extra = `<style>
+  html { background: #fff; }
+  body { position: relative; width: ${paper.width}mm; min-height: ${paper.height}mm; padding: ${paper.top}mm ${paper.side}mm; }
+  .watermark { position: absolute; height: ${paper.height}mm; }
+  .page-foot { position: absolute; bottom: 5mm; left: ${paper.side}mm; right: ${paper.side}mm; text-align: center; font-size: calc(8pt * var(--wide)); color: #444; }
+</style>${footer ? `<p class="page-foot">${footer}</p>` : ''}`;
+  return billHtml(entry, business, look, extra);
 }
 
 function requireBusinessName({ businessName }) {
   if (!businessName) throw new Error('Add your business name in Business profile first, so the party knows who this is from.');
 }
 
-async function printPdf(html) {
+// The printer repeats this on every page. It has its own styles because the page's styles do not reach it.
+function pageFooter(entry, business, design) {
+  const text = footerText(entry, business, design);
+  if (!text && !design.pageNumbers) return {};
+  const numbers = design.pageNumbers ? 'Page <span class="pageNumber"></span> of <span class="totalPages"></span>' : '';
+  const style = `width:100%;padding:0 ${PAPERS[design.paper].side}mm;text-align:center;font:${8 * PAPERS[design.paper].scale}pt ${FONTS[design.font].replaceAll("'", '')};color:#444`;
+  return { displayHeaderFooter: true, headerTemplate: '<span></span>', footerTemplate: `<div style="${style}">${[text, numbers].filter(Boolean).join(' · ')}</div>` };
+}
+
+async function printPdf(html, options) {
   // No "persist:" prefix, so this session lives in memory and shares nothing with the app window.
   const isolated = session.fromPartition('bill');
   isolated.webRequest.onBeforeRequest(({ url }, callback) => callback({ cancel: !url.startsWith('data:') }));
@@ -228,32 +371,35 @@ async function printPdf(html) {
   });
   try {
     await window.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
-    return await window.webContents.printToPDF({ preferCSSPageSize: true, printBackground: true });
+    return await window.webContents.printToPDF({ preferCSSPageSize: true, printBackground: true, ...options });
   } finally {
     window.destroy();
   }
 }
 
-function createBills({ ledger, config, getWindow }) {
+const pdfOf = (entry, business, look) => printPdf(billHtml(entry, business, look), pageFooter(entry, business, look.design));
+
+function createBills({ ledger, config, getLook, getWindow }) {
   async function render(entryId) {
     const entry = ledger.getEntry(entryId);
     const business = config.getPublic();
     requireBusinessName(business);
-    return { fileName: fileNameOf(entry), data: await printPdf(billHtml(entry, business)) };
+    return { fileName: fileNameOf(entry), data: await pdfOf(entry, business, getLook()) };
   }
 
-  async function save(entryId) {
-    const { fileName, data } = await render(entryId);
-    const { canceled, filePath } = await dialog.showSaveDialog(getWindow(), {
-      defaultPath: path.join(app.getPath('documents'), fileName),
-      filters: [{ name: 'PDF', extensions: ['pdf'] }],
-    });
-    if (canceled) return { saved: false };
-    await fs.promises.writeFile(filePath, data);
-    return { saved: true, path: filePath };
-  }
+  const save = async (entryId) => savePdf(await render(entryId), getWindow());
 
   return { render, save };
 }
 
-module.exports = { amountInWords, billHtml, createBills, day, fileNameOf, money, quantityOf, requireBusinessName, titleOf };
+async function savePdf({ fileName, data }, window) {
+  const { canceled, filePath } = await dialog.showSaveDialog(window, {
+    defaultPath: path.join(app.getPath('documents'), fileName),
+    filters: [{ name: 'PDF', extensions: ['pdf'] }],
+  });
+  if (canceled) return { saved: false };
+  await fs.promises.writeFile(filePath, data);
+  return { saved: true, path: filePath };
+}
+
+module.exports = { amountInWords, billHtml, createBills, day, fileNameOf, money, pdfOf, previewHtml, quantityOf, requireBusinessName, savePdf, titleOf };
