@@ -160,7 +160,7 @@ function TallyCard() {
 
   return (
     <Card title="Tally">
-      <p className="mb-3 text-sm text-ink-soft">One file for your accountant with ledgers and Sales, Purchase, Receipt and Payment vouchers. Stock items are not included. This file has no password.</p>
+      <p className="mb-3 text-sm text-ink-soft">One file for your accountant with ledgers and Sales, Purchase, Receipt and Payment vouchers. Stock items, and what was still owed before the first date, are not included. This file has no password.</p>
       <form
         onSubmit={(event) => {
           event.preventDefault();

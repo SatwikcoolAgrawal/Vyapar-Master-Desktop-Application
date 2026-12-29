@@ -17,15 +17,19 @@ const UNITS = {
   SQY: ['Square yards', 'sq yd'], TBS: ['Tablets', 'tablet'], TGM: ['Ten gross'], THD: ['Thousands', 'thousand'], TON: ['Tonnes', 'tonne', 'ton', 'tons'], TUB: ['Tubes', 'tube'], UGS: ['US gallons'], UNT: ['Units', 'unit'],
   YDS: ['Yards', 'yard'], OTH: ['Others'],
 };
+const LITRES = 'LTR';
 const plain = (text) => text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
 const UNIT_CODES = new Map(Object.entries(UNITS).flatMap(([code, names]) => [code, ...names].map((name) => [plain(name), code])));
 
 const UNIT_OPTIONS = Object.entries(UNITS).map(([code, [name]]) => [code, `${name} (${code})`]);
 const ZERO_OPTIONS = [['nil_amt', 'Nil rated: the GST rate is 0%'], ['expt_amt', 'Exempt from GST'], ['ngsup_amt', 'Outside GST, such as petrol or alcohol']];
 const GAP_OPTIONS = [['cancelled', 'Given to a bill that was cancelled or deleted'], ['unused', 'Never used']];
+const START_OPTIONS = [GAP_OPTIONS[0], ['unused', 'Never used in this app']];
+const MANY_GAPS = 3;
+const SERIES_OPTIONS = [['unused', 'None. The numbers follow the date or skip on purpose.'], ['each', 'Yes. Ask me about each missing number.']];
 const EARLY_OPTIONS = [['left_out', 'I was not registered for GST on these dates. Leave them out.']];
 const IFF_OPTIONS = [['all_in', 'No. Put all bills in the file.'], ['iff_sent', 'Yes. Leave those bills out of the invoice list.']];
-const ANSWERS = [...UNIT_OPTIONS, ...ZERO_OPTIONS, ...GAP_OPTIONS, ...EARLY_OPTIONS, ...IFF_OPTIONS].map(([value]) => value);
+const ANSWERS = [...UNIT_OPTIONS, ...ZERO_OPTIONS, ...GAP_OPTIONS, ...SERIES_OPTIONS, ...EARLY_OPTIONS, ...IFF_OPTIONS].map(([value]) => value);
 
 const rupees = (paise) => paise / 100;
 const portalDate = (date) => date.split('-').reverse().join('-');
@@ -52,7 +56,8 @@ function documentRows(series, isIncluded, gapAnswer) {
     const close = () => row && rows.push(row);
     for (const [index, bill] of bills.entries()) {
       const before = bills[index - 1];
-      const cancelledBefore = before?.gap && gapAnswer(before.gap) === 'cancelled' ? before.gap : null;
+      const gapBefore = before ? before.gap : bill.gapBefore;
+      const cancelledBefore = gapBefore && gapAnswer(gapBefore) === 'cancelled' ? gapBefore : null;
       if (!isIncluded(bill)) {
         close();
         row = null;
@@ -78,7 +83,7 @@ function documentRows(series, isIncluded, gapAnswer) {
 }
 
 // Lists every reason why the portal would refuse the file. Nothing that is missing gets a value by itself.
-function buildReturn({ period, range, business, bills, lines, series, answers, hsnDigits }) {
+function buildReturn({ period, range, business, bills, lines, series, gaps, answers, hsnDigits }) {
   const problems = [];
   const questions = [];
   const notes = [];
@@ -186,14 +191,19 @@ function buildReturn({ period, range, business, bills, lines, series, answers, h
   // Services have no unit or quantity in this table.
   const isService = ({ hsn }) => hsn.startsWith('99');
   const coded = valued.filter(({ hasGstin }) => hasGstin || !withoutCode.length);
+  const unitKey = ({ unit }) => unit.trim().toLowerCase();
   const unitCodes = new Map(
-    [...Map.groupBy(coded.filter((line) => !isService(line)), ({ unit }) => plain(unit))].map(([key, [{ unit }]]) => [
+    [...Map.groupBy(coded.filter((line) => !isService(line)), unitKey)].map(([key, [{ unit }]]) => [
       key,
-      UNIT_CODES.get(key) ?? ask(`unit:${key}`, `The GST portal does not know the unit “${unit}”. Which of its units is it?`, UNIT_OPTIONS),
+      UNIT_CODES.get(plain(unit)) ?? ask(`unit:${key}`, `The GST portal does not know the unit “${unit}”. Which of its units is it?`, UNIT_OPTIONS),
     ]),
   );
+  const unitOf = (line) => (isService(line) ? 'NA' : unitCodes.get(unitKey(line)));
+  if (coded.some((line) => unitOf(line) === LITRES)) notes.push('Litres are in the file as millilitres (MLT), because guides disagree on whether the GST portal takes litres.');
+  // Millilitres keep the quantity exact, where kilolitres would lose it to rounding.
+  const inPortalUnit = (line) => (unitOf(line) === LITRES ? { ...line, uqc: 'MLT', quantity: line.quantity * 1000 } : { ...line, uqc: unitOf(line) });
   const hsnTable = (rows) =>
-    groupsOf(rows, (line) => JSON.stringify([line.hsn, isService(line) ? 'NA' : unitCodes.get(plain(line.unit)), line.gstRateBp])).map(([key, group], index) => {
+    groupsOf(rows.map(inPortalUnit), (line) => JSON.stringify([line.hsn, line.uqc, line.gstRateBp])).map(([key, group], index) => {
       const [hsn_sc, uqc, rateBp] = JSON.parse(key);
       const qty = uqc === 'NA' ? 0 : Number(sumOf(group, 'quantity').toFixed(2));
       const taxes = { iamt: rupees(sumOf(group, 'igstPaise')), camt: rupees(sumOf(group, 'cgstPaise')), samt: rupees(sumOf(group, 'sgstPaise')) };
@@ -202,11 +212,22 @@ function buildReturn({ period, range, business, bills, lines, series, answers, h
   const [hsnB2b, hsnB2c] = [true, false].map((hasGstin) => hsnTable(coded.filter((line) => line.hasGstin === hasGstin)));
 
   const gapKey = ({ billYear, first, last }) => `gap:${billYear}:${first}:${last}`;
-  const gaps = series.flatMap((rows) => rows.map(({ gap }) => gap)).filter((gap) => gap && gap.date >= range.from && gap.date <= range.to);
+  // Numbers made from dates have a gap at nearly every bill, so one answer covers them all.
+  const areUnused = new Set(
+    [...Map.groupBy(gaps, ({ billYear, prefix }) => `series:${billYear}:${prefix}`)]
+      .filter(([, group]) => group.length > MANY_GAPS)
+      .filter(([key, group]) => {
+        const text = `Bill numbers are missing at ${group.length} places between ${group[0].first} and ${group.at(-1).last}. Was any of these numbers given to a bill that was cancelled or deleted?`;
+        return ask(key, text, SERIES_OPTIONS) !== 'each';
+      })
+      .flatMap(([, group]) => group),
+  );
   const gapAnswers = new Map(
     gaps.map((gap) => {
+      if (areUnused.has(gap)) return [gapKey(gap), 'unused'];
+      const isStart = series.some(([{ gapBefore }]) => gapBefore && gapKey(gapBefore) === gapKey(gap));
       const text = gap.count === 1 ? `Bill number ${gap.first} is missing. What happened to it?` : `The ${gap.count} bill numbers ${gap.first} to ${gap.last} are missing. What happened to them?`;
-      return [gapKey(gap), ask(gapKey(gap), text, GAP_OPTIONS)];
+      return [gapKey(gap), ask(gapKey(gap), text, isStart ? START_OPTIONS : GAP_OPTIONS)];
     }),
   );
   const docs = documentRows(series, ({ id }) => isIncluded.has(id), (gap) => gapAnswers.get(gapKey(gap)));

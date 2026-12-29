@@ -1,6 +1,6 @@
 const { z, party, product, entry, payment } = require('../models/validation');
 const { billTotals, financialYear, isInterstate, STATES } = require('../models/bill.mjs');
-const { writeXlsx } = require('./xlsx');
+const { NO_RESULT, writeXlsx } = require('./xlsx');
 
 const MAX_BILLS = 5000;
 const MAX_ROWS = 50000;
@@ -246,6 +246,7 @@ function readBook({ sheets, toDate: excelDate }) {
         const item = columns[index];
         if (!item?.key || String(value).trim() === '') return;
         try {
+          if (value === NO_RESULT) throw new CellError('is a formula without a result. Open the file in Excel, save it and choose it again');
           if (typeof value === 'boolean' || FORMULA_ERROR.test(value)) throw new CellError('has a formula error or a true/false value');
           record.values[item.key] = READERS[item.kind](value, excelDate);
         } catch (error) {
@@ -317,6 +318,9 @@ function importInto(ledger, book) {
     try {
       return ledger.transaction(save);
     } catch (error) {
+      // After a full disk or a read error SQLite may have ended the whole import, so the next row would be saved for good.
+      const code = error.code ?? error.cause?.code;
+      if (/^SQLITE_(?!CONSTRAINT)/.test(code)) throw new Error('The import stopped and nothing was saved. Check that the disk has space, then try again.', { cause: error });
       [added.length, skipped.length] = marks;
       if (error !== REPORTED) report(record, '', error.message);
       return null;

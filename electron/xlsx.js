@@ -85,11 +85,11 @@ const unescapeXml = (text) =>
     return code <= 0x10ffff ? String.fromCodePoint(code) : '';
   });
 
-const attributesOf = (text) => Object.fromEntries([...text.matchAll(/([\w:]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)].map(([, name, double, single]) => [name.split(':').at(-1), unescapeXml(double ?? single)]));
+const attributesOf = (text) => Object.fromEntries([...text.matchAll(/(?<![\w:])([\w:]{1,60})\s{0,9}=\s{0,9}(?:"([^"]*)"|'([^']*)')/g)].map(([, name, double, single]) => [name.split(':').at(-1), unescapeXml(double ?? single)]));
 
 // One pass over the tags, so a crafted file cannot make it slow. Entities that a file defines itself are never expanded.
 function readXml(xml, { open = () => {}, text = () => {}, close = () => {} }) {
-  for (const [, cdata, slash, name, attributes, empty, content] of xml.matchAll(/<!\[CDATA\[([^\]]*)\]\]>|<(\/?)(?:[\w-]+:)?([\w-]+)([^<>]*?)(\/?)>|([^<]+)/g)) {
+  for (const [, cdata, slash, name, attributes, empty, content] of xml.matchAll(/<!\[CDATA\[([^\]]*)\]\]>|<(\/?)(?:[\w-]{1,60}:)?([\w-]{1,60})(?![\w-])([^<>]*?)(\/?)>|([^<]+)/g)) {
     if (cdata !== undefined) text(cdata);
     else if (content !== undefined) text(unescapeXml(content));
     else if (slash) close(name);
@@ -131,6 +131,9 @@ function readCell(type, value, strings) {
   return value === '' ? '' : Number(value);
 }
 
+// Excel stores the result of a formula. Files made by other programs may not, and an empty cell would hide that.
+const NO_RESULT = '#NO RESULT';
+
 function readRows(xml, strings) {
   const rows = [];
   let row = null;
@@ -144,7 +147,7 @@ function readRows(xml, strings) {
       } else if (name === 'c' && row) {
         const { r = '', t } = attributesOf(attributes);
         cell = { index: r ? columnIndex(r) : row.cells.length, type: t, value: '' };
-      }
+      } else if (name === 'f' && cell) cell.formula = true;
       inside = name === 'v' || name === 't';
     },
     text: (value) => {
@@ -153,7 +156,7 @@ function readRows(xml, strings) {
     close: (name) => {
       inside = false;
       if (name !== 'c' || !cell) return;
-      if (cell.index >= 0 && cell.index < MAX_COLUMNS) row.cells[cell.index] = readCell(cell.type, cell.value, strings);
+      if (cell.index >= 0 && cell.index < MAX_COLUMNS) row.cells[cell.index] = cell.formula && cell.value === '' && cell.type !== 'str' ? NO_RESULT : readCell(cell.type, cell.value, strings);
       cell = null;
     },
   });
@@ -211,4 +214,4 @@ function readXlsx(data) {
   return { sheets, toDate };
 }
 
-module.exports = { readXlsx, writeXlsx, escapeXml };
+module.exports = { NO_RESULT, readXlsx, writeXlsx, escapeXml };

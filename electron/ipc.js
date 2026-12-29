@@ -6,10 +6,10 @@ const { look, suggestion } = require('./design');
 
 const nothing = z.undefined();
 
-const password = z.string().min(10, 'The password needs at least 10 characters').max(200);
+const password = z.string().min(10, 'The password needs at least 10 characters').max(200, 'The password can have at most 200 characters');
 const newPassword = z.strictObject({ password, repeat: z.string() }).refine((value) => value.password === value.repeat, 'The two passwords are not the same');
 // Older backups have no password, and a wrong one is only found by trying it.
-const openPassword = z.strictObject({ password: z.string().max(200).default('') });
+const openPassword = z.strictObject({ password: z.string().max(200, 'The password can have at most 200 characters').default('') });
 
 const chat = z.object({
   messages: z
@@ -26,7 +26,7 @@ const message = z.object({
   askReply: z.boolean(),
 });
 
-const gstAnswer = z.strictObject({ key: z.string().regex(/^(unit|zero|gap|unregistered|iff):.{1,80}$/), value: z.enum(ANSWERS) });
+const gstAnswer = z.strictObject({ key: z.string().regex(/^(unit|zero|gap|series|unregistered|iff):.{1,80}$/), value: z.enum(ANSWERS) });
 
 const routes = ({ ledger, config, files, accounts, bills, design, whatsapp, assistant, model, updates }) => ({
   'parties:list': [nothing, ledger.listParties],

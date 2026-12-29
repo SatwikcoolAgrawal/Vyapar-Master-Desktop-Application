@@ -143,7 +143,7 @@ const monthsPart = (months) => ({
 
 const missingPart = (gaps) => ({
   name: 'Missing bill numbers',
-  note: 'Numbers of sale bills that are not in the app, because the bill was deleted or the number was skipped.',
+  note: 'Numbers of sale bills that are not in the app, because the bill was deleted or the number was skipped. A number after your newest bill shows here once you make the next bill.',
   columns: [text('From', 18), text('To', 18), number('How many')],
   rows: gaps.map(({ first, last, count }) => [first, last, count]),
 });

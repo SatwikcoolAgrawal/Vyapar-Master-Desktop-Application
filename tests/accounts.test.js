@@ -218,7 +218,14 @@ test('missing bill numbers belong to the bill after them', () => {
   ledger.removeEntry(bills[2].id);
   ledger.removeEntry(bills[4].id);
   expect(missing(APRIL)).toEqual([]);
-  expect(missing({ from: '2026-05-01', to: '2026-05-31' })).toEqual([['26-27/2', '26-27/3', 2], ['26-27/5', '26-27/5', 1]]);
+  expect(missing({ from: '2026-05-01', to: '2026-05-31' })).toEqual([['26-27/2', '26-27/3', 2]]);
+  // The number after the last bill waits for the next bill, so that it never counts in two returns.
+  expect(missing({ from: '2027-03-01', to: '2027-03-31' })).toEqual([['26-27/5', '26-27/5', 1]]);
+  save({ partyId: party.id, orderDate: '2026-06-01', items: [itemOf(product, 100)] });
+  expect(missing({ from: '2027-03-01', to: '2027-03-31' })).toEqual([]);
+  expect(missing({ from: '2026-06-01', to: '2026-06-30' })).toEqual([['26-27/5', '26-27/5', 1]]);
+  ledger.removeEntry(bills[0].id);
+  expect(missing({ from: '2026-05-01', to: '2026-05-31' })).toEqual([['26-27/1', '26-27/3', 3]]);
   const sale = (id, billNo, date = '2026-04-01') => ({ id, billNo, billYear: '26-27', date });
   const gaps = numberSeries([sale(1, 'INV009'), sale(2, 'INV012'), sale(3, 'A1'), sale(4, 'NODIGITS'), sale(5, 'A2')]).flat().map(({ gap }) => gap).filter(Boolean);
   expect(gaps).toMatchObject([{ first: 'INV010', last: 'INV011', count: 2 }]);
@@ -304,7 +311,7 @@ test('cancelled numbers, bills already sent early and large businesses', () => {
   const surat = ledger.saveParty({ name: 'Surat', gstin: GUJARAT, state: '24' });
   const cement = oneProduct();
   const QUARTER = { from: '2026-04-01', to: '2026-06-30' };
-  const bills = ['2026-04-01', '2026-04-02', '2026-05-03', '2026-06-04', '2026-06-05'].map((orderDate) => save({ partyId: surat.id, orderDate, items: [itemOf(cement, 10000)] }));
+  const bills = ['2026-04-01', '2026-04-02', '2026-05-03', '2026-06-04', '2026-06-05', '2026-06-06'].map((orderDate) => save({ partyId: surat.id, orderDate, items: [itemOf(cement, 10000)] }));
   ledger.removeEntry(bills[1].id);
   ledger.removeEntry(bills[4].id);
   const ask = () => ledger.accounts.gstReturn(QUARTER, LATER);
@@ -314,17 +321,17 @@ test('cancelled numbers, bills already sent early and large businesses', () => {
   ledger.accounts.answer({ key: 'iff:062026', value: 'iff_sent' });
   expect(ask().file).toMatchObject({
     fp: '062026',
-    b2b: [{ inv: [{ inum: '26-27/4' }] }],
-    hsn: { hsn_b2b: [{ qty: 3, txval: 300 }] },
-    doc_issue: { doc_det: [{ docs: [{ from: '26-27/1', to: '26-27/4', totnum: 4, cancel: 1, net_issue: 3 }] }] },
+    b2b: [{ inv: [{ inum: '26-27/4' }, { inum: '26-27/6' }] }],
+    hsn: { hsn_b2b: [{ qty: 4, txval: 400 }] },
+    doc_issue: { doc_det: [{ docs: [{ from: '26-27/1', to: '26-27/4', totnum: 4, cancel: 1, net_issue: 3 }, { from: '26-27/6', to: '26-27/6', totnum: 1 }] }] },
   });
-  expect(ask()).toMatchObject({ figures: [{ bills: 1, taxablePaise: 10000 }], notes: [expect.stringContaining('2 bills that you already sent are not in the invoice list'), expect.anything(), expect.anything()] });
+  expect(ask()).toMatchObject({ figures: [{ bills: 2, taxablePaise: 20000 }], notes: [expect.stringContaining('2 bills that you already sent are not in the invoice list'), expect.anything(), expect.anything()] });
   ledger.accounts.answer({ key: 'gap:26-27:26-27/2:26-27/2', value: 'unused' });
   ledger.accounts.answer({ key: 'gap:26-27:26-27/5:26-27/5', value: 'cancelled' });
   ledger.accounts.answer({ key: 'iff:062026', value: 'all_in' });
   expect(ask().file).toMatchObject({
-    b2b: [{ inv: [{ inum: '26-27/1' }, { inum: '26-27/3' }, { inum: '26-27/4' }] }],
-    doc_issue: { doc_det: [{ docs: [{ from: '26-27/1', to: '26-27/1', totnum: 1 }, { from: '26-27/3', to: '26-27/5', totnum: 3, cancel: 1, net_issue: 2 }] }] },
+    b2b: [{ inv: [{ inum: '26-27/1' }, { inum: '26-27/3' }, { inum: '26-27/4' }, { inum: '26-27/6' }] }],
+    doc_issue: { doc_det: [{ docs: [{ from: '26-27/1', to: '26-27/1', totnum: 1 }, { from: '26-27/3', to: '26-27/6', totnum: 4, cancel: 1, net_issue: 3 }] }] },
   });
   save({ partyId: surat.id, orderDate: '2026-03-01', items: [itemOf(cement, 5e9 + 1)] });
   expect(ask().problems).toMatchObject([{ text: expect.stringContaining('needs 6'), to: '/products' }]);
@@ -332,7 +339,7 @@ test('cancelled numbers, bills already sent early and large businesses', () => {
   expect(ask().file.hsn.hsn_b2b).toMatchObject([{ hsn_sc: '252329' }]);
   // A product that changed to another code does not change the old bills, so the link goes to the bill.
   ledger.saveProduct({ ...cement, hsn: '391910' });
-  expect(ask().problems).toMatchObject([bills[0], bills[2], bills[3]].map(({ id }) => ({ text: expect.stringContaining('old HSN code 2523'), to: `/form/${id}` })));
+  expect(ask().problems).toMatchObject([bills[0], bills[2], bills[3], bills[5]].map(({ id }) => ({ text: expect.stringContaining('old HSN code 2523'), to: `/form/${id}` })));
 });
 
 const partOf = (parts, name) => parts.find((part) => part.name === name);
@@ -438,3 +445,34 @@ test('5,000 bills are ready in a few seconds', () => {
   expect(accounts.sales.length + accounts.purchases.length).toBeGreaterThan(2000);
   expect(performance.now() - started).toBeLessThan(5000);
 }, 30000);
+
+test('units written as a sign or in Hindi each get their own question, and litres go in as millilitres', () => {
+  register();
+  const party = ledger.saveParty({ name: 'Ram' });
+  const products = [['Pipe', '"'], ['Rice', 'बोरी'], ['Wire', 'बार'], ['Oil', 'litre'], ['Ghee', 'ml']].map(([name, unit]) => oneProduct({ name, unit }));
+  save({ partyId: party.id, items: products.map((product) => itemOf(product, 10000, 1.234)) });
+  const ask = () => ledger.accounts.gstReturn(APRIL, LATER);
+  expect(ask().questions.map(({ key }) => key)).toEqual(['unit:"', 'unit:बोरी', 'unit:बार']);
+  for (const [key, value] of [['unit:"', 'NOS'], ['unit:बोरी', 'BAG'], ['unit:बार', 'BDL']]) ledger.accounts.answer({ key, value });
+  const { file, notes } = ask();
+  expect(file.hsn.hsn_b2c.map(({ uqc, qty }) => [uqc, qty])).toEqual([['BAG', 1.23], ['BDL', 1.23], ['MLT', 1235.23], ['NOS', 1.23]]);
+  expect(notes.join()).toContain('Litres are in the file as millilitres');
+});
+
+test('numbers made from dates need one answer, and a missing first number can be reported', () => {
+  register();
+  const party = ledger.saveParty({ name: 'Ram' });
+  const items = [itemOf(oneProduct(), 10000)];
+  for (const day of ['01', '04', '08', '12', '20']) save({ partyId: party.id, orderDate: `2026-04-${day}`, billNo: `INV202604${day}`, items });
+  const own = ['2026-04-02', '2026-04-03'].map((orderDate) => save({ partyId: party.id, orderDate, items }));
+  ledger.removeEntry(own[0].id);
+  const ask = () => ledger.accounts.gstReturn(APRIL, LATER);
+  expect(ask().questions.map(({ key }) => key).sort()).toEqual(['gap:26-27:26-27/1:26-27/1', 'series:26-27:INV']);
+  ledger.accounts.answer({ key: 'series:26-27:INV', value: 'each' });
+  expect(ask().questions).toHaveLength(6);
+  ledger.accounts.answer({ key: 'series:26-27:INV', value: 'unused' });
+  ledger.accounts.answer({ key: 'gap:26-27:26-27/1:26-27/1', value: 'cancelled' });
+  expect(ask().file.doc_issue.doc_det[0].docs).toContainEqual({ num: expect.any(Number), from: '26-27/1', to: '26-27/2', totnum: 2, cancel: 1, net_issue: 1 });
+  ledger.saveSettings({ gstAnswers: 'not json' });
+  expect(ask().file).toBeNull();
+});

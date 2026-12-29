@@ -33,7 +33,8 @@ function monthsBetween({ from, to }) {
   }
 }
 
-// Bills whose numbers differ only in the last digits form a series. A gap belongs to the date of the bill after it.
+// Bills whose numbers differ only in the last digits form a series. A gap belongs to the date of the bill after it, and
+// without one to the end of its financial year. So it never moves into a second GST return once the first was made.
 function numberSeries(rows, remembered = {}) {
   const read = ({ billNo, billYear, ...row }) => {
     const [, prefix, digits] = /^(.*?)(\d{1,9})$/.exec(billNo) ?? [null, billNo, ''];
@@ -44,21 +45,27 @@ function numberSeries(rows, remembered = {}) {
     const bills = group.sort((a, b) => a.number - b.number || a.id - b.id);
     const [{ prefix, billYear, digits }] = bills;
     const nameOf = (number, like) => prefix + String(number).padStart(like.digits.length, '0');
-    const gapAfter = (bill, next, date) => {
-      const count = next - bill.number - 1;
+    const gapBetween = (before, next, date, like) => {
+      const count = next - before - 1;
       if (!digits || count < 1) return null;
-      return { billYear, date, count, first: nameOf(bill.number + 1, bill), last: nameOf(next - 1, bill) };
+      return { billYear, prefix, date, count, first: nameOf(before + 1, like), last: nameOf(next - 1, like) };
     };
-    // The last number stays remembered when its bill is deleted.
-    const nextNumber = prefix === `${billYear}/` ? Number(remembered[`lastBillNo:${billYear}`] ?? 0) + 1 : 0;
+    // The numbers that the app gives start at 1, and the last one stays remembered when its bill is deleted.
+    const isOwn = prefix === `${billYear}/`;
+    const nextNumber = isOwn ? Number(remembered[`lastBillNo:${billYear}`] ?? 0) + 1 : 0;
+    const yearEnd = `20${billYear.slice(-2)}-03-31`;
     return bills.map((bill, index) => {
       const next = bills[index + 1];
-      return { ...bill, gap: next ? gapAfter(bill, next.number, next.date) : gapAfter(bill, nextNumber, bill.date) };
+      return {
+        ...bill,
+        gapBefore: index === 0 && isOwn ? gapBetween(0, bill.number, bill.date, bill) : null,
+        gap: gapBetween(bill.number, next?.number ?? nextNumber, next?.date ?? yearEnd, bill),
+      };
     });
   });
 }
 
-const gapsIn = (series, { from, to }) => series.flatMap((bills) => bills.map(({ gap }) => gap)).filter((gap) => gap && gap.date >= from && gap.date <= to);
+const gapsIn = (series, { from, to }) => series.flatMap((bills) => bills.flatMap(({ gapBefore, gap }) => [gapBefore, gap])).filter((gap) => gap && gap.date >= from && gap.date <= to);
 
 function partyLedgers(movements, { from }) {
   return [...Map.groupBy(movements, (row) => row.partyId)]
@@ -263,7 +270,14 @@ function createAccounts(db) {
     };
   }
 
-  const answersOf = (stored) => JSON.parse(stored[ANSWERS] ?? '{}');
+  // A restored file may hold anything here, and without answers the questions are asked again.
+  function answersOf(stored) {
+    try {
+      return Object(JSON.parse(stored[ANSWERS] ?? '{}'));
+    } catch {
+      return {};
+    }
+  }
 
   // The sales return for the GST portal, or what has to be put right first. Null for a shop without a GSTIN.
   function gstReturn(range, today) {
@@ -274,6 +288,7 @@ function createAccounts(db) {
     if (unavailable) return { unavailable };
     const bills = billsUntil(range.to).filter(({ type, date }) => type === 'sale' && date >= range.from);
     if (!bills.length) return { unavailable: 'There are no sales in this period. File a nil return on the GST portal.' };
+    const series = seriesOfSales(stored);
     const year = Number(range.from.slice(0, 4)) - (range.from.slice(5, 7) < '04' ? 1 : 0);
     const lastYearLines = linesBetween({ from: `${year - 1}-04-01`, to: `${year}-03-31` }).filter(({ type }) => type === 'sale');
     return buildReturn({
@@ -282,7 +297,8 @@ function createAccounts(db) {
       business,
       bills,
       lines: linesBetween(range).filter(({ type }) => type === 'sale'),
-      series: seriesOfSales(stored),
+      series,
+      gaps: gapsIn(series, range),
       answers: answersOf(stored),
       hsnDigits: sumOf(lastYearLines, 'taxablePaise') > SIX_DIGITS_ABOVE_PAISE ? 6 : 4,
     });

@@ -3,6 +3,7 @@ const path = require('path');
 const { app, dialog } = require('electron');
 const Database = require('better-sqlite3');
 const { openLedger } = require('../models');
+const { readMigrationFiles } = require('drizzle-orm/migrator');
 const { STATES } = require('../models/bill.mjs');
 const { CONNECTION_KEYS } = require('./config');
 const vault = require('./vault');
@@ -71,6 +72,31 @@ function toCsv(rows) {
 
 const TABLES = ['__drizzle_migrations', 'entries', 'parties', 'payments', 'products', 'settings'];
 
+const MIGRATIONS = path.join(__dirname, '../models/migrations');
+const newestVersion = () => Math.max(...readMigrationFiles({ migrationsFolder: MIGRATIONS }).map(({ folderMillis }) => folderMillis));
+
+const NO_SPACE = ['ENOSPC', 'SQLITE_FULL'];
+const UNREADABLE = /^(ENOENT|EACCES|EPERM|EBUSY|EIO|ENODEV|ENXIO|SQLITE_IOERR.*)$/;
+
+// The message for an error of the disk, or null when the file itself is the problem.
+function diskProblem(error) {
+  const code = error.code ?? error.cause?.code;
+  if (NO_SPACE.includes(code)) return 'There is not enough free space on this computer. Nothing was changed. Make some space, then try again.';
+  if (UNREADABLE.test(code)) return 'The file cannot be read. Check that the pen drive or folder is still there, then choose the file again.';
+  return null;
+}
+
+async function readingDisk(run) {
+  try {
+    return await run();
+  } catch (error) {
+    const message = diskProblem(error);
+    throw message ? new Error(message, { cause: error }) : error;
+  }
+}
+
+class NewerVersion extends Error {}
+
 const removeDatabase = (file) => ['', '-wal', '-shm'].forEach((suffix) => fs.rmSync(`${file}${suffix}`, { force: true }));
 
 function checkContents(database) {
@@ -78,6 +104,9 @@ function checkContents(database) {
   const objects = database.prepare("select type, name from sqlite_master where name not like 'sqlite_%'").all();
   const tables = objects.filter(({ type }) => type === 'table').map(({ name }) => name);
   if (TABLES.some((name) => !tables.includes(name))) throw new Error('Tables are missing');
+  if (database.prepare('select max(created_at) from __drizzle_migrations').pluck().get() > newestVersion()) {
+    throw new NewerVersion('This backup was made by a newer version of Vyapar Master. Update the app, then restore it. Your current ledger was not changed.');
+  }
   // The app creates no triggers or views, so any found here could change amounts behind its back.
   if (objects.some(({ type }) => type === 'trigger' || type === 'view')) throw new Error('The file contains unexpected code');
   if (database.pragma('foreign_key_check').length) throw new Error('Some records point to missing records');
@@ -173,7 +202,8 @@ function stageBackup(source, staged, settings) {
     }
   } catch (error) {
     removeDatabase(staged);
-    throw new Error('This file is not a working Vyapar Master backup. Your current ledger was not changed.', { cause: error });
+    if (error instanceof NewerVersion) throw error;
+    throw new Error(diskProblem(error) ?? 'This file is not a working Vyapar Master backup. Your current ledger was not changed.', { cause: error });
   }
 }
 
@@ -224,13 +254,24 @@ function createFiles({ ledger, databaseFile, getWindow }) {
       return result;
     });
 
+  // A copy that is cut short by a full disk is removed, so it is never taken for a good one.
+  async function copyBefore(step) {
+    const target = `${databaseFile}.before-${step}-${stamp()}.sqlite3`;
+    try {
+      await readingDisk(() => ledger.backupTo(target));
+    } catch (error) {
+      removeDatabase(target);
+      throw error;
+    }
+  }
+
   async function chooseImport() {
     checkedImport = null;
     const file = await chooseFile('Excel file', ['xlsx']);
     if (!file) return { chosen: false };
-    const { size } = await fs.promises.stat(file);
+    const { size } = await readingDisk(() => fs.promises.stat(file));
     if (size > 10 * 1024 * 1024) throw new Error('This Excel file is too large. Split it into smaller files.');
-    const book = readBook(readXlsx(await fs.promises.readFile(file)));
+    const book = readBook(readXlsx(await readingDisk(() => fs.promises.readFile(file))));
     const result = previewImport(ledger, book);
     checkedImport = { book, result };
     return { chosen: true, name: path.basename(file), ...summarise(result) };
@@ -240,7 +281,7 @@ function createFiles({ ledger, databaseFile, getWindow }) {
     if (!checkedImport || checkedImport.result.problems.length || !checkedImport.result.added.length) throw new Error('Choose the Excel file again');
     const { book, result } = checkedImport;
     checkedImport = null;
-    await ledger.backupTo(`${databaseFile}.before-import-${stamp()}.sqlite3`);
+    await copyBefore('import');
     return { count: commitImport(ledger, book, result).added.length };
   }
 
@@ -249,16 +290,23 @@ function createFiles({ ledger, databaseFile, getWindow }) {
     const file = await chooseFile('Vyapar backup', ['vmbackup', 'sqlite3']);
     if (!file) return { chosen: false };
     backupFile = file;
-    return { chosen: true, name: path.basename(file), needsPassword: needsPassword(file) };
+    return { chosen: true, name: path.basename(file), needsPassword: await readingDisk(() => needsPassword(file)) };
   }
 
   async function restore({ password }) {
     const source = backupFile;
     if (!source) throw new Error('Choose the backup file again');
     const staged = `${databaseFile}.restoring`;
-    if (needsPassword(source)) await stageProtected(source, password, staged, ledger.getSettings());
-    else stageBackup(source, staged, ledger.getSettings());
-    await ledger.backupTo(`${databaseFile}.before-restore-${stamp()}.sqlite3`);
+    await readingDisk(async () => {
+      if (needsPassword(source)) await stageProtected(source, password, staged, ledger.getSettings());
+      else stageBackup(source, staged, ledger.getSettings());
+    });
+    try {
+      await copyBefore('restore');
+    } catch (error) {
+      removeDatabase(staged);
+      throw error;
+    }
     ledger.close();
     try {
       for (const suffix of ['-wal', '-shm']) fs.rmSync(`${databaseFile}${suffix}`, { force: true });

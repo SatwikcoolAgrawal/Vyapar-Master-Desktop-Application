@@ -196,3 +196,14 @@ test('only bills and payments inside the period become vouchers', () => {
   expect(dates.length).toBeGreaterThan(0);
   expect(new Set(dates)).toEqual(new Set(['202605']));
 });
+
+test('a full disk during the check stops it instead of going on with the next row', () => {
+  const ledger = newLedger();
+  const book = bookOf(writeXlsx([{ name: 'Parties', columns: [{ title: 'Name', width: 9 }], rows: [['Ram'], ['Sita'], ['Gita']] }]));
+  const saveParty = (input) => {
+    if (input.name !== 'Sita') return ledger.saveParty(input);
+    throw Object.assign(new Error('Failed query'), { cause: Object.assign(new Error('database or disk is full'), { code: 'SQLITE_FULL' }) });
+  };
+  expect(() => previewImport({ ...ledger, saveParty }, book)).toThrow('nothing was saved');
+  expect(ledger.listParties()).toEqual([]);
+});

@@ -6,9 +6,14 @@ const { app, dialog } = require('electron');
 
 const CLOUD_NAMES = [
   [/^OneDrive($| ?-)/i, 'OneDrive'],
-  [/^Dropbox($| \(|-)/i, 'Dropbox'],
-  [/^(Google ?Drive($|-)|My Drive$)/i, 'Google Drive'],
+  // A business account puts its own name in front, such as "Acme Dropbox".
+  [/(^| )Dropbox($| \(|-)/i, 'Dropbox'],
+  [/^(Google ?Drive($|-)|My Drive$|मेरी ड्राइव$|Shared drives$)/i, 'Google Drive'],
   [/^iCloud ?Drive$/i, 'iCloud Drive'],
+  [/^Box( Sync)?$/i, 'Box'],
+  [/^MEGA( ?sync)?$/i, 'MEGA'],
+  [/^pCloud ?Drive$/i, 'pCloud'],
+  [/^Nextcloud$/i, 'Nextcloud'],
 ];
 
 const inside = (folder, target) => `${target.toLowerCase()}/`.startsWith(`${folder.toLowerCase().replace(/[\\/]+$/, '')}/`);

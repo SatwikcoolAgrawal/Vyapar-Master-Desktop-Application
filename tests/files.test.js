@@ -1,4 +1,4 @@
-import { chmodSync, copyFileSync, existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import fs, { chmodSync, copyFileSync, existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import Database from 'better-sqlite3';
@@ -80,5 +80,20 @@ test.each([
     writeFileSync(file, 'not a database');
   }
   expect(() => stageBackup(file, `${file}.staged`, {})).toThrow('not a working Vyapar Master backup');
+  expect(existsSync(`${file}.staged`)).toBe(false);
+});
+
+test('a backup from a newer version says to update the app, and a full disk does not blame the backup', () => {
+  const file = at('newer.sqlite3');
+  openLedger(file).close();
+  const full = vi.spyOn(fs, 'copyFileSync').mockImplementation(() => {
+    throw Object.assign(new Error('no space'), { code: 'ENOSPC' });
+  });
+  expect(() => stageBackup(file, `${file}.staged`, {})).toThrow('not enough free space');
+  full.mockRestore();
+  const database = new Database(file);
+  database.exec("insert into __drizzle_migrations (hash, created_at) values ('x', 9999999999999)");
+  database.close();
+  expect(() => stageBackup(file, `${file}.staged`, {})).toThrow('Update the app');
   expect(existsSync(`${file}.staged`)).toBe(false);
 });

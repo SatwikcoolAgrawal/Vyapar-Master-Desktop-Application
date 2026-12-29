@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { expect, test } from 'vitest';
-import { readXlsx, writeXlsx } from '../electron/xlsx';
+import { NO_RESULT, readXlsx, writeXlsx } from '../electron/xlsx';
 
 const sheet = {
   name: 'Sales: April/May',
@@ -56,4 +56,13 @@ test('a damaged, huge or hostile file is refused or stays harmless', () => {
   const started = performance.now();
   readXlsx(workbook('<c '.repeat(3e6)));
   expect(performance.now() - started).toBeLessThan(3000);
+});
+
+test('very long names in a crafted file do not freeze the reader, and a formula without a result is seen', () => {
+  const long = 'a'.repeat(400000);
+  const files = unzipSync(writeXlsx([{ name: 'Bills', columns: [{ title: 'A', width: 9 }], rows: [] }]));
+  files['xl/worksheets/sheet1.xml'] = strToU8(`<worksheet><sheetData><row r="1" ${long}><c r="A1"><f>50*2</f></c></row></sheetData><${long} ${long}></worksheet>`);
+  const started = Date.now();
+  expect(readXlsx(Buffer.from(zipSync(files))).sheets[0].rows).toEqual([{ number: 1, cells: [NO_RESULT] }]);
+  expect(Date.now() - started).toBeLessThan(2000);
 });
