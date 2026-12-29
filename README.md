@@ -8,7 +8,7 @@ A desktop ledger for a small trading business. It runs on macOS, Windows and Lin
 - Make monthly and yearly accounts for your accountant as a PDF or Excel file, and a GSTR-1 file for the GST portal.
 - Keep parties and products, and see the statement of each party.
 - See who has to pay you, whom you have to pay, and which bills are late, with charts by month, product and party.
-- Save your bills as a CSV file for Excel. Back up and restore the whole ledger.
+- Back up the whole ledger with a password. Move records to and from Excel, and to Tally.
 - Find short steps for each task in **Help**, and make the text larger in **Settings**.
 - Send bills and payment reminders on WhatsApp (optional).
 - Ask a built-in assistant about the ledger, and let it prepare bills, payments and reminders for you to save (optional).
@@ -76,7 +76,7 @@ Open **Accounts**, choose a month, a quarter or a financial year, and click **Sa
 
 They are made only from the bills and payments in the app. Expenses, stock, cash and loans are not in them, so they are not a balance sheet and show no profit.
 
-**Save GST return file** makes the GSTR-1 file (JSON) for the GST portal, for one month or one quarter from May 2025. It needs a GSTIN in the regular scheme. The page first lists what the portal would refuse, such as a missing HSN code, and asks what the app cannot know. Credit notes, exports, reverse charge, advances and marketplace sales are not in the file.
+**Save GST return file** makes the GSTR-1 file (JSON) for the GST portal, for one month or one quarter from May 2025. It needs a GSTIN in the regular scheme. The page first lists what the portal would refuse, such as a missing HSN code, and asks what the app cannot know. Credit notes, exports, reverse charge, advances and marketplace sales are not in the file. Litres are written as millilitres, because guides disagree on whether the portal accepts litres.
 
 The file follows the [GSTR-1 format of GSTN](https://developer.gst.gov.in), "Save GSTR1 data" version 4.1. It has not been uploaded to the real portal yet. Let your accountant check it before you file.
 
@@ -94,8 +94,10 @@ Open **Backup and files** to keep your data safe or use it in other apps. The ap
 
 - **Protected backup** (`.vmbackup`): your whole ledger, encrypted with a password of at least 10 characters (scrypt and AES-256-GCM). Nobody can recover a forgotten password. Saved API keys and server addresses are left out.
 - **Excel**: all records, and import of customers, suppliers, products and old bills with payments from a template. The file is checked first and saved all or nothing.
-- **Tally**: an XML file of ledgers and Sales, Purchase, Receipt and Payment vouchers. In TallyPrime, press Alt+O and import it under Masters, then again under Transactions. It was built from TallyPrime's published samples and has not been tried in TallyPrime.
+- **Tally**: an XML file of ledgers and Sales, Purchase, Receipt and Payment vouchers. In TallyPrime, press Alt+O and import it under Masters, then again under Transactions. Balances from before the first date are not in it. It was built from TallyPrime's published samples and has not been tried in TallyPrime.
 - **Database file** (SQLite): for other programs. It has no password.
+
+Before a file without a password goes into a folder that a cloud service copies, such as iCloud Drive or OneDrive, the app asks you. It cannot know every such service.
 
 **Restore from backup** replaces the current ledger and restarts the app. The ledger you had is first saved in the folder above, as `vyapar.sqlite3.before-restore-<time>.sqlite3`.
 
@@ -128,7 +130,7 @@ WAHA automates WhatsApp Web. It is not an official WhatsApp service. Sending in 
 
 ## AI assistant
 
-The assistant is built in. Open **Assistant** and download its model once (2.59 GB). After that it works without internet, and your questions and ledger data stay on your computer. You do not need an account, an API key or any other program. It uses about 3 GB of memory while it answers, and frees most of it after 5 minutes without a question.
+The assistant is built in. Open **Assistant** and download its two models once (2.90 GB). After that it works without internet, and your questions and ledger data stay on your computer. You do not need an account, an API key or any other program. It uses up to 4 GB of memory while it answers, and frees most of it after 5 minutes without a question.
 
 Ask in English or in Hindi written in English letters, for example "Who owes me the most?" or "Pichle mahine kitna becha?".
 
@@ -157,9 +159,9 @@ The assistant gets used to your way of working. Everything it learns is kept in 
 - **WhatsApp messages**: if you change a message before you send it, the next one of that kind uses your wording, with the new name and amounts. It does this only when every amount and date can be put back exactly.
 - **Last rate**: a card says when this party last paid another rate for a product.
 
-To find earlier requests by meaning, it downloads a second model once, [EmbeddingGemma 2](https://huggingface.co/ggml-org/embeddinggemma-2-GGUF) (310 MB, Apache 2.0), and searches with [SQLite-Vector](https://github.com/sqliteai/sqlite-vector) (Apache 2.0). It uses about 0.5 GB more memory, and a question takes about a second longer. A card still needs your click, so check it as before.
+The second model, [EmbeddingGemma 2](https://huggingface.co/ggml-org/embeddinggemma-2-GGUF) (310 MB, Apache 2.0), finds earlier requests by meaning. The search runs inside the ledger with [SQLite-Vector](https://github.com/sqliteai/sqlite-vector) (Apache 2.0). Learning adds about a second to each question and 0.5 GB of memory. A card still needs your click, so check it as before.
 
-Open **Settings** and look for **What the assistant has learnt** to see it, delete a line, forget everything, or turn learning off. Earlier requests are never sent to another AI server.
+Open **Settings** and look for **What the assistant has learnt** to see it, delete a line, forget everything, or turn learning off. Earlier requests are never sent to another AI server, and the files for Excel, Tally and other programs do not contain them.
 
 ### Use another server
 
