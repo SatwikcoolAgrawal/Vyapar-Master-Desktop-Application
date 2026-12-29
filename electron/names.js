@@ -35,6 +35,14 @@ function findProduct(rows, name) {
   return findNamed(rows, name) ?? (matches.length === 1 ? matches[0] : undefined);
 }
 
+// The row that the owner picked for these words before. Not when they could now mean another row too.
+function learntRow(rows, name, learnt) {
+  const known = learnt.find((item) => item.words === words(name));
+  const row = known && rows.find(({ id }) => id === known.id);
+  if (!row || rows.some((other) => other !== row && (contains(other.name, name) || startsInside(other, name)))) return undefined;
+  return row;
+}
+
 // The rows whose names are in a text. "White Cement" is not also "Cement".
 function namedIn(rows, text) {
   let rest = ` ${words(text)} `;
@@ -59,4 +67,4 @@ const numberMeanings = (text) =>
   });
 const readNumbers = (text) => numberMeanings(text.toLowerCase().replace(/[a-z]+/g, (word) => NUMBER_WORDS[word] ?? word)).flat();
 
-module.exports = { closeTo, contains, findNamed, findProduct, isTypo, namedIn, namesOf, numberMeanings, readNumbers, startsInside, words };
+module.exports = { closeTo, contains, findNamed, findProduct, isTypo, learntRow, namedIn, namesOf, numberMeanings, readNumbers, startsInside, words };

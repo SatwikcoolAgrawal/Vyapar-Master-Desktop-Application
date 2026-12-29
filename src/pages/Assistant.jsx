@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import TaskMessage from '../components/assistant/cards';
+import TaskMessage, { Feedback } from '../components/assistant/cards';
 import { MAX_LENGTH, answerLast, clearChat, send, setQuestion, updateMessage, useChat } from '../components/assistant/chat';
 import { ModelDownload, formatSize, useModel } from '../components/BuiltinModel';
 import { Button, Card, EmptyState, Field, FormError, LinkButton, Loadable, PageHeader } from '../components/ui';
@@ -55,6 +55,7 @@ function Message(message) {
         {!done && <p className="whitespace-pre-wrap break-words text-sm">{content}</p>}
         {!mine && <TaskMessage {...message} />}
         {facts && <LedgerFacts facts={facts} />}
+        {!mine && <Feedback {...message} />}
       </div>
     </li>
   );
@@ -183,7 +184,18 @@ const Notice = ({ children }) => (
   </Card>
 );
 
-function BuiltinAssistant() {
+// For an owner who already has the first model.
+function LearningOffer({ model, onChange }) {
+  if (!['missing', 'downloading'].includes(model.learning?.state)) return null;
+  return (
+    <div className={`${COLUMN} mb-3 rounded border border-rule-strong p-3`}>
+      <p className="mb-2 text-sm">With one more download, the assistant can learn from your earlier requests. It stays on this computer.</p>
+      <ModelDownload model={model.learning} onChange={onChange} label="Download it" />
+    </div>
+  );
+}
+
+function BuiltinAssistant({ learns }) {
   const request = useModel();
   return (
     <Loadable request={request}>
@@ -192,6 +204,7 @@ function BuiltinAssistant() {
           return (
             <>
               <ChatHeader description="Your questions and ledger stay on this computer." />
+              {learns && <LearningOffer model={model} onChange={request.reload} />}
               <Chat />
             </>
           );
@@ -255,7 +268,7 @@ export default function Assistant() {
 
   return (
     <div className="flex h-full flex-col">
-      <Loadable request={request}>{(settings) => (settings.aiProvider === 'server' ? <ServerAssistant settings={settings} /> : <BuiltinAssistant />)}</Loadable>
+      <Loadable request={request}>{(settings) => (settings.aiProvider === 'server' ? <ServerAssistant settings={settings} /> : <BuiltinAssistant learns={settings.learning !== 'off'} />)}</Loadable>
     </div>
   );
 }

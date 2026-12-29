@@ -8,7 +8,7 @@ export const formatSize = (bytes) => (bytes >= 1e9 ? `${(bytes / 1e9).toFixed(2)
 export function useModel() {
   const request = useApi(() => window.UserAPI.model.status());
   const { data, reload } = request;
-  const downloading = data?.state === 'downloading';
+  const downloading = data?.state === 'downloading' || data?.learning?.state === 'downloading';
 
   useEffect(() => {
     if (!downloading) return undefined;
@@ -53,7 +53,7 @@ function DownloadProgress({ model, onCancelled }) {
   );
 }
 
-export function ModelDownload({ model, onChange }) {
+export function ModelDownload({ model, onChange, label = 'Download the assistant' }) {
   const download = useAction(async () => {
     await window.UserAPI.model.download();
     onChange();
@@ -65,7 +65,7 @@ export function ModelDownload({ model, onChange }) {
     <div className="space-y-3">
       <FormError error={download.error ?? (model.error && { message: model.error })} />
       <Button disabled={download.busy} onClick={download.run}>
-        {model.receivedBytes ? `Continue download (${remaining} left)` : `Download the assistant (${remaining})`}
+        {model.receivedBytes ? `Continue download (${remaining} left)` : `${label} (${remaining})`}
       </Button>
     </div>
   );

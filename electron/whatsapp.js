@@ -1,3 +1,4 @@
+const { fill, templateOf } = require('./wording');
 const { day, fileNameOf, money, quantityOf, requireBusinessName, titleOf } = require('./bills');
 
 const SESSION_HELP = {
@@ -139,6 +140,36 @@ const reminderText = (entry, businessName, business) =>
 
 const TEXTS = { sale: saleText, purchase: purchaseText, reminder: reminderText };
 
+// The parts of the standard text that belong to this bill. A flag has no text, and only says which sentences fit.
+function factsOf(entry, kind, business) {
+  const due = entry.balancePaise > 0 && entry.dueDate;
+  const facts = {
+    business: plain(business.businessName),
+    name: plain(entry.partyName),
+    bill: titleOf(entry),
+    date: day(entry.orderDate),
+    due: due && day(entry.dueDate),
+    upi: kind !== 'purchase' && entry.balancePaise > 0 && business.upiId,
+    overdue: kind === 'reminder' && entry.status === 'overdue',
+    settled: entry.balancePaise <= 0,
+  };
+  if (kind === 'reminder') facts.balance = money(entry.balancePaise);
+  else {
+    facts.items = itemLines(entry.items).filter(Boolean).join('\n');
+    facts.total = money(entry.totalPaise);
+    facts.loading = entry.loadingChargePaise > 0 && money(entry.loadingChargePaise);
+    facts.gst = entry.taxPaise > 0 && money(entry.taxPaise);
+    facts.paid = entry.paidPaise > 0 && money(entry.paidPaise);
+    facts.balance = entry.paidPaise > 0 && entry.balancePaise > 0 && money(entry.balancePaise);
+    facts.dispatch = entry.dispatchDate && day(entry.dispatchDate);
+  }
+  if (kind === 'purchase') {
+    facts.delivery = plain(entry.deliveryLocation, 150);
+    facts.contact = [plain(entry.contactName), entry.contactPhone].filter(Boolean).join(', ');
+  }
+  return Object.fromEntries(Object.entries(facts).filter(([, value]) => value).map(([key, value]) => [key, value === true ? '' : value]));
+}
+
 function documentKind(entry, kind) {
   if (kind !== 'reminder') return entry.type;
   if (entry.type !== 'sale') throw new Error('A payment reminder can only be sent for a sale');
@@ -189,13 +220,30 @@ function createWhatsapp({ ledger, config, bills, timeoutMs = 30000 }) {
     return { configured: true, status: body.status, message: help };
   }
 
+  const isLearning = () => ledger.getSettings().learning !== 'off';
+  const knownNames = () => [...ledger.listParties(), ...ledger.listProducts()].map(({ name }) => name);
+
+  // Keeps the wording only when the owner changed it and every fact of the bill can be put back.
+  function learnWording(entry, kind, text) {
+    const business = config.getPublic();
+    const type = documentKind(entry, kind);
+    const own = text.trim();
+    if (!isLearning() || own === TEXTS[type](entry, plain(business.businessName), business)) return;
+    const saved = templateOf(own, factsOf(entry, type, business), { names: knownNames(), required: ['name', type === 'reminder' ? 'balance' : 'total'] });
+    if (saved) ledger.learnt.saveMessage({ kind: type, ...saved });
+  }
+
   function preview({ entryId, kind }) {
     const entry = ledger.getEntry(entryId);
     const business = config.getPublic();
     requireBusinessName(business);
+    const type = documentKind(entry, kind);
+    const saved = isLearning() && ledger.learnt.message(type);
+    const own = saved ? fill(saved, factsOf(entry, type, business), knownNames()) : null;
     return {
       to: `+${recipient(entry, business.countryCode)}`,
-      text: TEXTS[documentKind(entry, kind)](entry, plain(business.businessName), business),
+      text: own ?? TEXTS[type](entry, plain(business.businessName), business),
+      ...(own && { yours: saved.id }),
       fileName: fileNameOf(entry),
       poll: pollFor(entry, kind),
     };
@@ -232,6 +280,12 @@ function createWhatsapp({ ledger, config, bills, timeoutMs = 30000 }) {
     if (current.status !== 'WORKING') throw new Error(current.message);
     const chat = { session: config.getPublic().whatsappSession, chatId: `${number}@c.us` };
     await sendMain(chat, { entryId, text, attachBill });
+    try {
+      learnWording(entry, kind, text);
+    } catch (error) {
+      // The message is sent, so a failure here must not look like a failure to send.
+      console.error('The wording was not kept:', error.message);
+    }
     const sent = { to: `+${number}` };
     if (!askReply) return sent;
     try {

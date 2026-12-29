@@ -5,8 +5,9 @@ const { migrate } = require('drizzle-orm/better-sqlite3/migrator');
 const schema = require('./schema');
 const { createAccounts } = require('./accounts');
 const { createLedger } = require('./ledger');
+const { clearVectors, createLearnt } = require('./learnt');
 
-function openLedger(file) {
+function openLedger(file, { vectorLibrary } = {}) {
   const sqlite = new Database(file);
   sqlite.pragma('journal_mode = WAL');
   const db = drizzle(sqlite, { schema });
@@ -20,8 +21,10 @@ function openLedger(file) {
     sqlite.close();
     throw error;
   }
+  const learnt = createLearnt(db, sqlite, vectorLibrary);
   return {
-    ...createLedger(db),
+    ...createLedger(db, learnt),
+    learnt,
     accounts: createAccounts(db),
     backupTo: (target) => sqlite.backup(target),
     serialize: () => sqlite.serialize(),
@@ -30,4 +33,4 @@ function openLedger(file) {
   };
 }
 
-module.exports = { openLedger };
+module.exports = { openLedger, clearVectors };

@@ -2,7 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const { app, dialog } = require('electron');
 const Database = require('better-sqlite3');
-const { openLedger } = require('../models');
+const { clearVectors, openLedger } = require('../models');
 const { readMigrationFiles } = require('drizzle-orm/migrator');
 const { STATES } = require('../models/bill.mjs');
 const { CONNECTION_KEYS } = require('./config');
@@ -97,6 +97,8 @@ async function readingDisk(run) {
 
 class NewerVersion extends Error {}
 
+const LEARNT_TABLES = ['learnt_requests', 'learnt_names', 'learnt_messages'];
+
 const removeDatabase = (file) => ['', '-wal', '-shm'].forEach((suffix) => fs.rmSync(`${file}${suffix}`, { force: true }));
 
 function checkContents(database) {
@@ -124,7 +126,8 @@ function keepConnections(database, settings) {
 }
 
 // A whole copy of the ledger in memory, without server addresses and keys. Nothing is written to disk.
-function portableCopy(ledger) {
+// Other people get the database file, so the owner's own words are left out of it.
+function portableCopy(ledger, { withLearnt = true } = {}) {
   const data = ledger.serialize();
   // A database in memory cannot use a write-ahead log, so its header is switched back to the plain journal.
   data[18] = data[19] = 1;
@@ -132,6 +135,8 @@ function portableCopy(ledger) {
   try {
     database.pragma('temp_store = MEMORY');
     keepConnections(database, {});
+    clearVectors(database);
+    if (!withLearnt) for (const table of LEARNT_TABLES) database.exec(`delete from ${table}`);
     // Rebuilds the file, so removed keys do not linger in its unused space.
     database.exec('vacuum');
     return database.serialize();
@@ -189,6 +194,7 @@ function stageBackup(source, staged, settings) {
     try {
       checkContents(database);
       keepConnections(database, settings);
+      clearVectors(database);
     } finally {
       database.close();
     }
@@ -197,6 +203,7 @@ function stageBackup(source, staged, settings) {
       ledger.dashboard();
       ledger.listParties();
       ledger.listProducts();
+      ledger.learnt.list();
     } finally {
       ledger.close();
     }
@@ -243,7 +250,7 @@ function createFiles({ ledger, databaseFile, getWindow }) {
     return { saved: true, path: target };
   }
 
-  const databaseCopy = () => save('vyapar-database', 'sqlite3', () => ({ data: portableCopy(ledger) }));
+  const databaseCopy = () => save('vyapar-database', 'sqlite3', () => ({ data: portableCopy(ledger, { withLearnt: false }) }));
   const exportExcel = () => save('vyapar-records', 'xlsx', () => exportWorkbook(ledger));
   const saveTemplate = () => save('vyapar-import-template', 'xlsx', () => ({ data: templateWorkbook() }), { unprotected: false });
 

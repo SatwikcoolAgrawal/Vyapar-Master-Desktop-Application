@@ -2,7 +2,7 @@ const { GST_RATES_BP } = require('../models/bill.mjs');
 const { TOPICS } = require('../models/help.mjs');
 const { newEntry, party: partyInput, product: productInput } = require('../models/validation');
 const { day, money } = require('./bills');
-const { closeTo, contains, findNamed, findProduct, namedIn, numberMeanings, readNumbers, startsInside, words } = require('./names');
+const { closeTo, contains, findNamed, findProduct, learntRow, namedIn, numberMeanings, readNumbers, startsInside, words } = require('./names');
 const { isoDate, readDate } = require('./periods');
 const { NEWEST, UNSAVED } = require('./requests');
 
@@ -42,6 +42,7 @@ const HELP_IN_HINDI = {
   business: 'Business details kholiye, naam, pata, UPI ID ya bank details badliye aur Save details dabaiye.',
   design: 'Bill design kholiye, template, rang aur logo chuniye aur Save design dabaiye.',
   reports: 'Reports kholiye aur upar samay chuniye. Wahan bikri, product aur GST dikhte hain.',
+  learning: 'Settings mein What the assistant has learnt dekhiye. Ek line hatayiye ya Forget everything dabaiye. Seekhna band karne ke liye Learn from what I do band kijiye.',
   accounts: 'Accounts kholiye aur mahina, quarter ya saal chuniye. Save as PDF ya Save as Excel dabaiye aur file apne accountant ko dijiye. GST portal ke liye Save GST return file dabaiye.',
   backup: 'Backup and files kholiye, Save protected backup dabaiye aur password yaad rakhiye. File pen drive par rakhiye. Wapas laane ke liye Restore from backup dabaiye.',
   text_size: 'Settings mein Text size ke neeche bada size chuniye.',
@@ -64,7 +65,7 @@ function checked(schema, value) {
 }
 
 // Works out what the owner wants done and returns a card for it. Only a click on that card saves or sends anything.
-function createTasks({ listParties, listProducts, previewEntry, splitPayment }, { question, said, now, say, findBills, allEntries }) {
+function createTasks({ listParties, listProducts, previewEntry, splitPayment }, { question, said, now, say, findBills, allEntries, learntNames }) {
   const today = isoDate(now);
   const NO_ADVANCE = say(' Advances cannot be saved yet. Make the bill first, then add the money.', ' Advance abhi save nahi hota. Pehle bill banaiye, phir paisa jodiye.');
 
@@ -105,11 +106,17 @@ function createTasks({ listParties, listProducts, previewEntry, splitPayment }, 
     }
   };
 
+  // Shown on the card, so the owner sees that a word was understood from an earlier pick.
+  const noted = (result, means) => (result.card && means.length ? { ...result, card: { ...result.card, means } } : result);
+
   // Money must not go to a party that is only spelled alike, so the owner picks one.
   function withParty(name, make) {
     const rows = listParties();
     const partial = rows.filter((row) => startsInside(row, name));
-    const row = findNamed(rows, name) ?? (partial.length === 1 && contains(partial[0].name, name) ? partial[0] : undefined);
+    const saved = findNamed(rows, name);
+    const learnt = !saved && learntRow(rows, name, learntNames('party'));
+    if (learnt) return noted(make(learnt), [{ kind: 'party', words: name, name: learnt.name }]);
+    const row = saved ?? (partial.length === 1 && contains(partial[0].name, name) ? partial[0] : undefined);
     if (row) return make(row);
     const close = partial.length ? partial : closeTo(rows, name);
     if (!close.length) throw new Unclear(say(`No party is saved as “${name}”. Check the spelling.`, `“${name}” naam se koi party save nahi hai. Spelling dekh lijiye.`));
@@ -118,7 +125,13 @@ function createTasks({ listParties, listProducts, previewEntry, splitPayment }, 
         ? say(`Which ${name} do you mean?`, `Kaun sa ${name}?`)
         : say(`No party is saved as “${name}”. Did you mean one of these?`, `“${name}” naam se koi party save nahi hai. Kya inme se koi hai?`),
       asked: true,
-      choices: close.slice(0, MAX_CHOICES).map((party) => choice(party.name, () => make(party))),
+      // Saving a card that came from a pick teaches what these words mean.
+      choices: close.slice(0, MAX_CHOICES).map((party) =>
+        choice(party.name, () => {
+          const result = make(party);
+          return result.card ? { ...result, card: { ...result.card, picked: [{ kind: 'party', words: name, id: party.id }] } } : result;
+        }),
+      ),
     };
   }
 
@@ -145,7 +158,9 @@ function createTasks({ listParties, listProducts, previewEntry, splitPayment }, 
   function draftItem({ product, quantity, rate }, products) {
     if (!product) throw new Unclear(say('Which product is it for?', 'Kaun sa product?'));
     if (!saidNumber(quantity)) throw new Unclear(say(`How much ${product}?`, `${product} kitna?`));
-    const found = findProduct(products, product);
+    const exact = findProduct(products, product);
+    const learnt = !exact && learntRow(products, product, learntNames('product'));
+    const found = exact ?? (learnt || undefined);
     const inUnit = saidUnit(quantity, product);
     if (found && inUnit && inUnit !== (unitNamed(found.unit.toLowerCase()) ?? found.unit)) {
       throw new Unclear(say(`${found.name} is saved in ${found.unit}, not ${inUnit}. How many ${found.unit} is it?`, `${found.name} ${found.unit} mein save hai, ${inUnit} mein nahi. Kitna ${found.unit} hai?`));
@@ -157,7 +172,7 @@ function createTasks({ listParties, listProducts, previewEntry, splitPayment }, 
     // With a similar product the owner first says if it is that one, which may already have a price.
     if (!unitPricePaise && !similar.length) throw new Unclear(say(`What is the price of one ${found?.unit ?? 'unit'} of ${found?.name ?? product}?`, `${found?.name ?? product} ka rate kya hai?`));
     const unit = found?.unit ?? inUnit ?? 'pcs';
-    return { similar, item: { ...(found && { productId: found.id }), productName: found?.name ?? product, unit, quantity, unitPricePaise, gstRateBp: 0 } };
+    return { similar, means: learnt ? { kind: 'product', words: product, name: learnt.name } : null, item: { ...(found && { productId: found.id }), productName: found?.name ?? product, unit, quantity, unitPricePaise, gstRateBp: 0 } };
   }
 
   function draft({ type, party, items, loading, date, due, delivery, notes }) {
@@ -169,10 +184,14 @@ function createTasks({ listParties, listProducts, previewEntry, splitPayment }, 
     const parties = listParties();
     const products = listProducts();
     // Only the exact name, because a similar name can be another person.
-    const saved = findNamed(parties, party);
+    const exact = findNamed(parties, party);
+    const learnt = !exact && learntRow(parties, party, learntNames('party'));
+    const saved = exact ?? (learnt || undefined);
     const drafted = items.map((item) => draftItem(item, products));
     // A model can lose a product in a long sentence and give its numbers to another one.
-    const lost = namedIn(products, question).filter(({ id }) => drafted.every(({ item, similar }) => item.productId !== id && !similar.length));
+    // Words that mean another product are not a mention of the product inside them.
+    const rest = drafted.reduce((text, { means }) => (means ? text.replace(new RegExp(means.words.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), ' ') : text), question);
+    const lost = namedIn(products, rest).filter(({ id }) => drafted.every(({ item, similar }) => item.productId !== id && !similar.length));
     if (lost.length) throw new Unclear(say(`I did not get the whole bill. Write it like this: 2 ${products[0].name} at 400, 5 ${lost[0].name} at 90.`, `Poora bill samajh nahi aaya. Aise likhiye: 2 ${products[0].name} 400 mein, 5 ${lost[0].name} 90 mein.`));
     const input = checked(newEntry, {
       type,
@@ -188,10 +207,11 @@ function createTasks({ listParties, listProducts, previewEntry, splitPayment }, 
     const used = new Set([
       ...items.flatMap(({ quantity, rate }) => [quantity, rate, Number((quantity * rate).toFixed(2))]),
       loading,
-      ...readNumbers([party, date, due, input.deliveryLocation, input.notes, ...items.map(({ product }) => product)].join(' ')),
+      ...readNumbers([party, date, due, input.deliveryLocation, input.notes, ...drafted.map(({ item, means }) => `${item.productName} ${means?.words ?? ''}`)].join(' ')),
     ]);
     const similar = { party: saved ? [] : closeTo(parties, party).slice(0, MAX_CHOICES).map(only), items: drafted.map((line) => line.similar) };
-    const card = { kind: 'bill', ...previewEntry(input), similar };
+    const means = [learnt && { kind: 'party', words: party, name: learnt.name }, ...drafted.map((line) => line.means)].filter(Boolean);
+    const card = { kind: 'bill', ...previewEntry(input), similar, ...(means.length && { means }) };
     const unused = unusedNumbers(used);
     const warning = [
       unused.length && say(`I did not use this number: ${unused.join(', ')}.`, `Yeh number bill mein nahi hai: ${unused.join(', ')}.`),

@@ -40,7 +40,7 @@ function translateConstraint(error, messages) {
 
 const PARTY_EXISTS = 'A party with this name already exists';
 
-function createLedger(db) {
+function createLedger(db, learnt) {
   const entryColumns = {
     id: entries.id,
     type: entries.type,
@@ -119,7 +119,9 @@ function createLedger(db) {
 
   function remove(table, id, message) {
     try {
-      return db.delete(table).where(eq(table.id, id)).run().changes > 0;
+      const row = db.delete(table).where(eq(table.id, id)).returning().get();
+      if (row?.name) learnt.forgetMentions(row.name);
+      return Boolean(row);
     } catch (error) {
       throw translateConstraint(error, { FOREIGNKEY: message, TRIGGER: message });
     }
@@ -255,8 +257,23 @@ function createLedger(db) {
       };
     });
     const { interstate, lines, taxPaise, totalPaise } = priceOf({ ...input, items }, party, issued);
-    return { draft: { ...input, partyName: party.name, items, totalPaise }, amounts: lines.map((line) => line.amountPaise), taxPaise, taxName: interstate ? 'IGST' : `CGST and ${stateTaxName(issued.businessState)}` };
+    // What this party paid the last time, when that is neither the saved rate nor the one on the card.
+    const lastRates = items.map(({ productId, unitPricePaise }) => {
+      const last = input.partyId && productId && lastRate(input.type, input.partyId, productId);
+      return last && last !== saved.get(productId).unitPricePaise && last !== unitPricePaise ? last : null;
+    });
+    return { draft: { ...input, partyName: party.name, items, totalPaise }, amounts: lines.map((line) => line.amountPaise), taxPaise, taxName: interstate ? 'IGST' : `CGST and ${stateTaxName(issued.businessState)}`, lastRates };
   }
+
+  const lastRate = (type, partyId, productId) =>
+    db
+      .select({ unitPricePaise: entryItems.unitPricePaise })
+      .from(entryItems)
+      .innerJoin(entries, eq(entryItems.entryId, entries.id))
+      .where(and(eq(entries.type, type), eq(entries.partyId, partyId), eq(entryItems.productId, productId)))
+      .orderBy(desc(entries.orderDate), desc(entries.id), desc(entryItems.id))
+      .limit(1)
+      .get()?.unitPricePaise;
 
   // Adds the party and the products that are new, and saves the bill. All of it is saved or nothing.
   function createEntry({ partyId, partyName, items, totalPaise, ...input }) {

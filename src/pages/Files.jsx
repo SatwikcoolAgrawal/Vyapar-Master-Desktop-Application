@@ -194,7 +194,7 @@ function DatabaseCard() {
   return (
     <Card title="Database file for other programs">
       <p className="mb-3 text-sm text-ink-soft">
-        Your whole ledger as a plain SQLite file, without API keys. <strong className="text-warn">It is not protected:</strong> anyone who gets it can read your customers, bills and bank details.
+        Your whole ledger as a plain SQLite file, without API keys and without what the assistant has learnt. <strong className="text-warn">It is not protected:</strong> anyone who gets it can read your customers, bills and bank details.
       </p>
       <Button variant="secondary" disabled={save.busy} onClick={() => save.run()}>
         {save.busy ? 'Saving…' : 'Save database file'}

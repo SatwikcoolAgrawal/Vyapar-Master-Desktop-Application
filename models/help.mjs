@@ -84,6 +84,12 @@ export const TOPICS = {
     to: '/accounts',
     action: 'Open Accounts',
   },
+  learning: {
+    title: 'See or clear what the assistant has learnt',
+    steps: ['Open Settings and look for What the assistant has learnt.', 'Delete one line, or click Forget everything.', 'To stop it learning, turn off Learn from what I do.'],
+    to: '/settings',
+    action: 'Open Settings',
+  },
   backup: {
     title: 'Keep your data safe',
     steps: ['Open Backup and files and click Save protected backup. Choose a password and remember it, because nobody can recover it.', 'Keep the file on a pen drive or another computer. Do this every week.', 'To bring it back, click Restore from backup, choose the file and type its password.'],

@@ -120,4 +120,30 @@ const entryFilter = z
 const range = z.object({ from: date, to: date });
 const period = z.strictObject({ from: recordDate, to: recordDate }).refine(({ from, to }) => from <= to, 'The period ends before it starts');
 
-module.exports = { z, id, gstin, state, party, product, entry, newEntry, payment, settlement, entryFilter, period, range };
+// Longer messages are not kept, because an example that long would crowd the question out.
+const MAX_LEARNT_WORDS = 300;
+const learntWords = z.string().transform((value) => value.replace(/\s+/g, ' ').trim()).pipe(z.string().min(1).max(4000));
+
+// What the window reports after the owner clicked a button on an answer.
+const learnt = z.strictObject({
+  words: learntWords,
+  wrong: learntWords.optional(),
+  request: z.string().max(4000),
+  // The card as it was saved, with what the owner changed on it.
+  saved: z
+    .discriminatedUnion('kind', [
+      z.object({
+        kind: z.literal('bill'),
+        type: z.enum(['sale', 'purchase']),
+        items: z.array(z.object({ productName: name('Product name'), quantity: z.number().positive().max(1e9), unitPricePaise: paise })).min(1).max(100),
+        loadingChargePaise: paise.default(0),
+      }),
+      z.object({ kind: z.literal('payment'), type: z.enum(['sale', 'purchase']), amountPaise: paise }),
+    ])
+    .optional(),
+  picked: z.array(z.object({ kind: z.enum(['party', 'product']), words: z.string().trim().min(1).max(120), id })).max(20).optional(),
+});
+
+const learntItem = z.object({ kind: z.enum(['request', 'name', 'message']), id });
+
+module.exports = { MAX_LEARNT_WORDS, learnt, learntItem, learntWords, z, id, gstin, state, party, product, entry, newEntry, payment, settlement, entryFilter, period, range };

@@ -9,7 +9,7 @@ import { METHODS } from '../PaymentModal';
 import { useToast } from '../Toast';
 import { Button, Field, FormError, LinkButton, NumberField, TypeLabel } from '../ui';
 import { useAction } from '../useAction';
-import { addReply, runCard, savedBill, updateMessage } from './chat';
+import { addReply, forgetMeaning, learnSaved, markRight, markWrong, runCard, savedBill, updateMessage, useChat } from './chat';
 
 function CardFrame({ title, children }) {
   return (
@@ -132,9 +132,30 @@ function BillActions({ bill, action }) {
   return <Actions>{(action === 'delete' ? ['open'] : names).map((name) => buttons[name])}</Actions>;
 }
 
-function TaskCard({ card: { bill, action } }) {
+// A word that was understood from an earlier pick is always said, with a way back.
+function Means({ id, means }) {
+  const { messages, busy } = useChat();
+  const forget = useAction((meaning) => forgetMeaning(id, meaning));
+  const isLast = messages.at(-1)?.id === id;
+  return means?.map((meaning) => (
+    <div key={`${meaning.kind} ${meaning.words}`} className="my-2 flex flex-wrap items-center gap-2 border-l-2 border-thread pl-3 text-sm">
+      <p className="min-w-0 break-words">
+        “{meaning.words}” is taken as <strong>{meaning.name}</strong>, as you picked before.
+      </p>
+      {isLast && (
+        <Button variant="secondary" disabled={busy || forget.busy} onClick={() => forget.run(meaning)}>
+          Not {meaning.name}
+        </Button>
+      )}
+      <FormError error={forget.error} />
+    </div>
+  ));
+}
+
+function TaskCard({ id, card: { bill, action, means } }) {
   return (
     <CardFrame title={`Bill ${bill.label}`}>
+      <Means id={id} means={means} />
       <BillActions bill={bill} action={action} />
     </CardFrame>
   );
@@ -205,11 +226,20 @@ function BillCard({ id, card, saving, done, moved, error }) {
   const withoutPrice = question ? -1 : draft.items.findIndex((item) => !item.unitPricePaise);
   const answer = (option) =>
     runCard(id, async () => {
-      if (question.index < 0) return { card: await withDraft(card, option ? { partyId: option.id, partyName: option.name } : {}, { ...similar, party: [] }) };
+      const picked = option ? [...(card.picked ?? []), { kind: question.index < 0 ? 'party' : 'product', words: question.name, id: option.id }] : card.picked;
+      const known = { ...card, ...(picked && { picked }) };
+      if (question.index < 0) return { card: await withDraft(known, option ? { partyId: option.id, partyName: option.name } : {}, { ...similar, party: [] }) };
       const items = draft.items.map((item, at) => (at === question.index && option ? { ...item, productId: option.id, productName: option.name } : item));
-      return { card: await withDraft(card, { items }, { ...similar, items: similar.items.map((names, at) => (at === question.index ? [] : names)) }) };
+      return { card: await withDraft(known, { items }, { ...similar, items: similar.items.map((names, at) => (at === question.index ? [] : names)) }) };
     });
-  const save = () => runCard(id, async () => savedBill(await window.UserAPI.entries.create(draft)));
+  const save = () =>
+    runCard(id, async () => {
+      const entry = await window.UserAPI.entries.create(draft);
+      learnSaved(id, entry.items ? entry : draft);
+      return savedBill(entry);
+    });
+  const useRate = (index, unitPricePaise) =>
+    runCard(id, async () => ({ card: await withDraft(card, { items: draft.items.map((item, at) => (at === index ? { ...item, unitPricePaise } : item)) }) }));
 
   return (
     <CardFrame title={draft.type === 'sale' ? 'New sale, not saved yet' : 'New purchase, not saved yet'}>
@@ -230,6 +260,21 @@ function BillCard({ id, card, saving, done, moved, error }) {
           ['Notes', draft.notes],
         ]}
       />
+      <Means id={id} means={card.means} />
+      {!question &&
+        card.lastRates?.map(
+          (rate, index) =>
+            rate && (
+              <div key={index} className="mb-3 flex flex-wrap items-center gap-2 text-sm">
+                <p className="min-w-0 break-words">
+                  Last time {formatMoney(rate)} for one {draft.items[index].unit} of {draft.items[index].productName}.
+                </p>
+                <Button variant="secondary" disabled={saving} onClick={() => useRate(index, rate)}>
+                  Use {formatMoney(rate)}
+                </Button>
+              </div>
+            ),
+        )}
       {question && (
         <div role="group" aria-label={question.title} className="border-l-2 border-thread pl-3">
           <p className="text-sm font-medium">{question.title}</p>
@@ -310,7 +355,9 @@ function PaymentCard({ id, card, saving, done, error }) {
         split.reload();
         throw new Error('The bills have changed since. Check the new split and click Save payment again.');
       }
-      return { done: { parts: await window.UserAPI.payments.settle(payment) } };
+      const settled = await window.UserAPI.payments.settle(payment);
+      learnSaved(id, payment);
+      return { done: { parts: settled } };
     });
   return (
     <CardFrame title={received ? 'Money received, not saved yet' : 'Money paid, not saved yet'}>
@@ -322,6 +369,7 @@ function PaymentCard({ id, card, saving, done, error }) {
           ['Still due', !split.error && duePaise > payment.amountPaise && formatMoney(duePaise - payment.amountPaise)],
         ]}
       />
+      <Means id={id} means={card.means} />
       <div className="grid max-w-md grid-cols-2 gap-4">
         <NumberField
           key={`${payment.type} ${payment.partyId} ${payment.entryId}`}
@@ -373,6 +421,7 @@ function RecordCard({ id, title, rows, noun, name, onSave, to, saving, done, err
           onClick={() =>
             runCard(id, async () => {
               await onSave();
+              learnSaved(id);
               return { done: true };
             })
           }
@@ -422,6 +471,26 @@ const LinkCard = ({ card: { to, label } }) => (
 );
 
 const CARDS = { bill: BillCard, payment: PaymentCard, task: TaskCard, party: PartyCard, product: ProductCard, link: LinkCard };
+
+// "Not right" is on every answer. "That is right" only after it, because a saved card already says so.
+export function Feedback({ id, card, choices, done, saving, learn, marked }) {
+  if (marked === 'wrong') return <p className="mt-2 text-sm text-ink-soft">Say it again in other words. I will remember what you meant.</p>;
+  if (marked === 'right') return <p className="mt-2 text-sm text-ink-soft">Thank you. I will remember it.</p>;
+  if (!learn || done || saving) return null;
+  const isSaveable = ['bill', 'payment', 'party', 'product'].includes(card?.kind) || Boolean(choices);
+  return (
+    <div className="mt-2 flex flex-wrap gap-2">
+      {learn.wrong && !isSaveable && (
+        <Button variant="secondary" onClick={() => markRight(id)}>
+          That is right
+        </Button>
+      )}
+      <Button variant="ghost" onClick={() => markWrong(id)}>
+        Not right
+      </Button>
+    </div>
+  );
+}
 
 export default function TaskMessage(message) {
   const { id, card, choices, saving, done } = message;

@@ -1,5 +1,5 @@
 const { app, ipcMain } = require('electron');
-const { z, id, party, product, entry, newEntry, payment, settlement, entryFilter, period, range } = require('../models/validation');
+const { z, id, learnt, learntItem, learntWords, party, product, entry, newEntry, payment, settlement, entryFilter, period, range } = require('../models/validation');
 const { ANSWERS } = require('../models/gstr1');
 const { settingsInput } = require('./config');
 const { look, suggestion } = require('./design');
@@ -28,7 +28,7 @@ const message = z.object({
 
 const gstAnswer = z.strictObject({ key: z.string().regex(/^(unit|zero|gap|series|unregistered|iff):.{1,80}$/), value: z.enum(ANSWERS) });
 
-const routes = ({ ledger, config, files, accounts, bills, design, whatsapp, assistant, model, updates }) => ({
+const routes = ({ ledger, config, files, accounts, bills, design, whatsapp, assistant, learning, model, updates }) => ({
   'parties:list': [nothing, ledger.listParties],
   'parties:statement': [id, ledger.partyStatement],
   'parties:save': [party, ledger.saveParty],
@@ -77,6 +77,12 @@ const routes = ({ ledger, config, files, accounts, bills, design, whatsapp, assi
   'whatsapp:send': [message, whatsapp.send],
   'assistant:ask': [chat, assistant.ask],
   'assistant:prepare': [nothing, assistant.prepare],
+  'learning:remember': [learnt, learning.remember],
+  'learning:reject': [learntWords, learning.reject],
+  'learning:forgetName': [z.object({ kind: z.enum(['party', 'product']), words: z.string().trim().min(1).max(120) }), learning.forgetName],
+  'learning:list': [nothing, learning.list],
+  'learning:remove': [learntItem, learning.remove],
+  'learning:forget': [nothing, learning.forget],
   'model:status': [nothing, model.status],
   'model:download': [nothing, model.download],
   'model:cancel': [nothing, model.cancel],

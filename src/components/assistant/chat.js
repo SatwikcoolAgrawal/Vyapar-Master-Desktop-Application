@@ -4,7 +4,7 @@ import { useSyncExternalStore } from 'react';
 const MAX_MESSAGES = 29;
 export const MAX_LENGTH = 4000;
 
-const EMPTY = { messages: [], question: '', busy: false, error: null };
+const EMPTY = { messages: [], question: '', busy: false, error: null, wrong: undefined };
 const listeners = new Set();
 // Kept outside the page, so a saved card is still saved when the page is left and opened again.
 let state = EMPTY;
@@ -48,10 +48,11 @@ export async function answerLast() {
   const chat = chatNumber;
   update({ busy: true, error: null });
   try {
-    const { reply, ...answer } = await window.UserAPI.assistant.ask({ messages: toRequest(state.messages) });
+    const words = state.messages.findLast(({ role }) => role === 'user').content;
+    const { reply, learns, ...answer } = await window.UserAPI.assistant.ask({ messages: toRequest(state.messages) });
     if (chat !== chatNumber) return;
-    addReply({ content: reply, ...answer });
-    update({ busy: false });
+    addReply({ content: reply, ...answer, ...(learns && { learn: { words, request: answer.request, ...(state.wrong && { wrong: state.wrong }) } }) });
+    update({ busy: false, wrong: undefined });
   } catch (error) {
     if (chat === chatNumber) update({ busy: false, error });
   }
@@ -66,6 +67,51 @@ export function send(text) {
   update({ messages: [...earlier, { id: nextId++, role: 'user', content }], question: '' });
   answerLast();
   return true;
+}
+
+// Learning must never get in the way of what the owner did, so a failure here is silent.
+const quietly = (call) => call?.catch(() => {});
+
+// Tells the assistant what the owner confirmed: the card as saved, or no card for an answer that was only read.
+export function learnSaved(id, saved) {
+  const { learn, card } = state.messages.find((item) => item.id === id) ?? {};
+  if (!learn) return;
+  const isUsed = ({ kind, id: target }) => (kind === 'party' ? saved?.partyId === undefined || saved.partyId === target : saved?.items?.some(({ productId }) => productId === undefined || productId === target));
+  const picked = card?.picked?.filter(isUsed);
+  // A word that was taken for one party and saved for another is not clear, so it is asked again.
+  for (const { kind, words, name } of card?.means ?? []) {
+    const stillMeant = kind === 'party' ? !saved?.partyName || saved.partyName === name : saved?.items?.some(({ productName }) => productName === name);
+    if (!stillMeant) quietly(window.UserAPI.learning?.forgetName({ kind, words }));
+  }
+  const { type, items, loadingChargePaise, amountPaise } = saved ?? {};
+  quietly(
+    window.UserAPI.learning?.remember({
+      ...learn,
+      ...(items && { saved: { kind: 'bill', type, items, loadingChargePaise } }),
+      ...(amountPaise && { saved: { kind: 'payment', type, amountPaise } }),
+      ...(picked?.length && { picked }),
+    }),
+  );
+}
+
+export function markWrong(id) {
+  const { learn } = state.messages.find((item) => item.id === id);
+  // The card goes with it, so that a wrong one cannot be saved by mistake.
+  updateMessage(id, { learn: undefined, card: undefined, choices: undefined, marked: 'wrong', focus: true });
+  update({ wrong: learn.words });
+  quietly(window.UserAPI.learning?.reject(learn.words));
+}
+
+export function markRight(id) {
+  learnSaved(id);
+  updateMessage(id, { learn: undefined, marked: 'right', focus: true });
+}
+
+// The owner does not want these words read that way, so the question is answered again without it.
+export async function forgetMeaning(id, { kind, words }) {
+  await window.UserAPI.learning.forgetName({ kind, words });
+  update({ messages: state.messages.filter((message) => message.id !== id) });
+  answerLast();
 }
 
 // Runs what a card is for, once. The lock is taken before the first wait, so a double click or a second visit cannot save twice.

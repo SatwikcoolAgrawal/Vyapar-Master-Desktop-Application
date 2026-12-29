@@ -1,11 +1,13 @@
 // Asks a model the questions in this folder and checks what it understood and what the app answered.
-// node scripts/assistant-eval/run.mjs <model.gguf> <tuning|held-out|sides|tasks-tuning|tasks-held-out|tasks-held-out-2> [--cpu] [--threads 4] [--score-only] [--verbose]
+// node scripts/assistant-eval/run.mjs <model.gguf> <tuning|held-out|sides|tasks-tuning|tasks-held-out|tasks-held-out-2|learning> [--cpu] [--threads 4] [--score-only] [--verbose]
+// --learnt <embedding.gguf> turns learning on, with --filler earlier requests (200 unless given) in the ledger.
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
+import filler from './filler.mjs';
 import { NOW, seed } from './ledger.mjs';
 
 // Fixed before the app loads, so "last month" and "overdue" mean the same every time.
@@ -24,12 +26,13 @@ const require = createRequire(import.meta.url);
 const { openLedger } = require('../../models');
 const { createAnswers } = require('../../electron/answers');
 const { createAssistant } = require('../../electron/assistant');
-const { createModel } = require('../../electron/model');
+const { createLearning } = require('../../electron/learning');
+const { createModel, findVectorLibrary, EMBED_ARGUMENTS } = require('../../electron/model');
 const { readDate, resolvePeriod } = require('../../electron/periods');
 
 const { positionals, values: options } = parseArgs({
   allowPositionals: true,
-  options: { cpu: { type: 'boolean' }, threads: { type: 'string' }, 'score-only': { type: 'boolean' }, verbose: { type: 'boolean' } },
+  options: { learnt: { type: 'string' }, filler: { type: 'string' }, cpu: { type: 'boolean' }, threads: { type: 'string' }, 'score-only': { type: 'boolean' }, verbose: { type: 'boolean' } },
 });
 const [file, set] = positionals;
 const { default: questions } = await import(`./${set}.mjs`);
@@ -88,12 +91,26 @@ const essence = ({ reply, card, choices }) => JSON.stringify(card || choices ? {
 const visible = ({ reply = '', facts = [] }) => [reply, ...facts.flatMap(({ title, rows }) => [title, ...rows.flat()])].join('\n');
 
 const folder = mkdtempSync(path.join(tmpdir(), 'vyapar-eval-'));
-const ledger = openLedger(path.join(folder, 'eval.sqlite3'));
+const ledger = openLedger(path.join(folder, 'eval.sqlite3'), { vectorLibrary: options.learnt && findVectorLibrary() });
 seed(ledger);
 const directory = path.dirname(path.resolve(file));
 const extraArguments = [...(options.cpu ? ['--device', 'none', '--n-gpu-layers', '0'] : []), ...(options.threads ? ['--threads', options.threads] : [])];
 const model = createModel({ directory, model: { name: path.basename(file), file: path.basename(file), size: statSync(file).size }, extraArguments });
-const assistant = createAssistant({ ledger, config: { getPublic: () => ({ aiProvider: 'builtin' }) }, model });
+const embedFile = options.learnt && path.resolve(options.learnt);
+const embedder = embedFile && createModel({ directory: path.dirname(embedFile), model: { name: path.basename(embedFile), file: path.basename(embedFile), size: statSync(embedFile).size }, extraArguments: [...EMBED_ARGUMENTS, ...extraArguments] });
+const learning = embedder ? createLearning({ ledger, embedder }) : undefined;
+const examplesUsed = { questions: 0, seconds: [] };
+const measured = learning && {
+  ...learning,
+  async examples(question) {
+    const begin = performance.now();
+    const found = await learning.examples(question);
+    examplesUsed.seconds.push((performance.now() - begin) / 1000);
+    if (found.length) examplesUsed.questions += 1;
+    return found;
+  },
+};
+const assistant = createAssistant({ ledger, config: { getPublic: () => ({ aiProvider: 'builtin' }) }, model, learning: measured });
 const matches = matcher(ledger);
 const answer = createAnswers(ledger);
 const TASKS = ['draft', 'record_payment', 'bill_task', 'add_party', 'add_product', 'help'];
@@ -109,6 +126,13 @@ try {
   const started = performance.now();
   await model.start();
   const loaded = (performance.now() - started) / 1000;
+  if (learning) {
+    if (!ledger.learnt.canSearch) throw new Error('The vector library did not load. Run npm run engine.');
+    await embedder.start();
+    const earlier = [...questions.flatMap(({ first, request }) => (first ? [{ words: first, request }] : [])), ...filler(Number(options.filler ?? 200))];
+    for (const { words, request } of earlier) await learning.remember({ words, request: JSON.stringify(request) });
+    console.log(`${ledger.learnt.list().requestCount} of ${earlier.length} earlier requests are in the ledger`);
+  }
   for (const { chat = [], ask, expect, says = [] } of questions) {
     const messages = [];
     let result;
@@ -141,9 +165,17 @@ try {
   const [first, ...rest] = seconds;
   rest.sort((a, b) => a - b);
   const at = (share) => rest[Math.floor((rest.length - 1) * share)].toFixed(1);
+  if (learning) {
+    const embedMemory = process.platform === 'win32' ? NaN : Number(execFileSync('ps', ['-o', 'rss=', '-p', readFileSync(path.join(path.dirname(embedFile), 'engine.pid'), 'utf8')], { encoding: 'utf8' })) / 1e6;
+    const sorted = examplesUsed.seconds.toSorted((a, b) => a - b);
+    console.log(`learning: examples for ${examplesUsed.questions} of ${sorted.length} questions, finding them took median ${(sorted[Math.floor(sorted.length / 2)] * 1000).toFixed(0)} ms; second model ${embedMemory.toFixed(2)} GB of memory`);
+  }
+  const total = seconds.reduce((sum, value) => sum + value, 0);
+  console.log(`time: ${(total / seconds.length).toFixed(2)} s a question on average`);
   console.log(`${path.basename(file)} ${set}: ${counts.right} of ${questions.length} right, ${counts.asked} asked back or refused, ${counts.wrong} confidently wrong, ${counts.card} wrong cards; load ${loaded.toFixed(1)} s, first question ${first.toFixed(1)} s, then median ${at(0.5)} s, slowest ${at(1)} s; ${memory.toFixed(1)} GB of memory`);
 } finally {
   model.stop();
+  embedder?.stop();
   ledger.close();
   rmSync(folder, { recursive: true, force: true });
 }

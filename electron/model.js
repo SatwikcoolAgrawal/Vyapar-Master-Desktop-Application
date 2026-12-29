@@ -12,6 +12,16 @@ const MODEL = {
   sha256: '27caeb0e4b999d92ce0a9fdbdd1a7ba5112908d9de125645883732274be2ea77',
 };
 
+// Turns words into numbers, so that earlier requests can be found by what they mean.
+const EMBED_MODEL = {
+  name: 'EmbeddingGemma 2',
+  file: 'embeddinggemma-2-Q8_0.gguf',
+  url: 'https://huggingface.co/ggml-org/embeddinggemma-2-GGUF/resolve/6ea3e3a309d12a4779cfda98b8c19800d2d5da71/embeddinggemma-2-Q8_0.gguf',
+  size: 309855456,
+  sha256: '2188ac1deca4b77dffefd603c2776a9d76d9d74ec01841392982ebb840b09135',
+};
+const EMBED_ARGUMENTS = ['--embeddings', '--ctx-size', '2048', '--ubatch-size', '2048'];
+
 const EXECUTABLE = process.platform === 'win32' ? 'llama-server.exe' : 'llama-server';
 const OS_NAMES = { darwin: 'mac', win32: 'win', linux: 'linux' };
 const ENGINE_FOLDERS = [
@@ -22,7 +32,9 @@ const SPARE_BYTES = 500 * 1024 * 1024;
 const LISTENING = /listening on (http:\/\/127\.0\.0\.1:\d+)/;
 const UNSUPPORTED = 'The built-in assistant cannot run on this computer.';
 
-const findEngine = () => ENGINE_FOLDERS.map((folder) => path.join(folder, EXECUTABLE)).find((file) => fs.existsSync(file));
+const findInEngine = (name) => ENGINE_FOLDERS.map((folder) => path.join(folder, name)).find((file) => fs.existsSync(file));
+const findEngine = () => findInEngine(EXECUTABLE);
+const findVectorLibrary = () => findInEngine(`vector.${{ darwin: 'dylib', win32: 'dll', linux: 'so' }[process.platform]}`);
 
 // LLAMA_ variables set on this computer could turn on the engine's file and shell tools.
 const engineEnv = (extra) => ({
@@ -263,4 +275,42 @@ function createModel({ directory, model = MODEL, engine = findEngine(), stallMs 
   return { status, download, cancel, remove, start, stop };
 }
 
-module.exports = { createModel, MODEL };
+// The window sees one download for both models. The assistant is ready without the second one.
+function withLearningModel(main, extra) {
+  async function status() {
+    const [first, second] = await Promise.all([main.status(), extra.status()]);
+    if (first.state === 'unsupported') return first;
+    if (first.state === 'ready') return { ...first, learning: second };
+    const busy = [first, second].some(({ state }) => state === 'downloading');
+    return {
+      ...first,
+      state: busy ? 'downloading' : first.state,
+      totalBytes: first.totalBytes + second.totalBytes,
+      receivedBytes: first.receivedBytes + second.receivedBytes,
+      learning: second,
+    };
+  }
+
+  const both = async (action) => {
+    await Promise.all([action(extra), action(main)]);
+    return status();
+  };
+
+  return {
+    status,
+    download: () => both((model) => model.download()),
+    cancel: () => both((model) => model.cancel()),
+    // The second model is inside the folder of the first, so its engine has to be gone before that folder is deleted.
+    async remove() {
+      await extra.remove();
+      await main.remove();
+      return status();
+    },
+    stop() {
+      main.stop();
+      extra.stop();
+    },
+  };
+}
+
+module.exports = { createModel, findVectorLibrary, withLearningModel, EMBED_ARGUMENTS, EMBED_MODEL, MODEL };
