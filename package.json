@@ -82,6 +82,9 @@
     },
     "appx": {
       "applicationId": "VanikKosh",
+      "identityName": "SatwikAgrawal.VanikKosh",
+      "publisher": "CN=4BE9E3ED-E5C1-4520-9B2B-3FA51A0C61D7",
+      "publisherDisplayName": "Satwik Agrawal",
       "displayName": "VanikKosh",
       "backgroundColor": "transparent",
       "languages": [
