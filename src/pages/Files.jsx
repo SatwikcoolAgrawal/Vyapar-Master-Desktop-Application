@@ -217,10 +217,10 @@ export default function Files() {
             <RestoreBackup />
           </Card>
           <TallyCard />
-          <DatabaseCard />
         </div>
-        <div>
+        <div className="space-y-4">
           <ExcelCard />
+          <DatabaseCard />
         </div>
       </div>
     </>

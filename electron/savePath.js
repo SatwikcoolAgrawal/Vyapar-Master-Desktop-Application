@@ -41,11 +41,11 @@ function cloudFolder(folder, { home = os.homedir(), platform = process.platform,
 const stamp = () => new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
 
 // Gives the chosen path, or null when the owner cancels. A file without a password is never put in a cloud folder unasked.
-async function askSavePath(window, { name, extension, unprotected, avoid }) {
+async function askSavePath(window, { name, extension, fileName = `${name}-${stamp()}.${extension}`, unprotected, avoid }) {
   let folder = app.getPath('downloads');
   for (;;) {
     const { canceled, filePath } = await dialog.showSaveDialog(window, {
-      defaultPath: path.join(folder, `${name}-${stamp()}.${extension}`),
+      defaultPath: path.join(folder, fileName),
       filters: [{ name: extension.toUpperCase(), extensions: [extension] }],
     });
     if (canceled || !filePath) return null;

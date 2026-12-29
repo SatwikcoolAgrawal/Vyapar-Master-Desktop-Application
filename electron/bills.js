@@ -1,8 +1,7 @@
-const fs = require('fs');
-const path = require('path');
-const { app, BrowserWindow, dialog, session } = require('electron');
+const { BrowserWindow, session } = require('electron');
 const { STATES, stateTaxName } = require('../models/bill.mjs');
 const { COLUMNS, DEFAULT_DESIGN, SECTIONS, TEXT_IDS, fillText, readable, textOn } = require('../models/design.mjs');
+const { askSavePath, writeSafely } = require('./savePath');
 
 const METHODS = { cash: 'Cash', upi: 'UPI', bank: 'Bank transfer', cheque: 'Cheque', other: 'Other' };
 const TITLES = { sale: 'Bill', purchase: 'Purchase order' };
@@ -398,13 +397,10 @@ function createBills({ ledger, config, getLook, getWindow }) {
 }
 
 async function savePdf({ fileName, data }, window) {
-  const { canceled, filePath } = await dialog.showSaveDialog(window, {
-    defaultPath: path.join(app.getPath('documents'), fileName),
-    filters: [{ name: 'PDF', extensions: ['pdf'] }],
-  });
-  if (canceled) return { saved: false };
-  await fs.promises.writeFile(filePath, data);
-  return { saved: true, path: filePath };
+  const target = await askSavePath(window, { fileName, extension: 'pdf', unprotected: true });
+  if (!target) return { saved: false };
+  await writeSafely(target, data);
+  return { saved: true, path: target };
 }
 
 module.exports = { amountInWords, billHtml, createBills, day, fileNameOf, money, pdfOf, previewHtml, quantityOf, requireBusinessName, savePdf, titleOf };
