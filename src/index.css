@@ -102,7 +102,7 @@
 
   .spread-pages {
     display: grid;
-    grid-template: 'get' 'spine' 'give' / 1fr;
+    grid-template: 'get' 'spine' 'give' / minmax(0, 1fr);
   }
 
   .spread-get {
@@ -164,7 +164,9 @@
 
     .spread-stitch {
       width: 3px;
-      height: auto;
+      flex-basis: 2rem;
+      min-height: 2rem;
+      height: 0;
     }
 
     .spread-opening .spread-get {

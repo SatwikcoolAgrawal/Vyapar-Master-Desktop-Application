@@ -2,12 +2,13 @@
 
 A desktop ledger for a small trading business. It runs on macOS, Windows and Linux.
 
-- Record sales and purchases with several products on one bill, and the payments against them.
+- Record sales and purchases with several products on one bill, and the money received and paid.
 - Charge GST, print tax invoices, and see the GST on sales and purchases by rate.
 - Design your bills, with your logo, UPI ID and bank details.
 - Keep parties and products, and see the statement of each party.
-- See what is receivable, payable and overdue, with charts by month, product and party.
-- Export entries to CSV. Back up and restore the whole ledger.
+- See who has to pay you, whom you have to pay, and which bills are late, with charts by month, product and party.
+- Save your bills as a CSV file for Excel. Back up and restore the whole ledger.
+- Find short steps for each task in **Help**, and make the text larger in **Settings**.
 - Send bills and payment reminders on WhatsApp (optional).
 - Ask a built-in assistant about the ledger, and let it draft entries (optional).
 

@@ -37,7 +37,8 @@ const SECTIONS = [
   ],
 ];
 
-const ITEM = 'flex min-h-9 w-full items-center gap-3 rounded-r border-l-[3px] px-3 text-sm';
+// The rows get lower in a short window, so that Settings and Help stay in view.
+const ITEM = 'flex min-h-[clamp(1.5rem,5vh,2.25rem)] w-full items-center gap-3 rounded-r border-l-[3px] px-3 text-sm';
 
 const linkClass = ({ isActive }) =>
   `${ITEM} ${isActive ? 'border-thread bg-cover-deep font-semibold text-paper' : 'border-transparent text-cover-text hover:bg-cover-deep'}`;
@@ -85,7 +86,7 @@ export default function Sidebar() {
           </p>
         )}
       </div>
-      <nav aria-label="Main" className="min-h-0 flex-1 overflow-y-auto pr-2 [scrollbar-width:none]">
+      <nav aria-label="Main" className="min-h-0 flex-1 overflow-y-auto pr-2 [scrollbar-color:theme(colors.cover.text)_transparent] [scrollbar-width:thin]">
         {SECTIONS.map((links) => (
           <ul key={links[0].to} className="space-y-0.5 border-cover-line [&+&]:mt-4 [&+&]:border-t [&+&]:pt-4">
             {links.map((link) => (
