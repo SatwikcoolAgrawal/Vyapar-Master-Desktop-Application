@@ -235,7 +235,7 @@ function BillCard({ id, card, saving, done, moved, error }) {
           ['GST', taxPaise > 0 && `${formatMoney(taxPaise)} (${taxName})`],
           ['Total', !question && withoutPrice < 0 && <strong key="total">{formatMoney(draft.totalPaise)}</strong>],
           ['Date', formatDate(draft.orderDate)],
-          ['Due date', draft.dueDate && formatDate(draft.dueDate)],
+          ['Pay by', draft.dueDate && formatDate(draft.dueDate)],
           ['Delivery', draft.deliveryLocation],
           ['Notes', draft.notes],
         ]}

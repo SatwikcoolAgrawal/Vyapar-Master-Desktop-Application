@@ -167,6 +167,11 @@ const EVERYONE = /^((the|my|all) )*(market|customers?|suppliers?|part(y|ies)|peo
 const BOUGHT_FROM_ME = /\b(buy|buys|bought|take|takes|took|taken|purchased)\b.* from (me|us)\b|\b(mujhse|humse)\b.*\b(kharid|khareed|liya|li|let[aei])/i;
 const ABOUT_ME = /\b(i|we|maine|humne)\b/i;
 
+// Small models answer "sabse kam" with the most, which is a wrong answer that looks right.
+const LEAST = /\bsabse (kam|chh?ot[aei])\b|(?<!at )\b(least|smallest|lowest|fewest)\b/i;
+const MOST = /\bsabse (zyada|jyada|bad[aei])\b|\b(most|largest|biggest|highest)\b/i;
+const LEAST_ORDERS = { owed: 'least', top: 'least', entries: 'smallest' };
+
 const TOOK_AWAY = /\ble (gay[aei]|gai)\b/i;
 const NEWEST = /\b(last|latest|newest|recent|aakhri|akhri|abhi)\b/i;
 // "Send it" means the bill that was just shown or saved.
@@ -214,8 +219,10 @@ function correct(request, question, previous) {
   const isUnsaved =
     intent === 'bill_task' && previous?.intent === 'draft' && /^(last)?$/i.test(bill) && !numbers.length && (!party || party === previous.party) && !NEWEST.test(question.replace(/\babhi\b/gi, ''));
   if (isUnsaved) return { ...understood, bill: UNSAVED, party: '' };
+  const wantsLeast = LEAST.test(question) && !MOST.test(question);
   return {
     ...understood,
+    ...(wantsLeast && LEAST_ORDERS[intent] && { order: LEAST_ORDERS[intent] }),
     ...(EVERYONE.test(party ?? '') && { party: '' }),
     ...(type === 'purchase' && isSale && { type: 'sale' }),
     ...(['record_payment', 'payments'].includes(intent) && { direction: directionOf(party, question) ?? understood.direction }),

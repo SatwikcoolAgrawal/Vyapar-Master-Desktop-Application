@@ -208,7 +208,7 @@ function createAnswers(ledger) {
       if (row.loadingChargePaise) rows.push(['Loading', money(row.loadingChargePaise)]);
       if (row.taxPaise) rows.push(['GST', money(row.taxPaise)]);
       rows.push([say('Total', 'Kul'), money(row.totalPaise)], ['Paid', money(row.paidPaise)]);
-      if (row.dueDate) rows.push(['Due date', day(row.dueDate)]);
+      if (row.dueDate) rows.push(['Pay by', day(row.dueDate)]);
       return { reply: `${row.label}, ${nameOf(row)}, ${day(row.orderDate)}, ${money(row.totalPaise)}. ${left}`, facts: list(row.label, rows), card: billCard('open', row) };
     }
 

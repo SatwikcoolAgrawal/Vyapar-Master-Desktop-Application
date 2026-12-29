@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { createAssistant } from '../electron/assistant';
+import { correct } from '../electron/requests';
 import { openLedger } from '../models';
 import { seed } from '../scripts/assistant-eval/ledger.mjs';
 
@@ -278,4 +279,13 @@ test('the built-in model reads its instructions ahead, and another server is lef
   settings = { aiProvider: 'builtin' };
   await assistant().prepare();
   expect(requests[0].body).toMatchObject({ max_tokens: 1, messages: [{ role: 'system' }, { role: 'user', content: 'Hello' }] });
+});
+
+test('"sabse kam" is never answered with the most', () => {
+  const least = (intent, order, question) => correct({ intent, order }, question).order;
+  expect(least('owed', 'most', 'sabse kam paisa kisse lena hai')).toBe('least');
+  expect(least('entries', 'largest', 'sabse chhoti bikri kaun si thi')).toBe('smallest');
+  expect(least('top', 'most', 'which product sold the least')).toBe('least');
+  expect(least('owed', 'most', 'sabse zyada kisse lena hai')).toBe('most');
+  expect(least('entries', 'newest', 'at least 5 bills')).toBe('newest');
 });
