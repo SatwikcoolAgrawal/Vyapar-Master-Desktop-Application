@@ -1,6 +1,6 @@
 const { z } = require('../models/validation');
 const { createAnswers } = require('./answers');
-const { PROMPT, request, requestSchema } = require('./requests');
+const { PROMPT, correct, request, requestSchema } = require('./requests');
 
 // Enough for follow-up questions; a longer chat only slows a small model down.
 const MAX_HISTORY = 7;
@@ -93,9 +93,12 @@ function createAssistant({ ledger, config, model, timeoutMs = 180000, builtinTim
 
   async function ask({ messages }) {
     const settings = await connect();
-    const understood = readRequest(await complete([{ role: 'system', content: PROMPT }, ...messages.slice(-MAX_HISTORY)], settings));
+    const recent = messages.slice(-MAX_HISTORY);
+    const question = recent.at(-1).content;
+    const understood = correct(readRequest(await complete([{ role: 'system', content: PROMPT }, ...recent], settings)), question);
+    const said = recent.filter(({ role }) => role === 'user').map(({ content }) => content).join('\n');
     // The request goes back with the next question, so "and last month?" has something to change.
-    return { ...answer(understood, { question: messages.at(-1).content }), request: JSON.stringify(understood) };
+    return { ...answer(understood, { question, said }), request: JSON.stringify(understood) };
   }
 
   return { ask };

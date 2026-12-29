@@ -7,6 +7,7 @@ const MAX_ROWS = 10;
 const MAX_LIMIT = 50;
 const MAX_NAMES = 5;
 const PAGE = 1000;
+const STATUS_FILTERS = { paid: 'paid', not_paid: 'pending', partly_paid: 'partial', overdue: 'overdue' };
 
 const rupees = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' });
 const quantities = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 3 });
@@ -50,6 +51,14 @@ function findProduct(rows, name) {
   return findNamed(rows, name) ?? (matches.length === 1 ? matches[0] : undefined);
 }
 
+const NUMBER_WORDS = { one: 1, ek: 1, two: 2, do: 2, three: 3, teen: 3, four: 4, char: 4, chaar: 4, five: 5, paanch: 5, panch: 5, six: 6, chhe: 6, seven: 7, saat: 7, eight: 8, aath: 8, nine: 9, nau: 9, ten: 10, das: 10, twelve: 12, barah: 12, fifteen: 15, twenty: 20, bees: 20, fifty: 50, pachas: 50, hundred: 100, sau: 100 };
+// "5k" and "2 lakh" count as the full number too.
+const readNumbers = (text) =>
+  [...text.toLowerCase().matchAll(/(\d[\d,]*(?:\.\d+)?)\s*(k|hazaa?r|thousand|lakh|lac)?(?![a-z])/g)].flatMap(([, digits, scale]) => {
+    const number = Number(digits.replaceAll(',', ''));
+    return scale ? [number, number * (/^la/.test(scale) ? 100000 : 1000)] : [number];
+  });
+
 const HINGLISH = /(?<![a-z])(hai|hain|tha|thi|kitn[aei]|kya|kaun|kis|kisk[aeio]|kisne|kab|se|ka|ki|ke|ko|ne|maine|mujhe|hum|humne|aur|pichhle|pichle|is|aaj|kal|bech[aei]|bikri|khari(?:da|di|de)|lena|dena|baaki|baki|udhaar|udhar|liya|di[ye]a|batao|dikhao|mahin[ae]|hafte|saal|nahi|sabse|zyada|jyada|kam|sab|wala|wale|paisa|paise|rupaye|karo|kar|do)(?![a-z])/gi;
 const ENGLISH_TOO = new Set(['is', 'do', 'ne', 'se', 'ke', 'ka', 'ki', 'ko', 'hum', 'kar', 'sab', 'kam', 'diya']);
 
@@ -59,7 +68,7 @@ const isHinglish = (text) => /\p{Script=Devanagari}/u.test(text) || [...text.mat
 // A problem the user can solve by asking again. It is shown as the reply.
 class Unclear extends Error {}
 
-function createAnswers({ listParties, listProducts, partyStatement, listEntries, analytics }) {
+function createAnswers({ listParties, listProducts, listEntries, getEntry, analytics }) {
   // In pages, because one query can only name about 32,000 bills.
   function allEntries(filter) {
     const found = [];
@@ -70,7 +79,7 @@ function createAnswers({ listParties, listProducts, partyStatement, listEntries,
     }
   }
 
-  function answer(request, { question, now = new Date() }) {
+  function answer(request, { question, said = question, now = new Date() }) {
     const hindi = isHinglish(question);
     const say = (english, hinglish) => (hindi ? hinglish : english);
     const today = isoDate(now);
@@ -149,9 +158,8 @@ function createAnswers({ listParties, listProducts, partyStatement, listEntries,
     const STATUS_NAMES = {
       any: '',
       paid: say('fully paid', 'poora paid'),
-      pending: say('not fully paid', 'baaki'),
-      unpaid: say('nothing paid yet', 'kuch paid nahi'),
-      partial: say('partly paid', 'thoda paid'),
+      not_paid: say('not fully paid', 'baaki'),
+      partly_paid: say('partly paid', 'thoda paid'),
       overdue: say('overdue', 'due date nikal gayi'),
     };
     const ORDERS = {
@@ -166,7 +174,7 @@ function createAnswers({ listParties, listProducts, partyStatement, listEntries,
       const foundParty = findParty(party);
       const foundProduct = find(listProducts(), product, 'product');
       const { range, label } = readPeriod(period);
-      const filter = { ...range, partyId: foundParty.row?.id, status: status === 'any' ? undefined : status };
+      const filter = { ...range, partyId: foundParty.row?.id, status: STATUS_FILTERS[status] };
       const matching = (wanted) => {
         const rows = allEntries({ ...filter, type: wanted === 'any' ? undefined : wanted, search: foundProduct.row?.name });
         if (!foundProduct.row) return rows;
@@ -176,15 +184,18 @@ function createAnswers({ listParties, listProducts, partyStatement, listEntries,
           return lines.length ? [{ ...row, quantity: sum(lines, 'quantity'), linePaise: lines.reduce((total, line) => total + itemPaise(line), 0) }] : [];
         });
       };
-      const rows = matching(type).sort(ORDERS[order]);
-      const about = [foundParty.row?.name, foundProduct.row?.name, STATUS_NAMES[status], label].filter(Boolean).join(', ');
+      const all = matching(type).sort(ORDERS[order]);
+      // "The last 3 bills" is about those three, so the totals are too.
+      const rows = limit ? all.slice(0, cap(limit)) : all;
+      const only = rows.length < all.length && `${rows.length} ${say('of', '/')} ${all.length}, ${ORDER_NAMES[order]}`;
+      const about = [foundParty.row?.name, foundProduct.row?.name, STATUS_NAMES[status], label, only].filter(Boolean).join(', ');
       const scope = about ? `${TYPE_NAMES[type]}, ${about}` : TYPE_NAMES[type];
       const note = [foundParty.note, foundProduct.note].filter(Boolean).join('');
       if (!rows.length) {
         const otherType = { sale: 'purchase', purchase: 'sale' }[type];
-        const others = otherType ? matching(otherType).length : 0;
-        const hint = others ? say(` There ${others === 1 ? 'is' : 'are'} ${others} under ${TYPE_NAMES[otherType].toLowerCase()}.`, ` ${TYPE_NAMES[otherType]} mein ${others} hai.`) : '';
-        return { reply: `${note}${scope}: ${say('none.', 'kuch nahi.')}${hint}` };
+        // Shown as well, because "bought" is easy to take for the wrong side.
+        const others = otherType && matching(otherType).length ? entries({ type: otherType, status, party, product, period, order, limit }) : {};
+        return { ...others, reply: [`${note}${scope}: ${say('none.', 'kuch nahi.')}`, others.reply].filter(Boolean).join('\n') };
       }
       const field = foundProduct.row ? 'linePaise' : 'totalPaise';
       const ofType = (wanted) => rows.filter((row) => row.type === wanted);
@@ -218,15 +229,15 @@ function createAnswers({ listParties, listProducts, partyStatement, listEntries,
       if (!found.length) throw new Unclear(say(`There is no bill ${number}.`, `${number} number ka koi bill nahi hai.`));
       if (found.length > 1) {
         const rows = found.slice(0, MAX_ROWS).map((row) => [`${row.label}, ${nameOf(row)}, ${day(row.orderDate)}`, money(row.totalPaise)]);
-        return { reply: say(`${found.length} bills have the number ${digits}. Ask with the full number.`, `${digits} number ke ${found.length} bill hain. Poora number likhiye.`), facts: list(say('Bills', 'Bill'), rows, found.length) };
+        return { reply: say(`${found.length} bills have the number ${digits}. Ask with the full number.`, `${digits} number ke ${found.length} bill hain. Poora number likhiye.`), facts: list('Bills', rows, found.length) };
       }
       const [row] = found;
       const left = row.balancePaise > 0 ? say(`${money(row.balancePaise)} is not paid yet.`, `${money(row.balancePaise)} baaki hai.`) : say('It is fully paid.', 'Poora paid hai.');
       const rows = row.items.map((item) => [`${item.productName}, ${quantities.format(item.quantity)} ${item.unit}`, money(item.amountPaise)]);
-      if (row.loadingChargePaise) rows.push([say('Loading', 'Loading'), money(row.loadingChargePaise)]);
+      if (row.loadingChargePaise) rows.push(['Loading', money(row.loadingChargePaise)]);
       if (row.taxPaise) rows.push(['GST', money(row.taxPaise)]);
-      rows.push([say('Total', 'Kul'), money(row.totalPaise)], [say('Paid', 'Paid'), money(row.paidPaise)]);
-      if (row.dueDate) rows.push([say('Due date', 'Due date'), day(row.dueDate)]);
+      rows.push([say('Total', 'Kul'), money(row.totalPaise)], ['Paid', money(row.paidPaise)]);
+      if (row.dueDate) rows.push(['Due date', day(row.dueDate)]);
       return { reply: `${row.label}, ${nameOf(row)}, ${day(row.orderDate)}, ${money(row.totalPaise)}. ${left}`, facts: list(row.label, rows) };
     }
 
@@ -254,19 +265,19 @@ function createAnswers({ listParties, listProducts, partyStatement, listEntries,
     function payments({ direction, party, period }) {
       const found = findParty(party);
       const { range, label } = readPeriod(period);
-      const rows = (found.row ? [found.row] : listParties().filter((row) => row.entryCount))
-        .flatMap(({ id, name }) => partyStatement(id).lines.filter(({ kind }) => kind === 'payment').map((line) => ({ ...line, name })))
-        .filter(({ date }) => (!range.from || date >= range.from) && (!range.to || date <= range.to))
-        .sort((a, b) => b.date.localeCompare(a.date) || b.entryId - a.entryId);
+      const rows = allEntries({ partyId: found.row?.id })
+        .filter(({ paidPaise }) => paidPaise)
+        .flatMap(({ id, type, partyName, label: bill }) => getEntry(id).payments.map((payment) => ({ ...payment, type, partyName, bill })))
+        .filter(({ paidOn }) => (!range.from || paidOn >= range.from) && (!range.to || paidOn <= range.to))
+        .sort((a, b) => b.paidOn.localeCompare(a.paidOn) || b.id - a.id);
       const sides = [
-        // A payment on a sale lowers what the party owes, so the statement shows it as a minus.
-        direction !== 'paid' && [say('Payments received', 'Paisa mila'), rows.filter((row) => row.amountPaise < 0)],
-        direction !== 'received' && [say('Payments you made', 'Paisa diya'), rows.filter((row) => row.amountPaise > 0)],
+        direction !== 'paid' && [say('Payments received', 'Paisa mila'), rows.filter((row) => row.type === 'sale')],
+        direction !== 'received' && [say('Payments you made', 'Paisa diya'), rows.filter((row) => row.type === 'purchase')],
       ].filter(Boolean);
       const about = [found.row?.name, label].filter(Boolean).map((part) => `, ${part}`).join('');
       return {
-        reply: (found.note ?? '') + sides.map(([title, some]) => `${title}${about}: ${some.length ? `${money(Math.abs(sum(some, 'amountPaise')))} (${some.length})` : say('none', 'kuch nahi')}.`).join('\n'),
-        facts: sides.filter(([, some]) => some.length).flatMap(([title, some]) => list(title, some.slice(0, MAX_ROWS).map((row) => [[!found.row && row.name, row.label, row.description, day(row.date)].filter(Boolean).join(', '), money(Math.abs(row.amountPaise))]), some.length)),
+        reply: (found.note ?? '') + sides.map(([title, some]) => `${title}${about}: ${some.length ? `${money(sum(some, 'amountPaise'))} (${some.length})` : say('none', 'kuch nahi')}.`).join('\n'),
+        facts: sides.filter(([, some]) => some.length).flatMap(([title, some]) => list(title, some.slice(0, MAX_ROWS).map((row) => [[!found.row && row.partyName, row.bill, day(row.paidOn)].filter(Boolean).join(', '), money(row.amountPaise)]), some.length)),
       };
     }
 
@@ -288,9 +299,11 @@ function createAnswers({ listParties, listProducts, partyStatement, listEntries,
 
     function draftItem({ product, quantity, rate }, products) {
       if (!product) throw new Unclear(say('Which product is it for?', 'Kaun sa product?'));
-      if (!quantity) throw new Unclear(say(`How much ${product}?`, `${product} kitna?`));
+      if (!saidNumber(quantity)) throw new Unclear(say(`How much ${product}?`, `${product} kitna?`));
       const found = findProduct(products, product);
-      const unitPricePaise = rate ? toPaise(rate) : found?.unitPricePaise;
+      // "10 bags for 4000" is a price for all of them, which a model may already have divided.
+      const known = numbersSaid.has(rate) || numbersSaid.has(Number((rate * quantity).toFixed(2)));
+      const unitPricePaise = rate && known ? toPaise(rate) : found?.unitPricePaise;
       if (!unitPricePaise) throw new Unclear(say(`What is the price of one ${found?.unit ?? 'unit'} of ${found?.name ?? product}?`, `${found?.name ?? product} ka rate kya hai?`));
       return { ...(found && { productId: found.id, unit: found.unit }), productName: found?.name ?? product, quantity, unitPricePaise, gstRateBp: found?.gstRateBp ?? 0 };
     }
@@ -299,12 +312,22 @@ function createAnswers({ listParties, listProducts, partyStatement, listEntries,
       if (!text) return null;
       const read = readDate(text, { ahead, now });
       if (!read) throw new Unclear(say(`I could not read the date “${text}”. Write it like 5 December.`, `“${text}” tareekh samajh nahi aayi. Aise likhiye: 5 December.`));
-      return read.to;
+      return ahead ? read.to : read.from;
     }
 
+    // Drops what the model filled in by itself. Every number and every other word must come from the user.
+    const numbersSaid = new Set([...readNumbers(said), ...words(said).split(' ').map((word) => NUMBER_WORDS[word])]);
+    const spoken = ` ${words(said)} `;
+    const isSaid = (text) => words(text).split(' ').every((word) => spoken.includes(` ${word} `));
+    const saidNumber = (value) => (numbersSaid.has(value) ? value : 0);
+    const saidDate = (text) => {
+      const numbers = readNumbers(text);
+      return (numbers.length ? numbers.every((number) => numbersSaid.has(number)) : isSaid(text) || readDate(text, { now })) ? text : '';
+    };
+
     function draft({ type, party, items, loading, date, due, delivery, notes }) {
-      if (!party) throw new Unclear(type === 'sale' ? say('Whom did you sell to?', 'Kisko becha?') : say('Whom did you buy from?', 'Kisse kharida?'));
-      const orderDate = draftDate(date, false) ?? today;
+      if (!isSaid(party)) throw new Unclear(type === 'sale' ? say('Whom did you sell to?', 'Kisko becha?') : say('Whom did you buy from?', 'Kisse kharida?'));
+      const orderDate = draftDate(saidDate(date), false) ?? today;
       if (orderDate > today) throw new Unclear(say('The date of a sale or purchase cannot be in the future.', 'Bikri ya kharid ki tareekh aage ki nahi ho sakti.'));
       const parties = listParties();
       const products = listProducts();
@@ -319,11 +342,11 @@ function createAnswers({ listParties, listProducts, partyStatement, listEntries,
         ...(saved && { partyId: saved.id }),
         partyName: saved?.name ?? party,
         items: lines,
-        loadingChargePaise: toPaise(loading),
+        loadingChargePaise: toPaise(saidNumber(loading)),
         orderDate,
-        dueDate: draftDate(due, true),
-        deliveryLocation: delivery,
-        notes,
+        dueDate: draftDate(saidDate(due), true),
+        deliveryLocation: isSaid(delivery) ? delivery : '',
+        notes: isSaid(notes) ? notes : '',
       };
       checkDraft(prepared);
       const missing = [!saved && party, ...lines.filter((line) => !line.productId).map((line) => line.productName)].filter(Boolean);

@@ -35,7 +35,7 @@ const indexOf = (names, word) => names.findIndex((name) => word?.slice(0, 3) ===
 
 // Reads a day, month or year the way people type it. Without a year it means the nearest one in the past, or ahead for a due date.
 function readDate(text, { ahead = false, now = new Date() } = {}) {
-  const value = text.trim().toLowerCase().replace(/(\d)(st|nd|rd|th)\b/g, '$1').replace(/[,.]/g, ' ').replace(/\s+/g, ' ');
+  const value = text.trim().toLowerCase().replace(/(\d)(st|nd|rd|th)\b/g, '$1').replace(/[,._]/g, ' ').replace(/\s+/g, ' ');
   const [year, month, day] = [now.getFullYear(), now.getMonth(), now.getDate()];
   const shifted = (days) => single(at(year, month, day + days));
   if (/^(today|aaj|now|abhi)$/.test(value)) return shifted(0);
@@ -43,15 +43,18 @@ function readDate(text, { ahead = false, now = new Date() } = {}) {
   if (value === 'tomorrow') return shifted(1);
   if (value === 'kal') return shifted(ahead ? 1 : -1);
   if (/^(day before yesterday|parso|parson)$/.test(value)) return shifted(ahead ? 2 : -2);
-  if (/^(this|last)[ _](week|month|quarter|year|financial[ _]year)$/.test(value)) return namedPeriod(value.replaceAll(' ', '_'), now);
+  if (/^(this|last) (week|month|quarter|year|financial year)$/.test(value)) return namedPeriod(value.replaceAll(' ', '_'), now);
   if (/^next (week|month)$/.test(value)) return value.endsWith('week') ? shifted(7) : single(at(year, month + 1, day));
 
-  const count = value.match(/^(?:in |last |within )?(\d{1,3}) (day|din|week|hafte|month|mahine|year|saal)s?\b/);
+  const count = value.match(/^(?:in |last |past |within |after )?(\d{1,3}) (day|din|week|hafte|month|mahine|year|saal)s?( ago| pehle)?\b/);
   if (count) {
     const amount = Number(count[1]) * (ahead ? 1 : -1);
     const unit = UNITS[count[2]];
-    if (unit === 'day' || unit === 'week') return shifted(amount * (unit === 'week' ? 7 : 1));
-    return single(at(year + (unit === 'year' ? amount : 0), month + (unit === 'month' ? amount : 0), day));
+    const days = { day: amount, week: amount * 7 }[unit];
+    const date = days === undefined ? single(at(year + (unit === 'year' ? amount : 0), month + (unit === 'month' ? amount : 0), day)) : shifted(days);
+    // "5 days ago" is one day, but "5 days" in the past is a stretch that ends today.
+    if (ahead || count[3]) return date;
+    return { from: days === undefined ? date.from : shifted(days + 1).from, to: isoDate(now) };
   }
 
   const checked = (y, m, d) => {
@@ -94,10 +97,11 @@ function readDate(text, { ahead = false, now = new Date() } = {}) {
 // Turns the period of a request into order dates, or null when a date cannot be read.
 function resolvePeriod(period, now = new Date()) {
   if (typeof period === 'string') return namedPeriod(period, now);
-  const from = period.from && readDate(period.from, { now });
-  const to = period.to && readDate(period.to, { now });
-  if (from === null || to === null) return null;
-  const range = { from: from ? from.from : undefined, to: to ? to.to : isoDate(now) };
+  const read = (text) => (text ? readDate(text, { now }) : {});
+  const from = read(period.in ?? period.since ?? period.from);
+  const to = read(period.in ?? period.to);
+  if (!from || !to) return null;
+  const range = { from: from.from, to: to.to ?? isoDate(now) };
   // "October to January" crosses a new year.
   if (range.from > range.to) range.from = `${range.from.slice(0, 4) - 1}${range.from.slice(4)}`;
   return range;
