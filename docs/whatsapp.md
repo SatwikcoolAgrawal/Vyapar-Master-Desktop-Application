@@ -2,18 +2,32 @@
 
 [README](../README.md)
 
-The app sends bills and reminders through your own WhatsApp. There is nothing to set up.
+Send bills and reminders from your own WhatsApp number, inside the app. You need WhatsApp on your phone. There is nothing to install on the computer.
+
+## Link your phone
+
+You do this once on each computer.
+
+1. Open **Settings** and click **Link WhatsApp**. The app shows a code.
+2. On your phone, open WhatsApp > **Linked devices** > **Link a device**.
+3. Point the phone at the code. The app says **WhatsApp is linked** when it is ready.
+
+If you cannot scan it, click **I cannot scan the code**. WhatsApp then offers to link with your phone number.
+
+## Send a bill
 
 1. Open the bill and click **Send on WhatsApp**.
-2. Read the message and click **Open WhatsApp**. WhatsApp opens at the customer's chat with the message filled in.
-3. Press Send in WhatsApp.
-4. Paste the PDF in the same chat and press Send again. The app has already copied it. On Linux, click **Show PDF** and drag the file into the chat.
+2. Read the message and click **Send**. The app sends the message and the PDF, and says when they are sent.
 
-If WhatsApp is not installed on the computer, your browser opens. Choose WhatsApp Web there. The first time, scan its code with WhatsApp on your phone, under Linked devices.
+The app uses WhatsApp's own web page out of sight. If something there does not work as expected, the chat opens in the app, with a line that says what is left to do. The app never presses Send twice for the same message.
 
-## Send without opening WhatsApp
+To remove WhatsApp from the computer, click **Unlink WhatsApp** in **Settings**. Also remove the computer on your phone, under **Linked devices**.
 
-Most shops do not need this. It sends the message, the PDF and a one-tap question with one click, but a computer person has to run a gateway.
+This way of sending is not an official WhatsApp service. WhatsApp can restrict a number that sends to many people. Send only to customers who know you.
+
+## Use a WhatsApp gateway
+
+Most shops do not need this. It adds a one-tap question for the customer, but a computer person has to run a gateway.
 
 Messages go through [WAHA](https://waha.devlike.pro), a WhatsApp gateway that you run yourself. It needs Docker and WAHA 2026.6.1 or later, because older free versions cannot send files. On an Apple silicon Mac, use the image `devlikeapro/waha:arm` in the command below.
 

@@ -21,9 +21,6 @@ const maybeSent = (what) => `The ${what} may still have been delivered, so check
 
 const MAX_ITEMS_LENGTH = 250;
 
-// Windows refuses to open a longer address, and Hindi takes nine characters for each letter.
-const MAX_WINDOWS_URL = 2000;
-
 const POLLS = {
   purchase: { ask: 'can you confirm this order?', options: ['Confirmed', 'Need a change', 'Please call me'] },
   sale: { ask: 'did you receive it?', options: ['Received, thank you', 'Query about this bill', 'Please call me'] },
@@ -197,7 +194,7 @@ async function serverMessage(response) {
   return String(body?.exception?.message ?? body?.message ?? body?.error ?? '').slice(0, 200);
 }
 
-function createWhatsapp({ ledger, config, bills, outbox, desktop, platform = process.platform, timeoutMs = 30000 }) {
+function createWhatsapp({ ledger, config, bills, outbox, web, timeoutMs = 30000 }) {
   function request(path, options) {
     const key = config.getSecret('whatsappApiKey');
     return fetch(`${config.getPublic().whatsappUrl}${path}`, {
@@ -308,26 +305,29 @@ function createWhatsapp({ ledger, config, bills, outbox, desktop, platform = pro
     }
   }
 
-  // Opens the owner's own WhatsApp with the message filled in. Nothing is sent until they press Send there.
+  // Opens the customer's chat out of sight with the message filled in. It goes out when the page is ready and send is called.
   async function open({ entryId, kind, text, attachBill }) {
     const entry = ledger.getEntry(entryId);
     documentKind(entry, kind);
     const number = recipient(entry, config.getPublic().countryCode);
-    const hasApp = desktop.hasApp('whatsapp://');
-    const chat = hasApp ? `whatsapp://send?phone=${number}` : `https://wa.me/${number}`;
-    const filled = `${chat}${hasApp ? '&' : '?'}text=${encodeURIComponent(text)}`;
-    const fits = platform !== 'win32' || filled.length <= MAX_WINDOWS_URL;
-    if (attachBill) outbox.put(await bills.render(entryId));
+    const pdf = attachBill ? await bills.render(entryId) : null;
+    if (pdf) outbox.put(pdf);
     else outbox.clear();
-    if (!fits) await desktop.copyText(text);
-    // The clipboard holds one thing, so a message that has to be pasted leaves the PDF to be dragged.
-    const pdfCopied = attachBill && fits && (await outbox.copyFile());
-    await desktop.openUrl(fits ? filled : chat);
+    web.open({ number, text, pdf });
     keepWording(entry, kind, text);
-    return { hasApp, textFilled: fits, pdf: attachBill ? (pdfCopied ? 'copied' : 'saved') : null };
   }
 
-  return { status, preview, send, open, showPdf: outbox?.show };
+  async function addPdf() {
+    // Copied only now, so whatever the owner had on the clipboard is not lost for a PDF they never add.
+    if (await outbox.copyFile()) {
+      await web.paste();
+      return { added: true };
+    }
+    outbox.show();
+    return { added: false };
+  }
+
+  return { status, preview, send, open, addPdf };
 }
 
 module.exports = { createWhatsapp, normalisePhone };

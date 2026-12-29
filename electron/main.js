@@ -1,6 +1,7 @@
+const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
-const { app, BrowserWindow, clipboard, dialog, session, shell } = require('electron');
+const { app, BrowserWindow, WebContentsView, dialog, session, shell } = require('electron');
 const { openLedger } = require('../models');
 const { createConfig } = require('./config');
 const { createAccountsFiles } = require('./accounts');
@@ -11,6 +12,7 @@ const { createModel, findVectorLibrary, withLearningModel, EMBED_ARGUMENTS, EMBE
 const { createLearning } = require('./learning');
 const { createOutbox } = require('./outbox');
 const { createWhatsapp } = require('./whatsapp');
+const { PARTITION, createWhatsappWeb, isWhatsappUrl } = require('./whatsappWeb');
 const { createAssistant } = require('./assistant');
 const { createUpdates } = require('./updates');
 const { registerIpc } = require('./ipc');
@@ -55,10 +57,15 @@ function createMainWindow() {
 function lockDownWebContents() {
   app.on('web-contents-created', (_event, contents) => {
     contents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    const isWhatsapp = contents.session === session.fromPartition(PARTITION);
     contents.on('will-navigate', (event, url) => {
-      if (!isTrustedUrl(url)) event.preventDefault();
+      if (!(isWhatsapp ? isWhatsappUrl(url) : isTrustedUrl(url))) event.preventDefault();
     });
     contents.on('will-prevent-unload', (event) => {
+      if (isWhatsapp) {
+        event.preventDefault();
+        return;
+      }
       const choice = dialog.showMessageBoxSync(BrowserWindow.fromWebContents(contents), {
         type: 'warning',
         message: 'Leave without saving?',
@@ -121,16 +128,23 @@ function start() {
     },
   });
   const outbox = createOutbox({ directory: path.join(app.getPath('userData'), 'outbox'), showInFolder: (file) => shell.showItemInFolder(file) });
+  const linkedFile = path.join(app.getPath('userData'), 'whatsapp-linked');
+  const whatsappWeb = createWhatsappWeb({
+    getSession: (partition) => session.fromPartition(partition),
+    createView: (webPreferences) => new WebContentsView({ webPreferences }),
+    getWindow: () => mainWindow,
+    // Kept outside the ledger, because a backup opened on another computer is not linked there.
+    linkedMark: {
+      get: () => fs.existsSync(linkedFile),
+      set: (linked) => (linked ? fs.writeFileSync(linkedFile, '') : fs.rmSync(linkedFile, { force: true })),
+    },
+  });
   const whatsapp = createWhatsapp({
     ledger,
     config,
     bills,
     outbox,
-    desktop: {
-      hasApp: (url) => Boolean(app.getApplicationNameForProtocol(url)),
-      openUrl: (url) => shell.openExternal(url),
-      copyText: (text) => clipboard.writeText(text),
-    },
+    web: whatsappWeb,
   });
   registerIpc(
     {
@@ -139,6 +153,7 @@ function start() {
       accounts: createAccountsFiles({ ledger, getWindow: () => mainWindow }),
       files: createFiles({ ledger, databaseFile, getWindow: () => mainWindow }),
       whatsapp,
+      whatsappWeb,
       assistant,
       bills,
       design,

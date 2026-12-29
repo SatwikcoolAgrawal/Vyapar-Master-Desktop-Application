@@ -13,7 +13,7 @@ let directory;
 let ledger;
 let sale;
 let copy;
-let desktop;
+let web;
 let showInFolder;
 
 beforeEach(() => {
@@ -24,7 +24,7 @@ beforeEach(() => {
   sale = ledger.saveEntry(entrySchema.parse({ type: 'sale', partyId: party.id, items: [{ productId: product.id, quantity: 1, unitPricePaise: 10000 }], orderDate: '2026-01-10' }));
   copy = vi.fn(async () => {});
   showInFolder = vi.fn();
-  desktop = { hasApp: vi.fn(() => true), openUrl: vi.fn(async () => {}), copyText: vi.fn(async () => {}) };
+  web = { open: vi.fn(), paste: vi.fn(async () => {}) };
 });
 
 afterEach(() => {
@@ -33,51 +33,41 @@ afterEach(() => {
 });
 
 const outboxFolder = () => path.join(directory, 'outbox');
-const create = (platform = 'darwin') => {
+const create = () => {
   const outbox = createOutbox({ directory: outboxFolder(), showInFolder, copy });
   const config = { getPublic: () => ({ businessName: 'Shree Stores', countryCode: '91', whatsappUrl: '' }), getSecret: () => '' };
   const bills = { render: vi.fn(async () => ({ fileName: 'Bill-1.pdf', data: Buffer.from('%PDF-test') })) };
-  return createWhatsapp({ ledger, config, bills, outbox, desktop, platform });
+  return createWhatsapp({ ledger, config, bills, outbox, web });
 };
 const message = (change) => ({ entryId: sale.id, kind: 'bill', text: 'Total: ₹100 & more\nThank you #1', attachBill: true, ...change });
 
-test.each([
-  [true, 'whatsapp://send?phone=919876543210&text='],
-  [false, 'https://wa.me/919876543210?text='],
-])('the chat opens with the whole message filled in (app installed: %s)', async (hasApp, start) => {
-  desktop.hasApp.mockReturnValue(hasApp);
+test('the chat opens with the message, and the PDF is copied only when it is added', async () => {
   const whatsapp = create();
   expect(whatsapp.preview({ entryId: sale.id, kind: 'bill' }).direct).toBe(true);
-  expect(await whatsapp.open(message())).toEqual({ hasApp, textFilled: true, pdf: 'copied' });
-  const [url] = desktop.openUrl.mock.calls[0];
-  expect(url.startsWith(start)).toBe(true);
-  expect(new URL(url).searchParams.get('text')).toBe(message().text);
+  await whatsapp.open(message());
+  expect(web.open).toHaveBeenCalledWith({ number: '919876543210', text: message().text, pdf: { fileName: 'Bill-1.pdf', data: Buffer.from('%PDF-test') } });
+  expect(copy).not.toHaveBeenCalled();
+  expect(await whatsapp.addPdf()).toEqual({ added: true });
   const file = path.join(outboxFolder(), 'Bill-1.pdf');
   expect(copy).toHaveBeenCalledWith(file);
   expect(readFileSync(file, 'utf8')).toBe('%PDF-test');
-  whatsapp.showPdf();
-  expect(showInFolder).toHaveBeenCalledWith(file);
+  expect(web.paste).toHaveBeenCalledOnce();
 });
 
-test('a message too long for a Windows address is copied instead, and the PDF is left to drag', async () => {
-  const text = 'नमस्ते '.repeat(60);
-  expect(await create('win32').open(message({ text }))).toEqual({ hasApp: true, textFilled: false, pdf: 'saved' });
-  expect(desktop.copyText).toHaveBeenCalledWith(text);
-  expect(copy).not.toHaveBeenCalled();
-  expect(desktop.openUrl).toHaveBeenCalledWith('whatsapp://send?phone=919876543210');
-  expect((await create('darwin').open(message({ text }))).textFilled).toBe(true);
-});
-
-test('a PDF that cannot be copied can still be shown', async () => {
+test('a PDF that cannot be copied is shown in its folder, and nothing is pasted', async () => {
   copy.mockRejectedValue(new Error('no clipboard'));
-  expect((await create().open(message())).pdf).toBe('saved');
+  const whatsapp = create();
+  await whatsapp.open(message());
+  expect(await whatsapp.addPdf()).toEqual({ added: false });
+  expect(showInFolder).toHaveBeenCalledWith(path.join(outboxFolder(), 'Bill-1.pdf'));
+  expect(web.paste).not.toHaveBeenCalled();
 });
 
 test('only the PDF in use stays on the disk', async () => {
   const whatsapp = create();
   await whatsapp.open(message());
   expect(readdirSync(outboxFolder())).toEqual(['Bill-1.pdf']);
-  expect((await whatsapp.open(message({ attachBill: false }))).pdf).toBe(null);
+  await whatsapp.open(message({ attachBill: false }));
   expect(existsSync(outboxFolder())).toBe(false);
-  expect(() => whatsapp.showPdf()).toThrow(/not ready any more/);
+  await expect(whatsapp.addPdf()).rejects.toThrow(/not ready any more/);
 });

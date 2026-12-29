@@ -208,7 +208,7 @@ test('WhatsApp without a phone number says where to fix it, and needs no connect
   expect(screen.getByRole('button', { name: 'Open Ram Kumar' })).toBeTruthy();
   phone = '9876543210';
   fireEvent.click(screen.getByRole('button', { name: 'Send on WhatsApp' }));
-  expect(await screen.findByRole('button', { name: 'Open WhatsApp' })).toBeTruthy();
+  expect(await screen.findByRole('button', { name: 'Send' })).toBeTruthy();
 });
 
 test('a question from Home is asked once, and waits in the box while the assistant is missing', async () => {

@@ -28,7 +28,7 @@ Desktop ledger for a small trading business. Bills, GST, payments and accounts o
 2. Install it. The installers are not signed yet, so [check the file and allow it](docs/install.md) the first time.
 3. Enter your business details, and make your first bill with **New sale**.
 
-WhatsApp needs no setup. The assistant is optional, and you can add it later.
+To send on WhatsApp, scan a code once with your phone. The assistant is optional, and you can add it later.
 
 ## Guides
 

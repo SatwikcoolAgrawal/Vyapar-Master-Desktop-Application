@@ -26,9 +26,12 @@ const message = z.object({
   askReply: z.boolean(),
 });
 
+const length = z.number().min(0).max(20000);
+const area = z.strictObject({ x: length, y: length, width: length, height: length }).nullable();
+
 const gstAnswer = z.strictObject({ key: z.string().regex(/^(unit|zero|gap|series|unregistered|iff):.{1,80}$/), value: z.enum(ANSWERS) });
 
-const routes = ({ ledger, config, files, accounts, bills, design, whatsapp, assistant, learning, model, updates }) => ({
+const routes = ({ ledger, config, files, accounts, bills, design, whatsapp, whatsappWeb, assistant, learning, model, updates }) => ({
   'parties:list': [nothing, ledger.listParties],
   'parties:statement': [id, ledger.partyStatement],
   'parties:save': [party, ledger.saveParty],
@@ -76,7 +79,13 @@ const routes = ({ ledger, config, files, accounts, bills, design, whatsapp, assi
   'whatsapp:preview': [z.object({ entryId: id, kind: z.enum(['bill', 'reminder']) }), whatsapp.preview],
   'whatsapp:send': [message, whatsapp.send],
   'whatsapp:open': [message.omit({ askReply: true }), whatsapp.open],
-  'whatsapp:showPdf': [nothing, whatsapp.showPdf],
+  'whatsapp:addPdf': [nothing, whatsapp.addPdf],
+  'whatsapp:deliver': [nothing, whatsappWeb.send],
+  'whatsapp:link': [nothing, () => whatsappWeb.open()],
+  'whatsapp:page': [nothing, whatsappWeb.state],
+  'whatsapp:place': [area, whatsappWeb.place],
+  'whatsapp:isLinked': [nothing, whatsappWeb.isLinked],
+  'whatsapp:unlink': [nothing, whatsappWeb.unlink],
   'assistant:ask': [chat, assistant.ask],
   'assistant:prepare': [nothing, assistant.prepare],
   'learning:remember': [learnt, learning.remember],

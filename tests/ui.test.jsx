@@ -126,7 +126,7 @@ const emptyApi = () => ({
     save: vi.fn(async () => ({})),
   },
   model: { status: vi.fn(async () => ({ state: 'missing', totalBytes: 2e9, receivedBytes: 0 })) },
-  whatsapp: { status: vi.fn(async () => ({ configured: true, status: 'WORKING', message: '' })), preview: vi.fn(async () => preview), send: vi.fn(async () => ({})) },
+  whatsapp: { status: vi.fn(async () => ({ configured: true, status: 'WORKING', message: '' })), preview: vi.fn(async () => preview), send: vi.fn(async () => ({})), isLinked: vi.fn(async () => false) },
   assistant: { ask: vi.fn() },
   updates: { status: vi.fn(async () => ({ state: 'none' })), install: vi.fn(async () => {}), openPage: vi.fn(async () => {}) },
   app: { info: vi.fn(async () => ({ name: 'vyapar-master', version: '1.0.1' })) },
@@ -150,6 +150,13 @@ const type = (label, value) => fireEvent.change(screen.getByLabelText(label), { 
 
 beforeEach(() => {
   window.UserAPI = emptyApi();
+  // jsdom has no layout, so nothing in it changes size.
+  window.ResizeObserver ??= class {
+    constructor(changed) {
+      this.observe = changed;
+    }
+    disconnect() {}
+  };
   // jsdom has no modal dialogs.
   HTMLDialogElement.prototype.showModal ??= function showModal() {
     this.open = true;
@@ -711,30 +718,87 @@ test('a bill from the chat that is saved on the New bill page cannot be saved in
   await waitFor(() => expect(result.current.messages.at(-1).done).toBeTruthy());
 });
 
-test('without any setup, the message opens in the own WhatsApp of the owner', async () => {
-  const openChat = vi.fn(async () => ({ hasApp: false, textFilled: true, pdf: 'copied' }));
+const inApp = (page) =>
   Object.assign(window.UserAPI.whatsapp, {
     status: vi.fn(async () => ({ configured: false, status: null, message: '' })),
     preview: vi.fn(async () => ({ ...preview, direct: true })),
-    open: openChat,
-    showPdf: vi.fn(async () => {}),
+    open: vi.fn(async () => {}),
+    page: vi.fn(async () => page),
+    deliver: vi.fn(async () => ({ sent: true })),
+    place: vi.fn(async () => {}),
+    addPdf: vi.fn(async () => ({ added: false })),
+    link: vi.fn(async () => {}),
+    isLinked: vi.fn(async () => false),
+    unlink: vi.fn(async () => {}),
   });
+
+const sendFromBill = async () => {
   open('/form/5');
   fireEvent.click(await screen.findByRole('button', { name: 'Send on WhatsApp' }));
-  const button = await screen.findByRole('button', { name: 'Open WhatsApp' });
-  await waitFor(() => expect(button.disabled).toBe(false));
-  expect(screen.queryByLabelText('Ask for a one-tap reply')).toBeNull();
+  const message = await screen.findByLabelText('Message');
+  await waitFor(() => expect(message.value).toBe('Bill No. 5'));
   type('Message', 'Namaste');
-  fireEvent.click(button);
-  expect(await screen.findByText('Now press Send in WhatsApp')).toBeTruthy();
-  expect(openChat.mock.calls).toEqual([[{ entryId: 5, kind: 'bill', text: 'Namaste', attachBill: true }]]);
-  expect(window.UserAPI.whatsapp.send).not.toHaveBeenCalled();
-  expect(screen.getByText(/to add the PDF/)).toBeTruthy();
-  expect(screen.getByText(/not installed on this computer/)).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: 'Show PDF' }));
-  await waitFor(() => expect(window.UserAPI.whatsapp.showPdf).toHaveBeenCalledWith());
+  fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+};
+
+test('without a gateway, one click sends, and the page of WhatsApp is never shown', async () => {
+  const whatsapp = inApp({ state: 'ready' });
+  let finish;
+  whatsapp.deliver.mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)));
+  await sendFromBill();
+  expect(await screen.findByText(/^Sending…/)).toBeTruthy();
+  await waitFor(() => expect(whatsapp.deliver).toHaveBeenCalled());
+  const dialog = screen.getByRole('dialog');
+  // Closed now, the owner would not know if the message went out.
+  expect(dialog.getAttribute('closedby')).toBe('none');
+  expect(screen.queryByRole('button', { name: 'Close' })).toBeNull();
+  finish({ sent: true });
+  expect(await screen.findByText(/^Sent to .* on WhatsApp$/)).toBeTruthy();
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(whatsapp.open.mock.calls).toEqual([[{ entryId: 5, kind: 'bill', text: 'Namaste', attachBill: true }]]);
+  expect(whatsapp.deliver).toHaveBeenCalledOnce();
+  expect(whatsapp.place.mock.calls).toEqual([[null]]);
+  expect(whatsapp.send).not.toHaveBeenCalled();
+});
+
+test('when WhatsApp stops halfway, the chat is shown with what is left to do', async () => {
+  const whatsapp = inApp({ state: 'ready' });
+  whatsapp.deliver.mockResolvedValue({ sent: false, left: 'pdf' });
+  await sendFromBill();
+  expect((await screen.findByRole('alert')).textContent).toContain('The message is sent, but the PDF is not');
+  expect(whatsapp.place).toHaveBeenLastCalledWith(expect.objectContaining({ width: expect.any(Number) }));
+  fireEvent.click(screen.getByRole('button', { name: 'Add PDF' }));
+  expect(await screen.findByText(/Drag the file into the chat/)).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Done' }));
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  // Otherwise WhatsApp would stay on top of the page.
+  expect(whatsapp.place).toHaveBeenLastCalledWith(null);
+  expect(whatsapp.deliver).toHaveBeenCalledOnce();
+});
+
+test('the linking box closes by itself once the phone is linked, and never shows the chats', async () => {
+  const whatsapp = inApp({ state: 'linking' });
+  open('/settings');
+  fireEvent.click(await screen.findByRole('button', { name: 'Link WhatsApp' }));
+  expect(await screen.findByText(/^Linking your phone/)).toBeTruthy();
+  whatsapp.page.mockResolvedValue({ state: 'ready' });
+  whatsapp.isLinked.mockResolvedValue(true);
+  expect(await screen.findByText('WhatsApp is linked')).toBeTruthy();
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(await screen.findByRole('button', { name: 'Unlink WhatsApp' })).toBeTruthy();
+  expect(whatsapp.deliver).not.toHaveBeenCalled();
+  expect(whatsapp.place.mock.calls).toEqual([[null]]);
+});
+
+test('WhatsApp is linked from Settings with a code, or on its own page for someone who cannot scan', async () => {
+  const whatsapp = inApp({ state: 'code', code: 'data:image/png;base64,AAAA' });
+  open('/settings');
+  fireEvent.click(await screen.findByRole('button', { name: 'Link WhatsApp' }));
+  expect((await screen.findByAltText(/Code to scan/)).src).toBe('data:image/png;base64,AAAA');
+  expect(whatsapp.place).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'I cannot scan the code' }));
+  await waitFor(() => expect(whatsapp.place).toHaveBeenCalled());
+  expect(screen.queryByAltText(/Code to scan/)).toBeNull();
 });
 
 test('a WhatsApp gateway that does not work is said before a message is written', async () => {

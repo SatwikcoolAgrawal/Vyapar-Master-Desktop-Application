@@ -30,6 +30,7 @@ function createOutbox({ directory, showInFolder, copy = COPY[process.platform] }
   }
 
   async function copyFile() {
+    if (!current) throw new Error('This PDF is not ready any more. Click Send on WhatsApp again.');
     if (!copy) return false;
     try {
       await copy(current);
@@ -40,10 +41,7 @@ function createOutbox({ directory, showInFolder, copy = COPY[process.platform] }
     }
   }
 
-  function show() {
-    if (!current) throw new Error('This PDF is not ready any more. Click Send on WhatsApp again.');
-    showInFolder(current);
-  }
+  const show = () => showInFolder(current);
 
   clear();
   return { put, copyFile, show, clear };

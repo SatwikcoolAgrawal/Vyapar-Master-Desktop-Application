@@ -2,6 +2,7 @@ import { useId, useState } from 'react';
 import { useToast } from '../../components/Toast';
 import { Button, Field, FormError, LinkButton, Loadable, Loading, Modal } from '../../components/ui';
 import { useAction } from '../../components/useAction';
+import WhatsappChat from '../../components/WhatsappChat';
 import { useApi } from '../../lib/useApi';
 import { whatsappProblem } from '../../lib/whatsapp';
 
@@ -47,41 +48,6 @@ function PollPreview({ poll }) {
   );
 }
 
-const PASTE = navigator.userAgent.includes('Mac') ? '⌘ V' : 'Ctrl + V';
-
-function FinishInWhatsapp({ partyName, opened, again, onClose }) {
-  const { run, busy, error } = useAction(() => window.UserAPI.whatsapp.showPdf());
-  return (
-    <Modal key="finish" title="Now press Send in WhatsApp" onClose={onClose}>
-      <div className="space-y-4 text-sm">
-        <p className="text-ink-soft">WhatsApp opens at the chat with {partyName}. Nothing is sent until you press Send there.</p>
-        <ol className="list-decimal space-y-2 pl-5">
-          <li>{opened.textFilled ? 'Read the message and press Send.' : `Click the message box, press ${PASTE} to paste the message, and press Send.`}</li>
-          {opened.pdf === 'copied' && <li>Press {PASTE} in the same chat to add the PDF, and press Send again.</li>}
-          {opened.pdf === 'saved' && <li>Click Show PDF below, drag the file into the chat, and press Send again.</li>}
-        </ol>
-        {!opened.hasApp && (
-          <p className="border-l-2 border-rule-strong bg-wash px-3 py-2 text-ink-soft">
-            WhatsApp is not installed on this computer, so your browser opens. Choose WhatsApp Web there. The first time, scan the code it shows with WhatsApp on your phone, under Linked devices.
-          </p>
-        )}
-        <FormError error={error ?? again.error} />
-        <div className="flex flex-wrap justify-end gap-2">
-          {opened.pdf && (
-            <Button variant="secondary" disabled={busy} onClick={run}>
-              Show PDF
-            </Button>
-          )}
-          <Button variant="secondary" disabled={again.busy} onClick={again.run}>
-            Open WhatsApp again
-          </Button>
-          <Button onClick={onClose}>Done</Button>
-        </div>
-      </div>
-    </Modal>
-  );
-}
-
 export default function WhatsappModal({ entry, firstKind = 'bill', onClose }) {
   const toast = useToast();
   const [kind, setKind] = useState(firstKind);
@@ -89,7 +55,7 @@ export default function WhatsappModal({ entry, firstKind = 'bill', onClose }) {
   const [attachBill, setAttachBill] = useState(true);
   const [askReply, setAskReply] = useState(true);
   const [warning, setWarning] = useState(null);
-  const [opened, setOpened] = useState(null);
+  const [opened, setOpened] = useState(false);
   const problem = useApi(() => whatsappProblem(entry));
   const preview = useApi(() => window.UserAPI.whatsapp.preview({ entryId: entry.id, kind }), [kind]);
   const text = edited ?? preview.data?.text ?? '';
@@ -97,9 +63,10 @@ export default function WhatsappModal({ entry, firstKind = 'bill', onClose }) {
 
   const direct = preview.data?.direct;
 
-  const action = useAction(async () => {
+  const { run, busy, error } = useAction(async () => {
     if (direct) {
-      setOpened(await window.UserAPI.whatsapp.open({ entryId: entry.id, kind, text, attachBill }));
+      await window.UserAPI.whatsapp.open({ entryId: entry.id, kind, text, attachBill });
+      setOpened(true);
       return;
     }
     const sent = await window.UserAPI.whatsapp.send({ entryId: entry.id, kind, text, attachBill, askReply });
@@ -111,9 +78,7 @@ export default function WhatsappModal({ entry, firstKind = 'bill', onClose }) {
     onClose();
   });
 
-  const { run, busy, error } = action;
-
-  if (opened) return <FinishInWhatsapp partyName={entry.partyName} opened={opened} again={action} onClose={onClose} />;
+  if (opened) return <WhatsappChat partyName={entry.partyName} hasPdf={attachBill} onOpen={run} onClose={onClose} />;
 
   if (warning) {
     return (
@@ -210,7 +175,7 @@ export default function WhatsappModal({ entry, firstKind = 'bill', onClose }) {
             Cancel
           </Button>
           <Button disabled={busy || !ready} onClick={run}>
-            {direct ? (busy ? 'Opening…' : 'Open WhatsApp') : busy ? 'Sending…' : 'Send'}
+            {busy ? 'Sending…' : 'Send'}
           </Button>
         </div>
       </div>

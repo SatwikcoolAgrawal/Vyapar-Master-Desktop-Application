@@ -4,6 +4,7 @@ import Learnt from '../components/Learnt';
 import { useToast } from '../components/Toast';
 import { Button, Card, ConfirmModal, Field, FormError, Loadable, PageHeader } from '../components/ui';
 import UnsavedGuard from '../components/UnsavedGuard';
+import WhatsappChat from '../components/WhatsappChat';
 import { useAction } from '../components/useAction';
 import { TEXT_SIZES, applyTextSize } from '../lib/textSize';
 import { useApi } from '../lib/useApi';
@@ -115,6 +116,57 @@ function ConnectionForm({ title, settings, urlField, nameField, keyField, test, 
 
 function Command({ children }) {
   return <code className="block select-all whitespace-pre-wrap break-words rounded bg-wash px-3 py-2 font-mono text-xs text-ink">{children}</code>;
+}
+
+function WhatsappLink() {
+  const toast = useToast();
+  const linked = useApi(() => window.UserAPI.whatsapp.isLinked());
+  const [dialog, setDialog] = useState(null);
+  const open = useAction(async () => {
+    await window.UserAPI.whatsapp.link();
+    setDialog('chat');
+  });
+  const unlink = useAction(async () => {
+    await window.UserAPI.whatsapp.unlink();
+    setDialog(null);
+    linked.reload();
+    toast.success('WhatsApp is removed from this computer');
+  });
+  const close = () => {
+    setDialog(null);
+    linked.reload();
+  };
+
+  return (
+    <>
+      <p className="text-sm text-ink-soft">
+        {linked.data ? 'Your WhatsApp is linked. Open a bill and click Send on WhatsApp.' : 'Link your WhatsApp once by scanning a code with your phone. Then send bills and reminders from this app.'}
+      </p>
+      <div className="mt-3 flex flex-wrap gap-2">
+        {linked.data ? (
+          <Button key="unlink" variant="secondary" onClick={() => setDialog('unlink')}>
+            Unlink WhatsApp
+          </Button>
+        ) : (
+          <Button key="link" disabled={open.busy} onClick={open.run}>
+            Link WhatsApp
+          </Button>
+        )}
+      </div>
+      <FormError error={open.error ?? unlink.error} />
+      {dialog === 'chat' && <WhatsappChat onOpen={open.run} onClose={close} />}
+      {dialog === 'unlink' && (
+        <ConfirmModal
+          title="Unlink WhatsApp?"
+          message="Your chats are removed from this computer and stay on your phone. Also remove this computer on your phone, under Linked devices."
+          confirmLabel="Unlink"
+          busy={unlink.busy}
+          onConfirm={unlink.run}
+          onClose={() => setDialog(null)}
+        />
+      )}
+    </>
+  );
 }
 
 function WhatsappForm({ settings, onUnsaved }) {
@@ -318,11 +370,9 @@ export default function Settings() {
             <div className="space-y-4">
               <AssistantCard settings={settings} onUnsaved={setServerUnsaved} />
               <Card title="WhatsApp">
-                <p className="text-sm text-ink-soft">
-                  Nothing to set up. Open a bill and click Send on WhatsApp. Your own WhatsApp opens with the message ready, and you press Send.
-                </p>
+                <WhatsappLink />
                 <details open={Boolean(settings.whatsappUrl)} className="mt-4 border-t border-rule pt-3">
-                  <summary className="cursor-pointer text-sm font-medium text-ink">Advanced: send without opening WhatsApp</summary>
+                  <summary className="cursor-pointer text-sm font-medium text-ink">Advanced: use a WhatsApp gateway</summary>
                   <p className="mb-4 mt-2 text-sm text-ink-soft">Most shops do not need this. It needs a computer person to run a WhatsApp gateway.</p>
                   <WhatsappForm settings={settings} onUnsaved={setWhatsappUnsaved} />
                 </details>
