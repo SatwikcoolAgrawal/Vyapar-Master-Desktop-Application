@@ -176,6 +176,9 @@ const LEAST_ORDERS = { owed: 'least', top: 'least', entries: 'smallest' };
 const CUSTOMER = /\b(customers?|grahak)\b/i;
 const SUPPLIER = /\bsuppliers?\b/i;
 
+// "Payment ke liye message karo" is a reminder, not the bill.
+const ABOUT_DUES = /\b(payment|paisa|paise|dues?|baa?ki|udhaa?r)\b/i;
+
 const TOOK_AWAY = /\ble (gay[aei]|gai)\b/i;
 const NEWEST = /\b(last|latest|newest|recent|aakhri|akhri|abhi)\b/i;
 // "Send it" means the bill that was just shown or saved.
@@ -207,8 +210,8 @@ function directionOf(party, question) {
   if (!party) return undefined;
   const name = patternOf(party);
   const says = (pattern) => new RegExp(pattern, 'iu').test(question);
-  const received = says(`${name}\\s+(ne|paid|gave|sent)\\b`) || says(`${name}\\s+se\\b.*\\b(mil[aei]|aay[ae]|liy[ae])\\b`);
-  const paid = (says(`${name}\\s+ko\\b`) && !says('\\b(mujhe|hume|humko)\\b')) || (says('\\b(maine|humne)\\b') && says('\\b(diy[ae]|chuk[ae]|chukta|bhej[ae])\\b')) || says(`\\b(paid|gave|sent)\\s+(to\\s+)?${name}`);
+  const received = says(`${name}\\s+(ne|paid|gave|sent)\\b`) || says(`\\b(received|got|collected|took)\\b.*\\bfrom\\s+${name}`) || says(`${name}\\s+se\\b.*\\b(mil[aei]|aay[ae]|liy[ae])\\b`);
+  const paid = (says(`${name}\\s+ko\\b`) && !says('\\b(mujhe|hume|humko)\\b')) || (says('\\b(maine|humne)\\b') && says('\\b(diy[ae]|chuk[ae]|chukta|bhej[ae])\\b')) || says(`\\b(paid|gave|sent)\\s+(to\\s+)?${name}`) || says(`\\b(i|we)\\s+(have\\s+)?(paid|gave|given|sent)\\b.*\\bto\\s+${name}`);
   if (received === paid) return undefined;
   return received ? 'received' : 'paid';
 }
@@ -233,6 +236,7 @@ function correct(request, question, previous) {
     ...(['record_payment', 'payments'].includes(intent) && { direction: directionOf(party, question) ?? understood.direction }),
     // A bill that nobody named would be sent or printed instead of the right one.
     ...(/^last$/i.test(bill ?? '') && !NEWEST.test(question) && !THAT_ONE.test(question) && !wasJustMade && { bill: '' }),
+    ...(understood.action === 'send' && party && !bill && ABOUT_DUES.test(question) && !/\bbills?\b/i.test(question) && { action: 'remind' }),
     ...(numbers.includes(understood.date) && { date: '' }),
     // The full number is copied from the question, because a model can shorten it to another bill.
     ...(numbers.length === 1 && bill !== undefined && { bill: numbers[0] }),

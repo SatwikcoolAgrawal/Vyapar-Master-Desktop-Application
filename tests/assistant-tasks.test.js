@@ -305,3 +305,16 @@ test('money for the start of a longer name is not taken for that party without a
   expect(card).toBeUndefined();
   expect(choices.map(({ label }) => label)).toContain('Rajesh Kumar');
 });
+
+test('plain words for giving and getting money decide the direction', () => {
+  const direction = (question) => correct({ intent: 'record_payment', party: 'Mohan Lal', direction: 'neither' }, question).direction;
+  expect(direction('I gave 6000 cash to Mohan Lal for the sand')).toBe('paid');
+  expect(direction('we have paid 500 to Mohan Lal')).toBe('paid');
+  expect(direction('received 500 from Mohan Lal')).toBe('received');
+  expect(direction('Mohan Lal paid 500 to me')).toBe('received');
+});
+
+test('a price that the model put in the notes is pointed out', () => {
+  const { reply } = run('draft', { type: 'purchase', party: 'Mohan Lal', items: [item('cement', 80)], notes: '365 wala' }, 'Mohan Lal se 80 bori cement liya 365 wala');
+  expect(reply).toContain('365');
+});

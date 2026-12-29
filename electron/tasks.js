@@ -187,7 +187,7 @@ function createTasks({ listParties, listProducts, previewEntry, splitPayment }, 
     const used = new Set([
       ...items.flatMap(({ quantity, rate }) => [quantity, rate, Number((quantity * rate).toFixed(2))]),
       loading,
-      ...readNumbers([party, date, due, delivery, notes, ...items.map(({ product }) => product)].join(' ')),
+      ...readNumbers([party, date, due, input.deliveryLocation, input.notes, ...items.map(({ product }) => product)].join(' ')),
     ]);
     const similar = { party: saved ? [] : closeTo(parties, party).slice(0, MAX_CHOICES).map(only), items: drafted.map((line) => line.similar) };
     const card = { kind: 'bill', ...previewEntry(input), similar };
