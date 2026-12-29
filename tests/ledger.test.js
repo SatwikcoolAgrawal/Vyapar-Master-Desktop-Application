@@ -1,22 +1,24 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import Database from 'better-sqlite3';
+import { drizzle } from 'drizzle-orm/better-sqlite3';
+import { migrate } from 'drizzle-orm/better-sqlite3/migrator';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { openLedger } from '../models';
-import { entry as entrySchema, entryFilter } from '../models/validation';
+import { billTotals, financialYear, isGstin } from '../models/bill.mjs';
+import { entry as entrySchema, entryFilter, party as partySchema } from '../models/validation';
 
 let directory;
 let ledger;
 let party;
 let product;
 
-const entry = (values) =>
+const entry = ({ quantity = 2.5, unitPricePaise = 10010, ...values } = {}) =>
   entrySchema.parse({
     type: 'sale',
     partyId: party.id,
-    productId: product.id,
-    quantity: 2.5,
-    unitPricePaise: 10010,
+    items: [{ productId: product.id, quantity, unitPricePaise }],
     loadingChargePaise: 500,
     orderDate: '2026-01-10',
     ...values,
@@ -113,4 +115,95 @@ test('a bill with payments keeps its party and type, and a used product keeps it
   expect(ledger.saveEntry(entry({ id: saved.id, notes: 'ok' })).notes).toBe('ok');
   expect(() => ledger.saveProduct({ ...product, unit: 'bag' })).toThrow('unit cannot change');
   expect(ledger.saveProduct({ ...product, unitPricePaise: 5 }).unitPricePaise).toBe(5);
+});
+
+const GSTIN = { rajasthan: '08ABCDE1234F1Z', gujarat: '24ABCDE1234F1Z' };
+const withCheckDigit = (start) => [...'0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ'].map((digit) => start + digit).find(isGstin);
+
+test('GSTIN check digits', () => {
+  // The example number that the GST portal itself uses.
+  expect(isGstin('27AAPFU0939F1ZV')).toBe(true);
+  expect(isGstin('27AAPFU0939F1ZW')).toBe(false);
+  expect(isGstin('27AAPFU0993F1ZV')).toBe(false);
+  expect(isGstin('99AAPFU0939F1ZV')).toBe(false);
+  expect(partySchema.parse({ name: 'A', gstin: '27aapfu0939f1zv', state: '08' })).toMatchObject({ gstin: '27AAPFU0939F1ZV', state: '27' });
+  expect(() => partySchema.parse({ name: 'A', gstin: '27AAPFU0939F1ZW' })).toThrow('GSTIN is not valid');
+});
+
+test('loading is shared over the items and taxed with them, without losing a paisa', () => {
+  const items = [[1, 10000, 1800], [1, 10000, 500], [1, 10000, 0]].map(([quantity, unitPricePaise, gstRateBp]) => ({ quantity, unitPricePaise, gstRateBp }));
+  const { lines, taxPaise, totalPaise } = billTotals({ items, loadingChargePaise: 1000, interstate: false });
+  expect(lines.map((line) => line.taxablePaise)).toEqual([10333, 10334, 10333]);
+  expect(lines.map((line) => line.taxPaise)).toEqual([1860, 516, 0]);
+  expect(totalPaise).toBe(30000 + 1000 + taxPaise);
+  expect(billTotals({ items: [{ quantity: 1, unitPricePaise: 0, gstRateBp: 1800 }], loadingChargePaise: 1000, interstate: true })).toMatchObject({ taxPaise: 180, totalPaise: 1180 });
+});
+
+test('one bill holds several products, with CGST and SGST in the state and IGST outside it', () => {
+  const cement = ledger.saveProduct({ name: 'Cement', unit: 'bag', unitPricePaise: 40000, hsn: '2523', gstRateBp: 1800 });
+  const items = [{ productId: cement.id, quantity: 2, unitPricePaise: 40000, gstRateBp: 1800 }, { productId: product.id, quantity: 1, unitPricePaise: 10000 }];
+  expect(() => ledger.saveEntry(entry({ items }))).toThrow('Add your GSTIN');
+  ledger.saveSettings({ businessGstin: withCheckDigit(GSTIN.rajasthan) });
+  const local = ledger.saveEntry(entry({ items, loadingChargePaise: 0 }));
+  expect(local).toMatchObject({ billNo: '25-26/1', label: '25-26/1', productName: 'Cement + 1 more', interstate: false, taxPaise: 14400, totalPaise: 104400 });
+  expect(local.items.map((item) => item.hsn)).toEqual(['2523', '']);
+
+  const outside = ledger.saveParty(partySchema.parse({ name: 'Surat Traders', gstin: withCheckDigit(GSTIN.gujarat) }));
+  expect(ledger.saveEntry(entry({ items, partyId: outside.id, loadingChargePaise: 0 }))).toMatchObject({ interstate: true, taxPaise: 14400 });
+  const { gst, topProducts, totals } = ledger.analytics({ from: '2026-01-01', to: '2026-12-31' });
+  expect(gst).toEqual([
+    { type: 'sale', gstRateBp: 0, taxablePaise: 20000, igstPaise: 0, localTaxPaise: 0 },
+    { type: 'sale', gstRateBp: 1800, taxablePaise: 160000, igstPaise: 14400, localTaxPaise: 14400 },
+  ]);
+  expect(topProducts.reduce((sum, row) => sum + row.totalPaise, 0)).toBe(totals.salePaise);
+
+  // A later change to the product must not change a bill that was already given out.
+  ledger.saveProduct({ ...cement, hsn: '6810', gstRateBp: 500 });
+  expect(ledger.saveEntry(entry({ id: local.id, items, loadingChargePaise: 0 })).items[0]).toMatchObject({ hsn: '2523', gstRateBp: 1800 });
+  const find = (search) => ledger.listEntries(entryFilter.parse({ search })).rows.map((row) => row.id);
+  expect(find('feruza')).toContain(local.id);
+  expect(find('25-26/1')).toEqual([local.id]);
+  expect(ledger.removeEntry(local.id)).toBe(true);
+});
+
+test('sales are numbered in order within a financial year and never share a number', () => {
+  expect([financialYear('2026-03-31'), financialYear('2026-04-01'), financialYear('2000-01-01')]).toEqual(['25-26', '26-27', '99-00']);
+  const save = (values) => ledger.saveEntry(entry(values));
+  const first = save({ orderDate: '2026-04-02' });
+  expect([first.billNo, save({ orderDate: '2026-04-01' }).billNo, save({ orderDate: '2026-03-01' }).billNo]).toEqual(['26-27/1', '26-27/2', '25-26/1']);
+  expect(save({ orderDate: '2026-05-01', billNo: '26-27/40' }).billNo).toBe('26-27/40');
+  expect(save({ orderDate: '2026-05-01' }).billNo).toBe('26-27/41');
+  expect(() => save({ billNo: '26-27/1' })).toThrow('already has the bill number 26-27/1');
+  expect(() => save({ id: first.id, billNo: '26-27/2' })).toThrow('already has the bill number');
+  // Two suppliers can use the same number, and a purchase keeps our own number as its label.
+  const purchases = [save({ type: 'purchase', billNo: 'A-7' }), save({ type: 'purchase', billNo: 'A-7' }), save({ type: 'purchase' })];
+  expect(purchases.map((row) => [row.billNo, row.label])).toEqual([['A-7', `#${purchases[0].id}`], ['A-7', `#${purchases[1].id}`], ['', `#${purchases[2].id}`]]);
+});
+
+test('a ledger from before bills had items keeps every amount and payment', () => {
+  const old = path.join(directory, 'old.sqlite3');
+  const folder = path.join(directory, 'old-migrations');
+  cpSync('models/migrations', folder, { recursive: true });
+  const journal = JSON.parse(readFileSync(path.join(folder, 'meta/_journal.json'), 'utf8'));
+  writeFileSync(path.join(folder, 'meta/_journal.json'), JSON.stringify({ ...journal, entries: journal.entries.slice(0, 1) }));
+  const sqlite = new Database(old);
+  sqlite.pragma('foreign_keys = ON');
+  migrate(drizzle(sqlite), { migrationsFolder: folder });
+  sqlite.exec(`
+    insert into parties (id, name) values (4, 'Ram');
+    insert into products (id, name, unit) values (6, 'Cement', 'bag');
+    insert into entries (id, type, party_id, product_id, quantity, unit_price_paise, loading_charge_paise, total_paise, order_date) values (9, 'sale', 4, 6, 2.5, 10010, 500, 25525, '2026-01-10');
+    insert into payments (entry_id, amount_paise, paid_on) values (9, 5525, '2026-01-12');
+  `);
+  sqlite.close();
+  const upgraded = openLedger(old);
+  expect(upgraded.getEntry(9)).toMatchObject({
+    label: '#9', productName: 'Cement', totalPaise: 25525, paidPaise: 5525, balancePaise: 20000, payments: [{ amountPaise: 5525 }],
+    items: [{ productId: 6, quantity: 2.5, unitPricePaise: 10010, amountPaise: 25025, taxablePaise: 25525, taxPaise: 0 }],
+  });
+  const { id, partyId, items } = upgraded.getEntry(9);
+  const resaved = upgraded.saveEntry(entrySchema.parse({ id, type: 'sale', partyId, items, loadingChargePaise: 500, orderDate: '2026-01-10', notes: 'x' }));
+  expect(resaved).toMatchObject({ billNo: '', totalPaise: 25525, balancePaise: 20000 });
+  expect(() => upgraded.removeProduct(6)).toThrow('used in entries');
+  upgraded.close();
 });

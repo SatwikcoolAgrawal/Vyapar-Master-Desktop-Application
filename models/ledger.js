@@ -1,6 +1,6 @@
-const { and, asc, desc, eq, gte, lte, or, sql } = require('drizzle-orm');
-const { lineTotalPaise } = require('./money');
-const { entries, parties, payments, products, settings } = require('./schema');
+const { and, asc, desc, eq, gte, inArray, like, lte, or, sql } = require('drizzle-orm');
+const { billLabel, billTotals, financialYear, isInterstate } = require('./bill.mjs');
+const { entries, entryItems, parties, payments, products, settings } = require('./schema');
 
 // Drizzle drops table names in single-table selects, which would rebind entries.id to payments.id here.
 const paid = sql.raw('coalesce((select sum(payments.amount_paise) from payments where payments.entry_id = entries.id), 0)');
@@ -28,6 +28,8 @@ const statusOf = (row) => {
   return row.paidPaise > 0 ? 'partial' : 'unpaid';
 };
 
+const productLabel = ([first, ...more]) => (more.length ? `${first.productName} + ${more.length} more` : (first?.productName ?? ''));
+
 const escapeLike = (value) => value.replace(/[\\%_]/g, '\\$&');
 
 function translateConstraint(error, messages) {
@@ -44,12 +46,12 @@ function createLedger(db) {
     partyName: parties.name,
     partyPhone: parties.phone,
     partyAddress: parties.address,
-    productId: entries.productId,
-    productName: products.name,
-    unit: products.unit,
-    quantity: entries.quantity,
-    unitPricePaise: entries.unitPricePaise,
+    partyGstin: parties.gstin,
+    partyState: parties.state,
+    billNo: entries.billNo,
+    interstate: entries.interstate,
     loadingChargePaise: entries.loadingChargePaise,
+    taxPaise: entries.taxPaise,
     totalPaise: entries.totalPaise,
     orderDate: entries.orderDate,
     dueDate: entries.dueDate,
@@ -62,14 +64,34 @@ function createLedger(db) {
     balancePaise: balance.mapWith(Number).as('balance_paise'),
   };
 
-  const selectEntries = () =>
-    db
-      .select(entryColumns)
-      .from(entries)
-      .innerJoin(parties, eq(entries.partyId, parties.id))
-      .innerJoin(products, eq(entries.productId, products.id));
+  const selectEntries = () => db.select(entryColumns).from(entries).innerJoin(parties, eq(entries.partyId, parties.id));
 
-  const withStatus = (row) => ({ ...row, status: statusOf(row) });
+  function itemsByEntry(where) {
+    const rows = db
+      .select({
+        entryId: entryItems.entryId,
+        productId: entryItems.productId,
+        productName: products.name,
+        unit: products.unit,
+        hsn: entryItems.hsn,
+        quantity: entryItems.quantity,
+        unitPricePaise: entryItems.unitPricePaise,
+        gstRateBp: entryItems.gstRateBp,
+        amountPaise: entryItems.amountPaise,
+        taxablePaise: entryItems.taxablePaise,
+        taxPaise: entryItems.taxPaise,
+      })
+      .from(entryItems)
+      .innerJoin(products, eq(entryItems.productId, products.id))
+      .innerJoin(entries, eq(entryItems.entryId, entries.id))
+      .where(where)
+      .orderBy(asc(entryItems.id))
+      .all();
+    const items = Map.groupBy(rows, (row) => row.entryId);
+    return (id) => (items.get(id) ?? []).map(({ entryId, ...item }) => item);
+  }
+
+  const describe = (row, items) => ({ ...row, label: billLabel(row), items, productName: productLabel(items), status: statusOf(row) });
 
   function save(table, { id, ...values }, messages) {
     try {
@@ -95,7 +117,7 @@ function createLedger(db) {
     const row = selectEntries().where(eq(entries.id, id)).get();
     if (!row) throw new Error('This entry no longer exists');
     const history = db.select().from(payments).where(eq(payments.entryId, id)).orderBy(asc(payments.paidOn), asc(payments.id)).all();
-    return { ...withStatus(row), payments: history };
+    return { ...describe(row, itemsByEntry(eq(entries.id, id))(id)), payments: history };
   }
 
   function listEntries({ search = '', type, status, partyId, from, to, limit = 50, offset = 0 } = {}) {
@@ -109,7 +131,8 @@ function createLedger(db) {
       search
         ? or(
             sql`${parties.name} like ${pattern} escape '\\'`,
-            sql`${products.name} like ${pattern} escape '\\'`,
+            sql`exists (select 1 from entry_items join products on products.id = entry_items.product_id where entry_items.entry_id = entries.id and products.name like ${pattern} escape '\\')`,
+            sql`${entries.billNo} like ${pattern} escape '\\'`,
             sql`${entries.notes} like ${pattern} escape '\\'`,
             sql`cast(${entries.id} as text) = ${search.replace(/^#/, '')}`,
           )
@@ -126,28 +149,47 @@ function createLedger(db) {
       })
       .from(entries)
       .innerJoin(parties, eq(entries.partyId, parties.id))
-      .innerJoin(products, eq(entries.productId, products.id))
       .where(where)
       .get();
-    return { rows: rows.map(withStatus), ...summary };
+    const itemsOf = itemsByEntry(inArray(entries.id, rows.map((row) => row.id)));
+    return { rows: rows.map((row) => describe(row, itemsOf(row.id))), ...summary };
   }
 
-  function saveEntry(input) {
-    const totalPaise = lineTotalPaise(input.quantity, input.unitPricePaise) + input.loadingChargePaise;
-    return db.transaction((tx) => {
-      if (input.id) {
-        const { paidPaise } = tx
-          .select({ paidPaise: sql`coalesce(sum(${payments.amountPaise}), 0)`.mapWith(Number) })
-          .from(payments)
-          .where(eq(payments.entryId, input.id))
-          .get();
-        if (paidPaise > totalPaise) throw new Error('The new total is less than what has already been paid');
-        const current = getEntry(input.id);
-        if (paidPaise > 0 && (current.type !== input.type || current.partyId !== input.partyId)) {
+  function nextBillNo(orderDate) {
+    const prefix = `${financialYear(orderDate)}/`;
+    const used = db.select({ billNo: entries.billNo }).from(entries).where(and(eq(entries.type, 'sale'), like(entries.billNo, `${prefix}%`))).all();
+    const numbers = used.map(({ billNo }) => billNo.slice(prefix.length)).filter((rest) => /^\d+$/.test(rest));
+    return `${prefix}${Math.max(0, ...numbers) + 1}`;
+  }
+
+  function saveEntry({ items, ...input }) {
+    return db.transaction(() => {
+      const party = db.select().from(parties).where(eq(parties.id, input.partyId)).get();
+      const chosen = new Map(db.select().from(products).where(inArray(products.id, items.map((item) => item.productId))).all().map((row) => [row.id, row]));
+      if (!party || items.some((item) => !chosen.has(item.productId))) throw new Error('Choose a party and a product that exist');
+      const { businessGstin } = getSettings();
+      const interstate = isInterstate(businessGstin, party.state);
+      const { lines, taxPaise, totalPaise } = billTotals({ items, loadingChargePaise: input.loadingChargePaise, interstate });
+      if (input.type === 'sale' && !businessGstin && items.some((item) => item.gstRateBp)) {
+        throw new Error('Add your GSTIN in Business profile before you charge GST on a sale');
+      }
+      const current = input.id && getEntry(input.id);
+      if (current) {
+        if (current.paidPaise > totalPaise) throw new Error('The new total is less than what has already been paid');
+        if (current.paidPaise > 0 && (current.type !== input.type || current.partyId !== input.partyId)) {
           throw new Error('This bill has payments. Remove them before changing the party or switching between sale and purchase.');
         }
       }
-      const row = save(entries, { ...input, totalPaise }, { FOREIGNKEY: 'Choose a party and a product that exist' });
+      let { billNo } = input;
+      // An old bill without a number stays that way, because the party may already have it as "#12".
+      if (!billNo && input.type === 'sale') billNo = current?.type === 'sale' ? current.billNo : nextBillNo(input.orderDate);
+      const row = save(entries, { ...input, billNo, interstate, taxPaise, totalPaise }, { UNIQUE: `Another sale already has the bill number ${billNo}` });
+      db.delete(entryItems).where(eq(entryItems.entryId, row.id)).run();
+      const values = items.map(({ productId, quantity, unitPricePaise, gstRateBp }, index) => {
+        const { hsn } = current?.items.find((item) => item.productId === productId) ?? {};
+        return { entryId: row.id, productId, quantity, unitPricePaise, gstRateBp, hsn: hsn || chosen.get(productId).hsn, ...lines[index] };
+      });
+      db.insert(entryItems).values(values).run();
       return getEntry(row.id);
     });
   }
@@ -170,7 +212,7 @@ function createLedger(db) {
   function saveProduct(input) {
     const current = input.id && db.select().from(products).where(eq(products.id, input.id)).get();
     // Bills show the unit of their product, so changing it would rewrite the quantity on every old bill.
-    if (current && current.unit !== input.unit && db.select({ id: entries.id }).from(entries).where(eq(entries.productId, input.id)).limit(1).get()) {
+    if (current && current.unit !== input.unit && db.select({ id: entryItems.id }).from(entryItems).where(eq(entryItems.productId, input.id)).limit(1).get()) {
       throw new Error('This product is used in entries, so its unit cannot change. Add a new product instead.');
     }
     return save(products, input, { UNIQUE: 'A product with this name already exists' });
@@ -183,6 +225,8 @@ function createLedger(db) {
         name: parties.name,
         phone: parties.phone,
         address: parties.address,
+        gstin: parties.gstin,
+        state: parties.state,
         receivablePaise: total('sale', balance).mapWith(Number),
         payablePaise: total('purchase', balance).mapWith(Number),
         entryCount: sql`count(${entries.id})`.mapWith(Number),
@@ -196,25 +240,20 @@ function createLedger(db) {
   function partyStatement(id) {
     const party = listParties().find((row) => row.id === id);
     if (!party) throw new Error('This party no longer exists');
-    const bills = db
-      .select({
-        date: entries.orderDate,
-        entryId: entries.id,
-        type: entries.type,
-        productName: products.name,
-        totalPaise: entries.totalPaise,
-      })
+    const itemsOf = itemsByEntry(eq(entries.partyId, id));
+    const rows = db
+      .select({ id: entries.id, date: entries.orderDate, type: entries.type, billNo: entries.billNo, totalPaise: entries.totalPaise })
       .from(entries)
-      .innerJoin(products, eq(entries.productId, products.id))
       .where(eq(entries.partyId, id))
-      .all()
-      .map((row) => ({
-        date: row.date,
-        entryId: row.entryId,
-        kind: row.type,
-        description: row.productName,
-        amountPaise: row.type === 'sale' ? row.totalPaise : -row.totalPaise,
-      }));
+      .all();
+    const labels = new Map(rows.map((row) => [row.id, billLabel(row)]));
+    const bills = rows.map((row) => ({
+      date: row.date,
+      entryId: row.id,
+      kind: row.type,
+      description: productLabel(itemsOf(row.id)),
+      amountPaise: row.type === 'sale' ? row.totalPaise : -row.totalPaise,
+    }));
     const receipts = db
       .select({ date: payments.paidOn, entryId: entries.id, type: entries.type, method: payments.method, amountPaise: payments.amountPaise })
       .from(payments)
@@ -231,7 +270,7 @@ function createLedger(db) {
     let running = 0;
     const lines = [...bills, ...receipts]
       .sort((a, b) => a.date.localeCompare(b.date) || a.entryId - b.entryId || (a.kind === 'payment') - (b.kind === 'payment'))
-      .map((line) => ({ ...line, balancePaise: (running += line.amountPaise) }));
+      .map((line) => ({ ...line, label: labels.get(line.entryId), balancePaise: (running += line.amountPaise) }));
     return { party, lines };
   }
 
@@ -261,20 +300,51 @@ function createLedger(db) {
       .all();
   };
 
-  const topSales = ({ from, to }, table, foreignKey) =>
+  const salesBetween = ({ from, to }) => and(eq(entries.type, 'sale'), gte(entries.orderDate, from), lte(entries.orderDate, to));
+
+  const topParties = (range) =>
     db
-      .select({
-        id: table.id,
-        name: table.name,
-        totalPaise: sql`sum(${entries.totalPaise})`.mapWith(Number),
-      })
+      .select({ id: parties.id, name: parties.name, totalPaise: sql`sum(${entries.totalPaise})`.mapWith(Number) })
       .from(entries)
-      .innerJoin(table, eq(foreignKey, table.id))
-      .where(and(eq(entries.type, 'sale'), gte(entries.orderDate, from), lte(entries.orderDate, to)))
-      .groupBy(table.id)
+      .innerJoin(parties, eq(entries.partyId, parties.id))
+      .where(salesBetween(range))
+      .groupBy(parties.id)
       .orderBy(desc(sql`sum(${entries.totalPaise})`))
       .limit(5)
       .all();
+
+  // With its share of loading and its GST, so that all products together add up to the sales total.
+  const productSales = sql`sum(${entryItems.taxablePaise} + ${entryItems.taxPaise})`;
+  const topProducts = (range) =>
+    db
+      .select({ id: products.id, name: products.name, totalPaise: productSales.mapWith(Number) })
+      .from(entryItems)
+      .innerJoin(entries, eq(entryItems.entryId, entries.id))
+      .innerJoin(products, eq(entryItems.productId, products.id))
+      .where(salesBetween(range))
+      .groupBy(products.id)
+      .orderBy(desc(productSales))
+      .limit(5)
+      .all();
+
+  const gstBetween = ({ from, to }) => {
+    const tax = (interstate) => sql`coalesce(sum(case when ${entries.interstate} = ${interstate} then ${entryItems.taxPaise} else 0 end), 0)`.mapWith(Number);
+    return db
+      .select({
+        type: entries.type,
+        gstRateBp: entryItems.gstRateBp,
+        taxablePaise: sql`sum(${entryItems.taxablePaise})`.mapWith(Number),
+        igstPaise: tax(1),
+        // Half of this is CGST and the other half SGST.
+        localTaxPaise: tax(0),
+      })
+      .from(entryItems)
+      .innerJoin(entries, eq(entryItems.entryId, entries.id))
+      .where(and(gte(entries.orderDate, from), lte(entries.orderDate, to)))
+      .groupBy(entries.type, entryItems.gstRateBp)
+      .orderBy(asc(entries.type), asc(entryItems.gstRateBp))
+      .all();
+  };
 
   function dashboard() {
     const to = today();
@@ -300,8 +370,9 @@ function createLedger(db) {
   const analytics = (range) => ({
     totals: totalsBetween(range),
     monthly: seriesBetween(range, 7),
-    topProducts: topSales(range, products, entries.productId),
-    topParties: topSales(range, parties, entries.partyId),
+    topProducts: topProducts(range),
+    topParties: topParties(range),
+    gst: gstBetween(range),
   });
 
   const getSettings = () => Object.fromEntries(db.select().from(settings).all().map((row) => [row.key, row.value]));

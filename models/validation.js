@@ -1,4 +1,5 @@
 const { z } = require('zod');
+const { billTotals, GST_RATES_BP, isGstin, STATES } = require('./bill.mjs');
 
 const id = z.number().int().positive();
 const text = (max) => z.string().trim().max(max).default('');
@@ -15,13 +16,33 @@ const date = z.iso.date('Enter a valid date');
 const recordDate = date.refine((value) => value >= '2000-01-01' && value < '2100-01-01', 'Check the year in the date');
 const optionalDate = recordDate.nullish().transform((value) => value ?? null);
 
-const party = z.object({ id: id.optional(), name: name('Party name'), phone, address: text(300) });
+const gstin = z
+  .string()
+  .trim()
+  .toUpperCase()
+  .refine((value) => !value || isGstin(value), 'This GSTIN is not valid. Check it for a typing mistake.')
+  .default('');
+
+const party = z
+  .object({ id: id.optional(), name: name('Party name'), phone, address: text(300), gstin, state: z.enum(['', ...Object.keys(STATES)]).default('') })
+  .transform((value) => (value.gstin ? { ...value, state: value.gstin.slice(0, 2) } : value));
+
+const gstRateBp = z.number().refine((value) => GST_RATES_BP.includes(value), 'Choose a GST rate from the list').default(0);
 
 const product = z.object({
   id: id.optional(),
   name: name('Product name'),
   unit: z.string().trim().min(1).max(20).default('pcs'),
   unitPricePaise: paise,
+  hsn: z.string().trim().regex(/^(\d{4}|\d{6}|\d{8})?$/, 'An HSN code has 4, 6 or 8 digits').default(''),
+  gstRateBp,
+});
+
+const entryItem = z.object({
+  productId: id,
+  quantity: z.number().positive('Quantity must be more than zero').max(1e9),
+  unitPricePaise: paise,
+  gstRateBp,
 });
 
 const entry = z
@@ -29,9 +50,8 @@ const entry = z
     id: id.optional(),
     type: z.enum(['sale', 'purchase']),
     partyId: id,
-    productId: id,
-    quantity: z.number().positive('Quantity must be more than zero').max(1e9),
-    unitPricePaise: paise,
+    billNo: z.string().trim().regex(/^[\w/ -]{0,16}$/, 'A bill number has up to 16 letters, digits, / or -').default(''),
+    items: z.array(entryItem).min(1, 'Add at least one product').max(100),
     loadingChargePaise: paise.default(0),
     orderDate: recordDate,
     dueDate: optionalDate,
@@ -45,10 +65,7 @@ const entry = z
     message: 'Due date cannot be before the order date',
     path: ['dueDate'],
   })
-  .refine((value) => Number.isSafeInteger(Math.round(value.quantity * value.unitPricePaise)), {
-    message: 'Amount is too large',
-    path: ['quantity'],
-  });
+  .refine((value) => billTotals(value).totalPaise <= 1e14, { message: 'Amount is too large', path: ['items'] });
 
 const payment = z.object({
   entryId: id,
@@ -73,4 +90,4 @@ const entryFilter = z
 
 const range = z.object({ from: date, to: date });
 
-module.exports = { z, id, party, product, entry, payment, entryFilter, range };
+module.exports = { z, id, gstin, party, product, entry, payment, entryFilter, range };

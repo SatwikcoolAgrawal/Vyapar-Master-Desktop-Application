@@ -1,5 +1,5 @@
 const { safeStorage } = require('electron');
-const { z } = require('zod');
+const { z, gstin } = require('../models/validation');
 
 const PRIVATE_HOST = /^(localhost|127\.\d+\.\d+\.\d+|\[::1\]|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)$/;
 
@@ -24,6 +24,7 @@ const settingsInput = z
     businessName: text(120),
     businessPhone: text(20),
     businessAddress: text(300),
+    businessGstin: gstin.removeDefault(),
     countryCode: z.string().trim().regex(/^\d{1,3}$/, 'Country code must be digits, for example 91'),
     whatsappUrl: serviceUrl,
     whatsappSession: z.string().trim().regex(/^[\w-]{1,60}$/, 'Session name can use letters, digits, - and _'),
@@ -39,6 +40,7 @@ const defaults = {
   businessName: '',
   businessPhone: '',
   businessAddress: '',
+  businessGstin: '',
   countryCode: '91',
   whatsappUrl: '',
   whatsappSession: 'default',

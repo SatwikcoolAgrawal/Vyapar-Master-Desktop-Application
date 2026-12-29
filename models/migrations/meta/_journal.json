@@ -8,6 +8,20 @@
       "when": 1798484656760,
       "tag": "0000_init",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1798514312730,
+      "tag": "0001_bill_items",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1798514313439,
+      "tag": "0002_one_product_columns",
+      "breakpoints": true
     }
   ]
 }

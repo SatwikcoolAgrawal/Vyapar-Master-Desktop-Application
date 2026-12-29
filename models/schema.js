@@ -1,5 +1,5 @@
 const { sql } = require('drizzle-orm');
-const { check, index, integer, real, sqliteTable, text } = require('drizzle-orm/sqlite-core');
+const { check, index, integer, real, sqliteTable, text, uniqueIndex } = require('drizzle-orm/sqlite-core');
 
 // Money is stored as whole paise so sums never drift the way REAL rupees do.
 const id = () => integer('id').primaryKey({ autoIncrement: true });
@@ -10,6 +10,8 @@ const parties = sqliteTable('parties', {
   name: text('name').notNull().unique(),
   phone: text('phone').notNull().default(''),
   address: text('address').notNull().default(''),
+  gstin: text('gstin').notNull().default(''),
+  state: text('state').notNull().default(''),
   createdAt: createdAt(),
 });
 
@@ -18,6 +20,8 @@ const products = sqliteTable('products', {
   name: text('name').notNull().unique(),
   unit: text('unit').notNull().default('pcs'),
   unitPricePaise: integer('unit_price_paise').notNull().default(0),
+  hsn: text('hsn').notNull().default(''),
+  gstRateBp: integer('gst_rate_bp').notNull().default(0),
   createdAt: createdAt(),
 });
 
@@ -27,10 +31,10 @@ const entries = sqliteTable(
     id: id(),
     type: text('type', { enum: ['sale', 'purchase'] }).notNull(),
     partyId: integer('party_id').notNull().references(() => parties.id, { onDelete: 'restrict' }),
-    productId: integer('product_id').notNull().references(() => products.id, { onDelete: 'restrict' }),
-    quantity: real('quantity').notNull(),
-    unitPricePaise: integer('unit_price_paise').notNull(),
+    billNo: text('bill_no').notNull().default(''),
+    interstate: integer('interstate', { mode: 'boolean' }).notNull().default(false),
     loadingChargePaise: integer('loading_charge_paise').notNull().default(0),
+    taxPaise: integer('tax_paise').notNull().default(0),
     totalPaise: integer('total_paise').notNull(),
     orderDate: text('order_date').notNull(),
     dueDate: text('due_date'),
@@ -44,9 +48,30 @@ const entries = sqliteTable(
   (table) => [
     index('entries_order_date_idx').on(table.orderDate),
     index('entries_party_idx').on(table.partyId),
-    index('entries_product_idx').on(table.productId),
+    uniqueIndex('entries_sale_bill_no_idx').on(table.billNo).where(sql`type = 'sale' and bill_no <> ''`),
     check('entries_type_check', sql`${table.type} in ('sale', 'purchase')`),
-    check('entries_quantity_check', sql`${table.quantity} > 0`),
+  ],
+);
+
+// HSN code and GST rate are copied from the product, so a later change never rewrites an old bill.
+const entryItems = sqliteTable(
+  'entry_items',
+  {
+    id: id(),
+    entryId: integer('entry_id').notNull().references(() => entries.id, { onDelete: 'cascade' }),
+    productId: integer('product_id').notNull().references(() => products.id, { onDelete: 'restrict' }),
+    quantity: real('quantity').notNull(),
+    unitPricePaise: integer('unit_price_paise').notNull(),
+    hsn: text('hsn').notNull().default(''),
+    gstRateBp: integer('gst_rate_bp').notNull().default(0),
+    amountPaise: integer('amount_paise').notNull(),
+    taxablePaise: integer('taxable_paise').notNull(),
+    taxPaise: integer('tax_paise').notNull().default(0),
+  },
+  (table) => [
+    index('entry_items_entry_idx').on(table.entryId),
+    index('entry_items_product_idx').on(table.productId),
+    check('entry_items_quantity_check', sql`${table.quantity} > 0`),
   ],
 );
 
@@ -72,4 +97,4 @@ const settings = sqliteTable('settings', {
   value: text('value').notNull(),
 });
 
-module.exports = { parties, products, entries, payments, settings };
+module.exports = { parties, products, entries, entryItems, payments, settings };

@@ -8,10 +8,13 @@ const { createLedger } = require('./ledger');
 function openLedger(file) {
   const sqlite = new Database(file);
   sqlite.pragma('journal_mode = WAL');
-  sqlite.pragma('foreign_keys = ON');
   const db = drizzle(sqlite, { schema });
   try {
+    // Rebuilding a table drops the old one, which would delete the payments that point to it while keys are enforced.
+    sqlite.pragma('foreign_keys = OFF');
     migrate(db, { migrationsFolder: path.join(__dirname, 'migrations') });
+    if (sqlite.pragma('foreign_key_check').length) throw new Error('Some records point to missing records');
+    sqlite.pragma('foreign_keys = ON');
   } catch (error) {
     sqlite.close();
     throw error;
