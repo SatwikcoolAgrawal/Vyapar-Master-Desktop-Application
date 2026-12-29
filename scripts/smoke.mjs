@@ -1,12 +1,18 @@
-// Starts each packaged app that this computer can run and fails unless it opens its database, shows a page and has a working assistant engine.
+// Starts a packaged app and fails unless it opens its database, shows a page and has a working assistant engine.
+// Without a path it takes the app that electron-builder left in dist/. With --assistant <folder> it also downloads the model, or reuses the one in that folder, and asks a question.
+// With --dates it also types a date, which needs India as the region of this computer on macOS and Windows. Linux only looks at --lang.
 import { execFileSync, spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { parseArgs } from 'node:util';
 
-const dist = process.argv[2] ?? 'dist';
+const { MODEL } = createRequire(import.meta.url)('../electron/model.js');
+
 const PORT = 9339;
+const MINUTE = 60000;
 // The menu proves the page rendered, and the list proves it can read the database.
 const PAGE_WORKS = "Boolean(document.querySelector('nav a')) && UserAPI.parties.list().then(Array.isArray)";
 const LAYOUTS = {
@@ -19,37 +25,150 @@ const ENGINES = {
   win32: 'resources/engine/llama-server.exe',
   linux: 'resources/engine/llama-server',
 };
+const DEBTOR = 'Meera Textiles';
+const DEBT_PAISE = 4821735;
+const DEBT = '48,217.35';
 
-async function pageReady() {
+const { values: options, positionals } = parseArgs({ allowPositionals: true, options: { assistant: { type: 'string' }, dates: { type: 'boolean' } } });
+
+async function until(what, limitMs, attempt) {
+  const end = Date.now() + limitMs;
+  while (Date.now() < end) {
+    const result = await attempt();
+    if (result) return result;
+    await sleep(500);
+  }
+  throw new Error(`Gave up waiting for ${what}`);
+}
+
+async function connect() {
   const targets = await fetch(`http://127.0.0.1:${PORT}/json`).then((response) => response.json(), () => []);
   const page = targets.find(({ type }) => type === 'page');
-  if (!page) return false;
+  if (!page) return null;
   const socket = new WebSocket(page.webSocketDebuggerUrl);
-  const reply = new Promise((resolve) => {
-    socket.onmessage = ({ data }) => resolve(JSON.parse(data).result?.result?.value === true);
-    socket.onerror = () => resolve(false);
-    socket.onclose = () => resolve(false);
+  const waiting = new Map();
+  let lastId = 0;
+  socket.onmessage = ({ data }) => {
+    const { id, result, error } = JSON.parse(data);
+    waiting.get(id)?.({ result, error });
+    waiting.delete(id);
+  };
+  socket.onclose = () => waiting.forEach((settle) => settle({ error: { message: 'The app closed the connection' } }));
+  await new Promise((resolve, reject) => {
+    socket.onopen = resolve;
+    socket.onerror = () => reject(new Error('The app refused the connection'));
   });
-  socket.onopen = () => socket.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression: PAGE_WORKS, awaitPromise: true } }));
-  const works = await Promise.race([reply, sleep(3000, false)]);
-  socket.close();
-  return works;
+
+  async function send(method, params = {}) {
+    const id = ++lastId;
+    const { result, error } = await new Promise((resolve) => {
+      waiting.set(id, resolve);
+      socket.send(JSON.stringify({ id, method, params }));
+    });
+    if (error) throw new Error(`${method}: ${error.message}`);
+    return result;
+  }
+
+  async function evaluate(expression) {
+    const { result, exceptionDetails } = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
+    if (exceptionDetails) throw new Error(exceptionDetails.exception?.description ?? exceptionDetails.text);
+    return result.value;
+  }
+
+  const call = (method, input) => evaluate(`UserAPI.${method}(${input === undefined ? '' : JSON.stringify(input)})`);
+  return { send, evaluate, call };
 }
 
-const executable = path.join(dist, ...LAYOUTS[process.platform]);
-if (!existsSync(executable)) throw new Error(`${executable} is missing. Found: ${readdirSync(dist).join(', ')}`);
-execFileSync(path.join(path.dirname(executable), ENGINES[process.platform]), ['--version'], { stdio: 'inherit', timeout: 60000 });
+// React only notices a value that is set the way the browser sets it.
+const fill = (selector, position, value) => `(() => {
+  const box = document.querySelectorAll('${selector}')[${position}];
+  Object.getOwnPropertyDescriptor(Object.getPrototypeOf(box), 'value').set.call(box, '${value}');
+  box.dispatchEvent(new Event('${selector}' === 'form select' ? 'change' : 'input', { bubbles: true }));
+})()`;
+
+// Saved through the form, because the order of day and month in a date box depends on the computer.
+async function checkDates({ send, evaluate, call }, { partyId, productId }) {
+  await evaluate("document.querySelector('nav a[href=\"/form\"]').click()");
+  await until('the entry form', MINUTE, () => evaluate("document.querySelectorAll('form select').length === 2"));
+  await evaluate(fill('form select', 0, partyId));
+  await evaluate(fill('form select', 1, productId));
+  await evaluate(fill('form input[type=number]', 0, 7));
+  await send('Emulation.setFocusEmulationEnabled', { enabled: true });
+  const typed = "document.querySelector('form input[type=date]')";
+  const today = await evaluate(`${typed}.value`);
+  // Keys are lost while a window is still opening, so the first try can leave the date as it was.
+  await until('the typed date', MINUTE, async () => {
+    await evaluate(`${typed}.blur(); ${typed}.focus()`);
+    for (const key of '05042026') {
+      await send('Input.dispatchKeyEvent', { type: 'keyDown', key, text: key });
+      await send('Input.dispatchKeyEvent', { type: 'keyUp', key });
+    }
+    return (await evaluate(`${typed}.value`)) !== today;
+  });
+  await evaluate("document.querySelector('form').requestSubmit()");
+  const saved = await until('the entry to be saved', MINUTE, async () => (await call('entries.list')).rows.find(({ quantity }) => quantity === 7));
+  if (saved.orderDate !== '2026-04-05') throw new Error(`05/04/2026 typed in a date box was saved as ${saved.orderDate}, not as 5 April 2026`);
+  console.log('A typed date is saved as day, month, year');
+}
+
+async function seed({ call }) {
+  const party = await call('parties.save', { name: DEBTOR });
+  const product = await call('products.save', { name: 'Cotton cloth', unit: 'm', unitPricePaise: DEBT_PAISE });
+  const ids = { partyId: party.id, productId: product.id };
+  await call('entries.save', { type: 'sale', ...ids, quantity: 1, unitPricePaise: DEBT_PAISE, orderDate: '2026-01-10' });
+  return ids;
+}
+
+async function checkAssistant({ call }, modelFile) {
+  const cached = path.join(options.assistant, MODEL.file);
+  if (existsSync(cached)) {
+    // As an unfinished download, so the app still checks the hash itself.
+    mkdirSync(path.dirname(modelFile), { recursive: true });
+    copyFileSync(cached, `${modelFile}.part`);
+  }
+  await call('model.download');
+  await until('the model', 20 * MINUTE, async () => {
+    const { state, error } = await call('model.status');
+    if (error) throw new Error(`Model: ${error}`);
+    return state === 'ready';
+  });
+  if (!existsSync(cached)) {
+    mkdirSync(options.assistant, { recursive: true });
+    copyFileSync(modelFile, cached);
+  }
+
+  const asked = Date.now();
+  const answer = await call('assistant.ask', { messages: [{ role: 'user', content: `How much does ${DEBTOR} owe me?` }] });
+  console.log(`The assistant answered in ${Math.round((Date.now() - asked) / 1000)} s:`, JSON.stringify(answer));
+  if (!JSON.stringify(answer).includes(DEBT)) throw new Error(`The answer does not have the ledger figure ${DEBT}`);
+}
+
+const [folder, file] = LAYOUTS[process.platform];
+const executable = path.resolve(positionals[0] ?? path.join('dist', folder, file));
+if (!existsSync(executable)) throw new Error(`${executable} is missing. Found: ${readdirSync(path.dirname(path.dirname(executable))).join(', ')}`);
+execFileSync(path.join(path.dirname(executable), ENGINES[process.platform]), ['--version'], { stdio: 'inherit', timeout: MINUTE });
 
 const userData = mkdtempSync(path.join(tmpdir(), 'vyapar-smoke-'));
-const app = spawn(executable, [`--user-data-dir=${userData}`, `--remote-debugging-port=${PORT}`, ...(process.platform === 'linux' ? ['--no-sandbox'] : [])], { stdio: 'inherit' });
+// Only an installed app has the rights that the Linux sandbox needs.
+const sandbox = process.platform === 'linux' && !positionals[0] ? ['--no-sandbox'] : [];
+const app = spawn(executable, [`--user-data-dir=${userData}`, `--remote-debugging-port=${PORT}`, ...sandbox, '--lang=en-IN'], { stdio: 'inherit' });
 const exited = new Promise((resolve) => app.once('exit', resolve));
-let ready = false;
-for (let attempt = 0; attempt < 60 && !ready && app.exitCode === null; attempt += 1) {
-  await sleep(500);
-  ready = existsSync(path.join(userData, 'vyapar.sqlite3')) && (await pageReady());
+let page;
+try {
+  page = await until('the app to start', MINUTE, async () => {
+    if (app.exitCode !== null) throw new Error(`The app stopped with code ${app.exitCode}`);
+    const connection = existsSync(path.join(userData, 'vyapar.sqlite3')) && (await connect().catch(() => null));
+    return connection && (await connection.evaluate(PAGE_WORKS).catch(() => false)) && connection;
+  });
+  const ids = await seed(page);
+  if (options.assistant) await checkAssistant(page, path.join(userData, 'models', MODEL.file));
+  if (options.dates) await checkDates(page, ids);
+} finally {
+  // On Windows a kill gives the app no chance to stop its engine, which would keep the model file open.
+  if (process.platform === 'win32') page?.evaluate('window.close()').catch(() => {});
+  else app.kill();
+  if ((await Promise.race([exited, sleep(15000, 'still running', { ref: false })])) === 'still running') app.kill('SIGKILL');
+  await exited;
+  rmSync(userData, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 });
 }
-app.kill();
-await exited;
-rmSync(userData, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
-if (!ready) throw new Error('The packaged app did not start');
-console.log(`${executable} and its assistant engine start`);
+console.log(`${executable} works`);
