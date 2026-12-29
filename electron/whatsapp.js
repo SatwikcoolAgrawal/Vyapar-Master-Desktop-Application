@@ -97,12 +97,14 @@ const balanceLines = (entry) => [
   entry.balancePaise > 0 && entry.dueDate && `Due date: ${day(entry.dueDate)}`,
 ];
 
-const saleText = (entry, businessName) =>
+const payLine = (entry, { upiId }) => entry.balancePaise > 0 && upiId && `Pay by UPI: ${upiId}`;
+
+const saleText = (entry, businessName, business) =>
   joined([
     heading(entry, businessName),
     [`Dear ${plain(entry.partyName)}, here are your bill details.`],
     amountLines(entry),
-    balanceLines(entry),
+    [...balanceLines(entry), payLine(entry, business)],
     [entry.dispatchDate && `Dispatch date: ${day(entry.dispatchDate)}`],
     ['Thank you for your business.'],
   ]);
@@ -123,12 +125,13 @@ function purchaseText(entry, businessName) {
   ]);
 }
 
-const reminderText = (entry, businessName) =>
+const reminderText = (entry, businessName, business) =>
   joined([
     [businessName && `*${businessName}*`, '*Payment reminder*'],
     [
       `Dear ${plain(entry.partyName)}, *${money(entry.balancePaise)}* is pending on ${titleOf(entry)} dated ${day(entry.orderDate)}.`,
       entry.dueDate && `${entry.status === 'overdue' ? 'It was due on' : 'Due date:'} ${day(entry.dueDate)}`,
+      payLine(entry, business),
     ],
     ['Please arrange the payment. If you have already paid, please ignore this message.'],
     ['Thank you.'],
@@ -192,7 +195,7 @@ function createWhatsapp({ ledger, config, bills, timeoutMs = 30000 }) {
     requireBusinessName(business);
     return {
       to: `+${recipient(entry, business.countryCode)}`,
-      text: TEXTS[documentKind(entry, kind)](entry, plain(business.businessName)),
+      text: TEXTS[documentKind(entry, kind)](entry, plain(business.businessName), business),
       fileName: fileNameOf(entry),
       poll: pollFor(entry, kind),
     };

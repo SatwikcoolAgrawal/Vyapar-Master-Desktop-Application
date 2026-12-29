@@ -1,6 +1,7 @@
 import { Suspense, lazy } from 'react';
 import { Navigate } from 'react-router-dom';
 import Layout from '../layout';
+import Setup from '../pages/Setup';
 
 const About = lazy(() => import('../pages/About'));
 const Analytics = lazy(() => import('../pages/Analytics'));
@@ -15,15 +16,14 @@ const Settings = lazy(() => import('../pages/Settings'));
 const User = lazy(() => import('../pages/User'));
 
 export const routes = [
+  { path: '/', element: <Setup /> },
   {
-    path: '/',
     element: (
       <Suspense fallback={null}>
         <Layout />
       </Suspense>
     ),
     children: [
-      { index: true, element: <Navigate to="/dashboard" replace /> },
       { path: 'dashboard', element: <Dashboard /> },
       { path: 'form', element: <Form /> },
       { path: 'form/:id', element: <Form /> },

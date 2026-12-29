@@ -116,3 +116,11 @@ test('an old bill prints the details it was made with, not today\'s', () => {
   // A bill from before registration must not turn into a bill of supply.
   expect(billHtml(sale, { ...business, businessGstin: 'NEWGSTIN' })).toContain('<strong>Bill</strong>');
 });
+
+test('only an unpaid sale shows how to pay', () => {
+  const paying = { ...business, upiId: 'shree@bank', bankName: '<b>SBI</b>', bankAccount: '123456789012', bankIfsc: 'SBIN0001234' };
+  const html = billHtml(sale, paying);
+  expect(html).toContain('<p>UPI: shree@bank</p><p>&lt;b&gt;SBI&lt;/b&gt;, Account 123456789012, IFSC SBIN0001234</p>');
+  for (const entry of [{ ...sale, type: 'purchase' }, { ...sale, balancePaise: 0 }]) expect(billHtml(entry, paying)).not.toContain('Pay to');
+  expect(billHtml(sale, business)).not.toContain('Pay to');
+});

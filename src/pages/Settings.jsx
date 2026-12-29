@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ModelDownload, formatSize, useModel } from '../components/BuiltinModel';
+import RestoreBackup from '../components/RestoreBackup';
 import { useToast } from '../components/Toast';
 import { Button, Card, ConfirmModal, Field, FormError, Loadable, PageHeader } from '../components/ui';
 import UnsavedGuard from '../components/UnsavedGuard';
@@ -248,18 +249,10 @@ function AssistantCard({ settings, onUnsaved }) {
 
 function DataSettings() {
   const toast = useToast();
-  const [confirming, setConfirming] = useState(false);
   const backup = useAction(async () => {
     const { saved, path } = await window.UserAPI.files.backup();
     if (saved) toast.success(`Backup saved to ${path}`);
   }, toast.error);
-  const restore = useAction(async () => {
-    await window.UserAPI.files.restore();
-    setConfirming(false);
-  }, (error) => {
-    setConfirming(false);
-    toast.error(error);
-  });
 
   return (
     <Card title="Data">
@@ -267,23 +260,11 @@ function DataSettings() {
         A backup is one file with your whole ledger, including customer names and phone numbers, so keep it somewhere safe. Saved API keys only work on this computer.
       </p>
       <div className="mt-4 flex flex-wrap gap-2">
-        <Button disabled={backup.busy || restore.busy} onClick={backup.run}>
+        <Button disabled={backup.busy} onClick={backup.run}>
           {backup.busy ? 'Backing up…' : 'Back up ledger'}
         </Button>
-        <Button variant="secondary" disabled={backup.busy || restore.busy} onClick={() => setConfirming(true)}>
-          Restore from backup
-        </Button>
+        <RestoreBackup disabled={backup.busy} />
       </div>
-      {confirming && (
-        <ConfirmModal
-          title="Restore from a backup?"
-          message="The backup you choose replaces the current ledger, and the app restarts. Entries added after that backup was made will no longer be in the ledger."
-          confirmLabel={restore.busy ? 'Restoring…' : 'Choose backup'}
-          busy={restore.busy}
-          onConfirm={restore.run}
-          onClose={() => setConfirming(false)}
-        />
-      )}
     </Card>
   );
 }

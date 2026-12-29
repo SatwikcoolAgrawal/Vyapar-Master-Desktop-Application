@@ -85,6 +85,14 @@ test.each([
   expect(normalisePhone(phone, countryCode)).toBe(expected);
 });
 
+test('the UPI ID is on unpaid bills and reminders only', () => {
+  settings.upiId = 'shree@bank';
+  const text = (kind) => whatsapp.preview({ entryId: sale.id, kind }).text;
+  expect([text('bill'), text('reminder')].every((value) => value.includes('Pay by UPI: shree@bank'))).toBe(true);
+  ledger.addPayment({ entryId: sale.id, amountPaise: sale.totalPaise, paidOn: '2026-01-12', method: 'cash', note: '' });
+  expect(text('bill')).not.toContain('UPI');
+});
+
 test('bill and reminder carry the ledger figures', () => {
   ledger.addPayment({ entryId: sale.id, amountPaise: 5525, paidOn: '2026-01-12', method: 'cash', note: '' });
   const bill = whatsapp.preview({ entryId: sale.id, kind: 'bill' });
@@ -133,7 +141,16 @@ test('the longest possible message fits the caption limit', () => {
     items: Array(60).fill(line), loadingChargePaise: 1e13, dueDate: '2026-01-20', dispatchDate: '2026-01-20', deliveryLocation: 'd'.repeat(300), contactName: wide, contactPhone: '+91 98765 43210 1234', notes: 'secret',
   });
   ledger.addPayment({ entryId: order.id, amountPaise: 1e13, paidOn: '2026-01-12', method: 'cash', note: '' });
+  settings.upiId = `${'u'.repeat(45)}@bank`;
+  const bill = ledger.saveEntry(
+    entrySchema.parse({ type: 'sale', partyId: party.id, items: Array(60).fill({ ...line, gstRateBp: 0 }), loadingChargePaise: 1e13, dueDate: '2026-01-20', dispatchDate: '2026-01-20', orderDate: '2026-01-10', billNo: 'B'.repeat(16) }),
+  );
+  ledger.addPayment({ entryId: bill.id, amountPaise: 1e13, paidOn: '2026-01-12', method: 'cash', note: '' });
+  const sold = whatsapp.preview({ entryId: bill.id, kind: 'bill' }).text;
+  expect(sold).toContain(`Pay by UPI: ${settings.upiId}`);
+  expect(sold.length).toBeLessThanOrEqual(1000);
   const { text } = whatsapp.preview({ entryId: order.id, kind: 'bill' });
+  expect(text).not.toContain('UPI');
   expect(text.length).toBeLessThanOrEqual(1000);
   expect(text.isWellFormed()).toBe(true);
   expect(text).not.toContain('secret');

@@ -39,3 +39,16 @@ test.each([
 ])('service url %s allowed: %s', (aiUrl, allowed) => {
   expect(settingsInput.safeParse({ aiUrl }).success).toBe(allowed);
 });
+
+test.each([
+  [{ upiId: 'shree.stores@okaxis', bankAccount: '123456789012', bankIfsc: 'sbin0001234' }, true],
+  [{ upiId: '', bankAccount: '', bankIfsc: '' }, true],
+  [{ upiId: 'shree' }, false],
+  [{ upiId: 'a b@bank' }, false],
+  [{ bankAccount: '12AB' }, false],
+  [{ bankIfsc: 'SBIN1001234' }, false],
+])('payment details %o allowed: %s', (input, allowed) => {
+  const parsed = settingsInput.safeParse(input);
+  expect(parsed.success).toBe(allowed);
+  if (input.bankIfsc && allowed) expect(parsed.data.bankIfsc).toBe('SBIN0001234');
+});

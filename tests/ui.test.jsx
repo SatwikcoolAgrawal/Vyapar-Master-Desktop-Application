@@ -73,6 +73,11 @@ const emptyApi = () => ({
       businessGstin: '',
       businessState: '',
       gstScheme: 'regular',
+      upiId: '',
+      bankName: '',
+      bankAccount: '',
+      bankIfsc: '',
+      setup: '',
       countryCode: '91',
       whatsappUrl: '',
       whatsappSession: 'default',
@@ -83,6 +88,7 @@ const emptyApi = () => ({
     })),
     save: vi.fn(async () => ({})),
   },
+  model: { status: vi.fn(async () => ({ state: 'missing', totalBytes: 2e9, receivedBytes: 0 })) },
   whatsapp: { status: vi.fn(async () => ({})), preview: vi.fn(async () => preview), send: vi.fn(async () => ({})) },
   assistant: { ask: vi.fn() },
   app: { info: vi.fn(async () => ({ name: 'vyapar-master', version: '1.0.1' })) },
@@ -338,6 +344,10 @@ test('the business profile saves only its own keys', async () => {
       businessGstin: '',
       businessState: '',
       gstScheme: 'regular',
+      upiId: '',
+      bankName: '',
+      bankAccount: '',
+      bankIfsc: '',
     }),
   );
 });
@@ -460,4 +470,47 @@ test('a bill keeps its old details until the user asks for the current ones', as
   fireEvent.click(screen.getByRole('button', { name: 'Use current details' }));
   await waitFor(() => expect(window.UserAPI.entries.save).toHaveBeenCalledWith(expect.objectContaining({ id: 5, refreshDetails: true })));
   await waitFor(() => expect(screen.queryByRole('button', { name: 'Use current details' })).toBeNull());
+});
+
+test('the first start sets up the business step by step, then opens the ledger', async () => {
+  let saved = await window.UserAPI.settings.get();
+  const { save } = window.UserAPI.settings;
+  save.mockImplementation(async (input) => (saved = { ...saved, ...input }));
+  open('/');
+  await screen.findByRole('heading', { name: 'Set up your business' });
+  type(/^Business name/, 'Agrawal Traders');
+  fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+
+  await screen.findByRole('heading', { name: 'Are you registered for GST?' });
+  expect(save).toHaveBeenLastCalledWith(expect.objectContaining({ businessName: 'Agrawal Traders', setup: 'started' }));
+  expect(screen.queryByLabelText(/^GSTIN/)).toBeNull();
+  fireEvent.click(screen.getByRole('radio', { name: /^Composition/ }));
+  type(/^GSTIN/, 'bad');
+  save.mockRejectedValueOnce(new Error('This GSTIN is not valid'));
+  fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+  await screen.findByText('This GSTIN is not valid');
+  expect(screen.getByLabelText(/^GSTIN/).value).toBe('bad');
+  type(/^GSTIN/, '08ABCDE1234F1Z7');
+  fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+
+  await screen.findByRole('heading', { name: 'How do customers pay you?' });
+  expect(save).toHaveBeenLastCalledWith({ businessGstin: '08ABCDE1234F1Z7', gstScheme: 'composition', setup: 'started' });
+  type('UPI ID', 'shree@bank');
+  fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+  await screen.findByRole('heading', { name: 'Your ledger is ready' });
+  fireEvent.click(screen.getByRole('button', { name: 'Go to dashboard' }));
+  await screen.findByRole('heading', { name: 'Dashboard' });
+  expect(save).toHaveBeenLastCalledWith({ setup: 'done' });
+});
+
+test.each([
+  [{}, 'Set up your business'],
+  [{ setup: 'started', businessName: 'Shree' }, 'Set up your business'],
+  [{ setup: 'done' }, 'Dashboard'],
+  [{ businessName: 'Shree' }, 'Dashboard'],
+])('settings %o open on %s', async (change, heading) => {
+  const settings = await window.UserAPI.settings.get();
+  window.UserAPI.settings.get.mockResolvedValue({ ...settings, ...change });
+  open('/');
+  expect(await screen.findByRole('heading', { name: heading })).toBeTruthy();
 });

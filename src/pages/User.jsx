@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { ContactFields, PaymentFields } from '../components/BusinessFields';
 import { useToast } from '../components/Toast';
 import { Button, Card, Field, Loadable, PageHeader } from '../components/ui';
 import StateOptions from '../components/StateOptions';
@@ -24,21 +25,8 @@ function ProfileForm({ settings }) {
   return (
     <form onSubmit={submit} onChange={() => setUnsaved(true)} className="space-y-4">
       <UnsavedGuard when={unsaved} />
-      <Field label="Business name" name="businessName" maxLength={120} defaultValue={settings.businessName} />
-      <div className="grid grid-cols-[1fr_8rem] gap-4">
-        <Field label="Phone" name="businessPhone" type="tel" maxLength={20} defaultValue={settings.businessPhone} />
-        <Field
-          label="Country code"
-          name="countryCode"
-          inputMode="numeric"
-          required
-          pattern="[0-9]{1,3}"
-          title="1 to 3 digits, for example 91"
-          defaultValue={settings.countryCode}
-        />
-      </div>
-      <p className="text-xs text-ink-faint">The country code is added to party phone numbers saved without one, when you send WhatsApp messages.</p>
-      <Field label="Address" name="businessAddress" as="textarea" rows={3} maxLength={300} defaultValue={settings.businessAddress} />
+      <ContactFields settings={settings} />
+      <h2 className="border-t border-rule pt-5 text-lg font-semibold">GST</h2>
       <Field
         label="GSTIN"
         name="businessGstin"
@@ -57,6 +45,8 @@ function ProfileForm({ settings }) {
           <option value="composition">Composition</option>
         </Field>
       </div>
+      <h2 className="border-t border-rule pt-5 text-lg font-semibold">Getting paid</h2>
+      <PaymentFields settings={settings} />
       <div className="flex justify-end">
         <Button type="submit" disabled={busy}>
           Save profile
@@ -70,7 +60,7 @@ export default function User() {
   const request = useApi(() => window.UserAPI.settings.get());
   return (
     <div className="max-w-2xl">
-      <PageHeader title="Business profile" description="Your business name and contact details" />
+      <PageHeader title="Business profile" description="What your bills and messages say about you" />
       <Card>
         <Loadable request={request}>{(settings) => <ProfileForm settings={settings} />}</Loadable>
       </Card>

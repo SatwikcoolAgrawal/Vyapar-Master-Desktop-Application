@@ -78,6 +78,7 @@ const STYLE = `
   .items small { display: block; font-weight: 400; color: #444; }
   .tax { margin-top: 5mm; }
   .tax td { padding-top: 1.5mm; padding-bottom: 1.5mm; border-bottom: 0.5pt solid #ddd; }
+  .pay { margin-top: 4mm; break-inside: avoid; }
   .composition { padding-top: 3mm; font-weight: 600; }
   .sign { margin-top: 6mm; display: flex; justify-content: space-between; align-items: flex-end; gap: 12mm; break-inside: avoid; }
   .sign p:last-child { min-width: 60mm; text-align: right; }
@@ -121,6 +122,12 @@ function paymentsHtml({ type, payments }) {
 function balanceHtml({ balancePaise, dueDate }) {
   if (balancePaise <= 0) return '<div class="balance"><span>Balance due</span><strong>Paid in full</strong></div>';
   return `<div class="balance"><span>Balance due${dueDate ? ` by ${day(dueDate)}` : ''}</span><strong>${money(balancePaise)}</strong></div>`;
+}
+
+function payToHtml({ type, balancePaise }, { upiId, bankName, bankAccount, bankIfsc }) {
+  if (type !== 'sale' || balancePaise <= 0 || (!upiId && !bankAccount)) return '';
+  const bank = bankAccount && [bankName, `Account ${bankAccount}`, bankIfsc && `IFSC ${bankIfsc}`].filter(Boolean).join(', ');
+  return `<div class="pay">${block('Pay to', '', [upiId && `UPI: ${upiId}`, bank])}</div>`;
 }
 
 const stateOf = (code) => (STATES[code] ? `${STATES[code]} (${code})` : '');
@@ -199,6 +206,7 @@ ${itemsHtml(entry)}
 ${taxHtml(entry)}
 ${paymentsHtml(entry)}
 ${balanceHtml(entry)}
+${payToHtml(entry, business)}
 ${signatureHtml(entry, businessName)}
 </body>
 </html>`;
