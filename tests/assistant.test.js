@@ -26,9 +26,9 @@ const DEFAULTS = {
   owed: { direction: 'they_owe_me', party: '', order: 'most', limit: 0 },
   entries: { type: 'any', status: 'any', party: '', product: '', period: 'all', order: 'newest', limit: 0 },
   bill: {},
-  top: { type: 'sale', by: 'party', period: 'all', order: 'most', limit: 0 },
+  top: { type: 'sale', by: 'party', party: '', product: '', period: 'all', order: 'most', limit: 0 },
   payments: { direction: 'both', party: '', period: 'all' },
-  gst: { type: 'any', period: 'all' },
+  gst: { type: 'any', party: '', period: 'all' },
   draft: { type: 'sale', loading: 0, date: '', due: '', delivery: '', notes: '' },
   other: {},
 };
@@ -139,6 +139,40 @@ test('GST between states is shown as IGST, and within one as CGST and SGST', asy
   expect(facts[0].rows).toEqual([['IGST', '₹4,608.00'], ['CGST', '₹468.00'], ['SGST', '₹468.00']]);
 });
 
+test('a bill number is matched as typed, and never loses its front part', async () => {
+  const party = ledger.saveParty({ name: 'Zenith' });
+  const items = [{ productId: ledger.listProducts()[0].id, quantity: 1, unitPricePaise: 10000, gstRateBp: 0 }];
+  const save = (type, billNo) => ledger.saveEntry({ type, partyId: party.id, billNo, items, loadingChargePaise: 0, orderDate: '2026-12-20' });
+  save('sale', 'INV-7');
+  save('sale', 'A12');
+  const bought = save('purchase', 'KS/88');
+  const open = async (number, question) => (await answer('bill', { number }, question)).reply;
+  await expect(open('INV-7', 'bill inv-7')).resolves.toMatch(/^INV-7, sale to Zenith/);
+  await expect(open('a12', 'open bill a12')).resolves.toMatch(/^A12, sale to Zenith/);
+  await expect(open('KS/88', 'bill KS/88')).resolves.toMatch(new RegExp(`^#${bought.id}, purchase from Zenith`));
+  await expect(open('INV/26-27/5', 'bill INV/26-27/5')).resolves.toBe('There is no bill INV/26-27/5.');
+  await expect(open('26-27/5', 'bill INV/26-27/5')).resolves.toBe('There is no bill INV/26-27/5.');
+  await expect(open('11', 'bill no.11')).resolves.toMatch(/^(26-27\/11|#11|2 bills)/);
+});
+
+test('the largest sale of a product goes by that product, not by the whole bill', async () => {
+  const party = ledger.saveParty({ name: 'Zenith' });
+  const product = ledger.saveProduct({ name: 'Nails', unit: 'kg', unitPricePaise: 100 });
+  const other = ledger.listProducts().find(({ name }) => name === 'Cement');
+  const save = (nails, cement) => ledger.saveEntry({ type: 'sale', partyId: party.id, items: [[product, nails], [other, cement]].filter(([, quantity]) => quantity).map(([{ id }, quantity]) => ({ productId: id, quantity, unitPricePaise: 10000, gstRateBp: 0 })), loadingChargePaise: 0, orderDate: '2026-12-20' });
+  save(1, 500);
+  save(9, 0);
+  const { reply } = await answer('entries', { type: 'sale', product: 'Nails', order: 'largest', limit: 1 });
+  expect(reply).toContain('9 kg, ₹900.00 in 1 bill');
+});
+
+test('the top list and GST can be about one party or product', async () => {
+  await expect(answer('top', { by: 'product', party: 'Mohan Lal' })).resolves.toMatchObject({ reply: 'Top products by sales, Mohan Lal: Paint, ₹9,000.00.' });
+  await expect(answer('top', { by: 'party', product: 'Tiles' })).resolves.toMatchObject({ reply: expect.stringMatching(/^Top customers by sales, Tiles: /) });
+  await expect(answer('gst', { party: 'Ram Traders', type: 'sale' })).resolves.toMatchObject({ reply: expect.stringMatching(/^GST on sales, Ram Traders: ₹/) });
+  await expect(answer('top', { by: 'product', party: 'Suresh' })).resolves.toMatchObject({ reply: 'Which party do you mean: Suresh Agarwal, Suresh Patel?' });
+});
+
 test('payments are listed with their party and bill', async () => {
   const { facts } = await answer('payments', { direction: 'paid', period: 'this_month' });
   expect(facts).toEqual([{ title: 'Payments you made', rows: [['Krishna Steel, #21, 29 Dec 2026', '₹7,200.00'], ['Gupta Cement Agency, #12, 15 Dec 2026', '₹24,000.00']] }]);
@@ -151,19 +185,28 @@ test('a short bill number that fits several bills lists them', async () => {
   });
 });
 
-test('a phrase with one meaning decides who owes and who sold, whatever the model says', async () => {
-  const directionOf = async (question, direction) => JSON.parse((await answer('owed', { direction }, question)).request).direction;
-  await expect(directionOf('Whom do I owe?', 'they_owe_me')).resolves.toBe('i_owe_them');
-  await expect(directionOf('Who owes me?', 'i_owe_them')).resolves.toBe('they_owe_me');
-  await expect(directionOf('Sita ko kitna dena hai', 'they_owe_me')).resolves.toBe('i_owe_them');
-  await expect(directionOf('Ram ko mujhe kitna dena hai', 'they_owe_me')).resolves.toBe('they_owe_me');
+test('only "from me" overrules the model, because it always means a sale', async () => {
   const typeOf = async (question, type) => JSON.parse((await answer('entries', { type }, question)).request).type;
   await expect(typeOf('What did Ram Traders buy from me?', 'purchase')).resolves.toBe('sale');
+  await expect(typeOf('Mujhse sabse zyada kaun leta hai', 'purchase')).resolves.toBe('sale');
   await expect(typeOf('What did I buy from Ram?', 'purchase')).resolves.toBe('purchase');
-  await expect(typeOf('Mohan Lal ne mujhe kya becha', 'sale')).resolves.toBe('purchase');
+  await expect(typeOf('Mujhse poocho, maine Ram se kya kharida', 'purchase')).resolves.toBe('purchase');
 });
 
-test('an empty side is followed by the other one', async () => {
+test.each([
+  ['entries', { type: 'sale' }, 'How much did my shop sell this month?'],
+  ['entries', { type: 'purchase' }, 'What did my shop buy this month?'],
+  ['entries', { type: 'sale' }, 'Mujhe batao is mahine kitna becha'],
+  ['draft', { type: 'sale', party: 'Ram', items: [{ product: 'cement', quantity: 10, rate: 0 }] }, 'Mujhe draft bana do, Ram ko 10 cement becha'],
+  ['owed', { direction: 'they_owe_me' }, 'Mujhe kis kis ne paise dene hai?'],
+])('a request the model read right stays as it is: %s %j', async (intent, values, question) => {
+  const { request } = await answer(intent, values, question);
+  expect(JSON.parse(request)).toMatchObject(values);
+});
+
+test('for a named party the other side is shown as well', async () => {
+  const { reply: both } = await answer('entries', { type: 'purchase', party: 'Mohan Lal' }, 'What did Mohan Lal buy?');
+  expect(both).toBe('Purchases, Mohan Lal: ₹6,000.00 in 1 bill, ₹6,000.00 still to pay.\nSales, Mohan Lal: ₹16,200.00 in 2 bills, ₹10,000.00 still to come.');
   const { reply } = await answer('entries', { type: 'purchase', party: 'Ram Traders' }, 'Ram Traders bills');
   expect(reply).toBe('Purchases, Ram Traders: none.\nSales, Ram Traders: ₹46,000.00 in 2 bills, ₹16,000.00 still to come.');
 });
@@ -201,6 +244,11 @@ test('a draft never takes a longer name for a saved shorter one', async () => {
   expect(reply).toContain('Not saved in your ledger yet: Ram Kumar, Grey Cement. Similar names you have: Ram, Cement.');
 });
 
+test('a draft is dated yesterday when the model leaves out "kal"', async () => {
+  const { draft } = await answer('draft', { party: 'Ram', items: [{ product: 'cement', quantity: 2, rate: 0 }] }, 'kal Ram ko 2 cement becha');
+  expect(draft.orderDate).toBe('2026-12-28');
+});
+
 test('a draft leaves out what the user did not say, and asks for what is missing', async () => {
   const items = [{ product: 'cement', quantity: 2, rate: 999 }];
   const { draft } = await answer('draft', { party: 'Ram', items, loading: 70, due: '5 days', delivery: 'Mumbai', notes: 'urgent' }, 'sold 2 cement to Ram');
@@ -212,7 +260,7 @@ test('a draft leaves out what the user did not say, and asks for what is missing
     [{ party: 'Ram', items: [{ product: 'Cement', quantity: 12, rate: 0 }] }, 'How much Cement?'],
     [{ party: 'Ram', items, date: 'tomorrow' }, 'The date of a sale or purchase cannot be in the future.'],
   ];
-  for (const [values, expected] of missing) await expect(answer('draft', values, 'sold 2 to Ram')).resolves.toEqual({ reply: expected, request: expect.any(String) });
+  for (const [values, expected] of missing) await expect(answer('draft', values, 'sold 2 to Ram')).resolves.toEqual({ reply: expected, asked: true, request: expect.any(String) });
 });
 
 test.each([

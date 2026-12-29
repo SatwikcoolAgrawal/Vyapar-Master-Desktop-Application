@@ -19,6 +19,7 @@ test.each([
   [{ in: 'feb 2024' }, range('2024-02-01', '2024-02-29')],
   [{ in: '10 days' }, range('2026-12-20', '2026-12-29')],
   [{ in: '10 days ago' }, range('2026-12-19')],
+  [{ from: '10 days ago', to: 'today' }, range('2026-12-20', '2026-12-29')],
   [{ since: 'April' }, range('2026-04-01', '2026-12-29')],
   [{ from: '1 dec', to: '15 dec' }, range('2026-12-01', '2026-12-15')],
   [{ from: 'October', to: 'January' }, range('2025-10-01', '2026-01-31')],

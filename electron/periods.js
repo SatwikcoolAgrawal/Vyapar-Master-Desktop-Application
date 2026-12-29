@@ -98,6 +98,9 @@ function readDate(text, { ahead = false, now = new Date() } = {}) {
 function resolvePeriod(period, now = new Date()) {
   if (typeof period === 'string') return namedPeriod(period, now);
   const read = (text) => (text ? readDate(text, { now }) : {});
+  // "The last 10 days" is sometimes written as from "10 days ago" to "today", which would be 11 days.
+  const stretch = period.to === 'today' && /^(\d+ days) ago$/.exec(period.from)?.[1];
+  if (stretch) return resolvePeriod({ in: stretch }, now);
   const from = read(period.in ?? period.since ?? period.from);
   const to = read(period.in ?? period.to);
   if (!from || !to) return null;
