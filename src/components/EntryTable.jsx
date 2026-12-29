@@ -17,7 +17,7 @@ const COLUMNS = {
   party: { label: 'Party', className: 'min-w-24 break-words', render: ({ partyName }) => partyName },
   product: {
     label: 'Product',
-    className: 'min-w-40 break-words',
+    className: 'min-w-32 break-words',
     render: ({ productName, items }) => (
       <>
         {productName}

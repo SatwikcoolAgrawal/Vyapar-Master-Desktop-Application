@@ -67,20 +67,21 @@ const STYLE = `
   td.number { white-space: nowrap; }
   tr { break-inside: avoid; }
   .items th:first-child { width: 100%; }
-  .items td { padding-top: 3.5mm; padding-bottom: 3.5mm; border-bottom: 0.5pt solid #bbb; }
+  .items td { padding-top: 2.5mm; padding-bottom: 2.5mm; border-bottom: 0.5pt solid #bbb; }
   .items td:first-child { font-weight: 600; }
   .items small { display: block; font-weight: 400; color: #444; }
-  .tax { margin-top: 7mm; }
+  .tax { margin-top: 5mm; }
   .tax td { padding-top: 1.5mm; padding-bottom: 1.5mm; border-bottom: 0.5pt solid #ddd; }
-  .sign { margin-top: 12mm; display: flex; justify-content: space-between; align-items: flex-end; gap: 12mm; break-inside: avoid; }
-  .sign p:last-child { min-width: 60mm; border-top: 0.75pt solid #000; padding-top: 1.5mm; text-align: right; }
+  .sign { margin-top: 6mm; display: flex; justify-content: space-between; align-items: flex-end; gap: 12mm; break-inside: avoid; }
+  .sign p:last-child { min-width: 60mm; text-align: right; }
+  .sign span { display: block; margin-top: 10mm; }
   .summary { display: grid; grid-template-columns: 1fr 78mm; gap: 12mm; padding-top: 5mm; break-inside: avoid; }
   .totals { display: grid; grid-template-columns: auto auto; }
   .totals dd, .totals dt { padding: 0.5mm 0; }
   .totals .strong { font-size: 12pt; font-weight: 700; color: #000; border-top: 0.75pt solid #000; padding-top: 2mm; margin-top: 1mm; }
-  .payments { margin-top: 9mm; }
+  .payments { margin-top: 6mm; }
   .payments td { padding-top: 2mm; padding-bottom: 2mm; border-bottom: 0.5pt solid #ddd; }
-  .balance { display: flex; justify-content: space-between; align-items: baseline; gap: 8mm; margin-top: 9mm; padding: 3.5mm 0; border-top: 1.25pt solid #7E1621; border-bottom: 1.25pt solid #7E1621; break-inside: avoid; }
+  .balance { display: flex; justify-content: space-between; align-items: baseline; gap: 8mm; margin-top: 7mm; padding: 3mm 0; border-top: 1.25pt solid #7E1621; border-bottom: 1.25pt solid #7E1621; break-inside: avoid; }
   .balance span { font-size: 11.5pt; font-weight: 600; }
   .balance strong { font-size: 16pt; line-height: 1.2; white-space: nowrap; }
 `;
@@ -147,7 +148,7 @@ function taxHtml({ items, taxPaise, interstate }) {
 
 function signatureHtml({ type, taxPaise }, { businessName }) {
   if (type !== 'sale' || !taxPaise) return '';
-  return `<div class="sign"><p>Tax payable on reverse charge: No</p><p>For ${escapeHtml(businessName)}<br>Authorised signatory</p></div>`;
+  return `<div class="sign"><p>Tax payable on reverse charge: No</p><p>For ${escapeHtml(businessName)}<span>Authorised signatory</span></p></div>`;
 }
 
 // Notes are left out on purpose: they are the owner's private remarks and this document goes to the party.

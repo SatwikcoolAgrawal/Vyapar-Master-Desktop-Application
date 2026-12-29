@@ -76,9 +76,7 @@ export default function Sidebar() {
   return (
     <aside className={`on-cover flex shrink-0 flex-col bg-cover transition-[width] ${open ? 'w-56' : 'w-16'}`}>
       <div className={`flex shrink-0 items-center gap-3 pb-5 pt-3 ${open ? 'px-5' : 'px-3'}`}>
-        <span className="shrink-0 rounded-full bg-field p-1">
-          <img src={LogoIcon} alt="" className="h-8 w-8" />
-        </span>
+        <img src={LogoIcon} alt="" className="h-10 w-10 shrink-0" />
         {open && settings?.businessName && (
           <p title={settings.businessName} className="line-clamp-2 min-w-0 break-words text-base font-semibold leading-5 text-paper">
             {settings.businessName}
