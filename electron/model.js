@@ -30,15 +30,14 @@ const engineEnv = (extra) => ({
   ...extra,
 });
 
-const engineArguments = (modelFile) => [
+const engineArguments = (modelFile, extra) => [
   ...['--model', modelFile],
   ...['--host', '127.0.0.1', '--port', '0'],
   ...['--ctx-size', '8192', '--parallel', '1', '--cache-ram', '0'],
-  // A short think made the answers clearly more accurate in our trial questions.
-  ...['--reasoning', 'on', '--reasoning-budget', '200', '--reasoning-budget-message', ' Now I call the right tool or answer.', '--sleep-idle-seconds', '300'],
-  // Small models repeat themselves or drift from the figures without these limits.
-  ...['--temp', '0', '--repeat-penalty', '1.05', '--predict', '1024'],
+  ...['--reasoning', 'off', '--sleep-idle-seconds', '300'],
+  ...['--temp', '0', '--predict', '1024'],
   ...['--offline', '--no-ui', '--no-slots'],
+  ...extra,
 ];
 
 async function hashFile(file, signal) {
@@ -58,7 +57,7 @@ function commandOf(pid) {
 
 const sizeOf = (file) => fs.statSync(file, { throwIfNoEntry: false })?.size ?? 0;
 
-function createModel({ directory, model = MODEL, engine = findEngine(), stallMs = 60000, startMs = 180000 }) {
+function createModel({ directory, model = MODEL, engine = findEngine(), stallMs = 60000, startMs = 180000, extraArguments = [] }) {
   const modelFile = path.join(directory, model.file);
   const partFile = `${modelFile}.part`;
   const pidFile = path.join(directory, 'engine.pid');
@@ -201,7 +200,7 @@ function createModel({ directory, model = MODEL, engine = findEngine(), stallMs 
 
   function launch() {
     const key = randomBytes(32).toString('hex');
-    const started = spawn(engine, engineArguments(modelFile), { env: engineEnv({ LLAMA_API_KEY: key }), stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+    const started = spawn(engine, engineArguments(modelFile, extraArguments), { env: engineEnv({ LLAMA_API_KEY: key }), stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
     child = started;
     if (started.pid) fs.writeFileSync(pidFile, String(started.pid));
     // app.exit() during a restore skips the quit events, and the engine must not outlive the app.
