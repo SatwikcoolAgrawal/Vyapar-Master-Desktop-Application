@@ -50,6 +50,22 @@ test('payments move an entry from unpaid to paid and cannot exceed the balance',
   expect(ledger.removePayment(settled.payments[0].id)).toMatchObject({ paidPaise: 20000, status: 'partial' });
 });
 
+test('a payment from a party pays the oldest open bills first, all or nothing', () => {
+  const details = { partyId: party.id, type: 'sale', paidOn: '2026-01-12', method: 'upi', note: '' };
+  const newer = ledger.saveEntry(entry({ orderDate: '2026-01-09' }));
+  const older = ledger.saveEntry(entry({ orderDate: '2026-01-05' }));
+  ledger.saveEntry(entry({ type: 'purchase' }));
+  const parts = [{ entryId: older.id, label: older.label, amountPaise: 25525 }, { entryId: newer.id, label: newer.label, amountPaise: 4475 }];
+  expect(ledger.splitPayment({ ...details, amountPaise: 30000 })).toEqual(parts);
+  expect(ledger.getEntry(older.id).paidPaise).toBe(0);
+  expect(ledger.settle({ ...details, amountPaise: 30000 })).toEqual(parts);
+  expect(ledger.getEntry(older.id)).toMatchObject({ status: 'paid', payments: [{ method: 'upi', paidOn: '2026-01-12' }] });
+  expect(() => ledger.settle({ ...details, amountPaise: 21051 })).toThrow('more than what is due');
+  expect(ledger.getEntry(newer.id).balancePaise).toBe(21050);
+  expect(ledger.settle({ ...details, entryId: newer.id, amountPaise: 21050 })).toHaveLength(1);
+  expect(() => ledger.settle({ ...details, entryId: newer.id, amountPaise: 1 })).toThrow('more than what is due');
+});
+
 test('dashboard, party balances and statement agree', () => {
   const sale = ledger.saveEntry(entry({ dueDate: '2026-01-11' }));
   ledger.saveEntry(entry({ type: 'purchase', quantity: 1, loadingChargePaise: 0 }));
@@ -85,8 +101,8 @@ test('analytics groups by month and ranks sales only', () => {
 
 test('records in use cannot be deleted and duplicates are refused', () => {
   const saved = ledger.saveEntry(entry());
-  expect(() => ledger.removeParty(party.id)).toThrow('has entries');
-  expect(() => ledger.removeProduct(product.id)).toThrow('used in entries');
+  expect(() => ledger.removeParty(party.id)).toThrow('has bills');
+  expect(() => ledger.removeProduct(product.id)).toThrow('used in bills');
   expect(() => ledger.saveParty({ name: 'Ram 100%', phone: '', address: '' })).toThrow('already exists');
   expect(() => ledger.saveEntry(entry({ partyId: 999 }))).toThrow('that exist');
   pay(saved.id, 100);
@@ -215,7 +231,7 @@ test('a ledger from before bills had items keeps every amount and payment', () =
   expect(resaved).toMatchObject({ billNo: '', totalPaise: 25525, balancePaise: 20000 });
   expect(upgraded.getEntry(9)).toMatchObject({ outdated: false, issued: { partyName: 'Ram', businessName: 'Old Shop', businessGstin: '' } });
   expect(upgraded.saveEntry(entrySchema.parse({ type: 'purchase', partyId, items, orderDate: '2026-01-10' })).label).toBe('#51');
-  expect(() => upgraded.removeProduct(6)).toThrow('used in entries');
+  expect(() => upgraded.removeProduct(6)).toThrow('used in bills');
   upgraded.close();
 });
 

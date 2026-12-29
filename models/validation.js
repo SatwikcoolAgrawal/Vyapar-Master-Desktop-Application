@@ -79,6 +79,9 @@ const payment = z.object({
   note: text(300),
 });
 
+// A payment for a party, which the ledger divides over its open bills.
+const settlement = payment.extend({ partyId: id, type: z.enum(['sale', 'purchase']), entryId: id.optional() });
+
 const entryFilter = z
   .object({
     search: text(120),
@@ -94,4 +97,4 @@ const entryFilter = z
 
 const range = z.object({ from: date, to: date });
 
-module.exports = { z, id, gstin, state, party, product, entry, payment, entryFilter, range };
+module.exports = { z, id, gstin, state, party, product, entry, payment, settlement, entryFilter, range };

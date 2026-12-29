@@ -1,5 +1,5 @@
 const { app, ipcMain } = require('electron');
-const { z, id, party, product, entry, payment, entryFilter, range } = require('../models/validation');
+const { z, id, party, product, entry, payment, settlement, entryFilter, range } = require('../models/validation');
 const { settingsInput } = require('./config');
 const { look, suggestion } = require('./design');
 
@@ -33,6 +33,7 @@ const routes = ({ ledger, config, files, bills, design, whatsapp, assistant, mod
   'entries:save': [entry, ledger.saveEntry],
   'entries:remove': [id, ledger.removeEntry],
   'payments:add': [payment, ledger.addPayment],
+  'payments:settle': [settlement, ledger.settle],
   'payments:remove': [id, ledger.removePayment],
   'reports:dashboard': [nothing, ledger.dashboard],
   'reports:analytics': [range, ledger.analytics],

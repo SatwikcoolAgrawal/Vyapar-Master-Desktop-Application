@@ -4,7 +4,7 @@ const METHODS = {
   parties: ['list', 'statement', 'save', 'remove'],
   products: ['list', 'save', 'remove'],
   entries: ['list', 'get', 'save', 'remove'],
-  payments: ['add', 'remove'],
+  payments: ['add', 'settle', 'remove'],
   reports: ['dashboard', 'analytics'],
   files: ['exportCsv', 'backup', 'restore'],
   settings: ['get', 'save'],

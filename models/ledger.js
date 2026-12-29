@@ -121,7 +121,7 @@ function createLedger(db) {
 
   function getEntry(id) {
     const row = selectEntries().where(eq(entries.id, id)).get();
-    if (!row) throw new Error('This entry no longer exists');
+    if (!row) throw new Error('This bill no longer exists');
     const history = db.select().from(payments).where(eq(payments.entryId, id)).orderBy(asc(payments.paidOn), asc(payments.id)).all();
     const items = itemsByEntry(eq(entries.id, id))(id);
     const now = currentDetails(db.select().from(parties).where(eq(parties.id, row.partyId)).get());
@@ -229,6 +229,32 @@ function createLedger(db) {
     });
   }
 
+  // The oldest bills are paid first, unless one bill is named.
+  function splitPayment({ partyId, type, entryId, amountPaise }) {
+    const open = selectEntries()
+      .where(and(eq(entries.partyId, partyId), eq(entries.type, type), entryId && eq(entries.id, entryId), statusFilters.pending()))
+      .orderBy(asc(entries.orderDate), asc(entries.id))
+      .all();
+    let left = amountPaise;
+    const parts = [];
+    for (const row of open) {
+      if (!left) break;
+      const part = Math.min(left, row.balancePaise);
+      parts.push({ entryId: row.id, label: billLabel(row), amountPaise: part });
+      left -= part;
+    }
+    if (left) throw new Error('The amount is more than what is due');
+    return parts;
+  }
+
+  function settle({ paidOn, method, note, ...input }) {
+    return db.transaction(() => {
+      const parts = splitPayment(input);
+      db.insert(payments).values(parts.map(({ entryId, amountPaise }) => ({ entryId, amountPaise, paidOn, method, note }))).run();
+      return parts;
+    });
+  }
+
   function removePayment(id) {
     const row = db.delete(payments).where(eq(payments.id, id)).returning().get();
     if (!row) throw new Error('This payment no longer exists');
@@ -239,7 +265,7 @@ function createLedger(db) {
     const current = input.id && db.select().from(products).where(eq(products.id, input.id)).get();
     // Bills show the unit of their product, so changing it would rewrite the quantity on every old bill.
     if (current && current.unit !== input.unit && db.select({ id: entryItems.id }).from(entryItems).where(eq(entryItems.productId, input.id)).limit(1).get()) {
-      throw new Error('This product is used in entries, so its unit cannot change. Add a new product instead.');
+      throw new Error('This product is used in bills, so its unit cannot change. Add a new product instead.');
     }
     return save(products, input, { UNIQUE: 'A product with this name already exists' });
   }
@@ -415,15 +441,17 @@ function createLedger(db) {
     listParties,
     partyStatement,
     saveParty: (input) => save(parties, input, { UNIQUE: 'A party with this name already exists' }),
-    removeParty: (id) => remove(parties, id, 'This party has entries, so it cannot be deleted'),
+    removeParty: (id) => remove(parties, id, 'This party has bills, so it cannot be deleted'),
     listProducts: () => db.select().from(products).orderBy(asc(sql`lower(${products.name})`)).all(),
     saveProduct,
-    removeProduct: (id) => remove(products, id, 'This product is used in entries, so it cannot be deleted'),
+    removeProduct: (id) => remove(products, id, 'This product is used in bills, so it cannot be deleted'),
     listEntries,
     getEntry,
     saveEntry,
     removeEntry: (id) => remove(entries, id, ''),
     addPayment,
+    splitPayment,
+    settle,
     removePayment,
     dashboard,
     analytics,
