@@ -50,46 +50,17 @@ jobs:
   build:
     needs: [test, version]
     if: needs.version.outputs.publish == 'true' || github.event_name == 'workflow_dispatch'
-    strategy:
-      matrix:
-        include:
-          - os: macos-latest
-            targets: --mac --arm64
-          # An Intel runner, so the Intel app is started on the hardware it is made for.
-          - os: macos-15-intel
-            targets: --mac --x64
-          - os: windows-latest
-            targets: --win --x64
-          - os: ubuntu-latest
-            targets: --linux --x64
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/setup
-      - name: Build installers
-        # PowerShell would swallow the "--" separator on Windows.
-        shell: bash
-        env:
-          CSC_IDENTITY_AUTO_DISCOVERY: false
-        run: npm run package -- ${{ matrix.targets }}
-      - name: Start the packaged app
-        shell: bash
-        run: |
-          if [ "$RUNNER_OS" = Linux ]; then xvfb-run --auto-servernum npm run smoke; else npm run smoke; fi
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: installers-${{ matrix.os }}
-          path: |
-            dist/*.dmg
-            dist/*.exe
-            dist/*.deb
-          if-no-files-found: error
-          compression-level: 0
-          overwrite: true
-          retention-days: 7
+    uses: ./.github/workflows/build.yml
+    secrets:
+      CSC_LINK: ${{ secrets.CSC_LINK }}
+      CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+      APPLE_ID: ${{ secrets.APPLE_ID }}
+      APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      ES_USERNAME: ${{ secrets.ES_USERNAME }}
+      ES_PASSWORD: ${{ secrets.ES_PASSWORD }}
+      ES_CREDENTIAL_ID: ${{ secrets.ES_CREDENTIAL_ID }}
+      ES_TOTP_SECRET: ${{ secrets.ES_TOTP_SECRET }}
 
   release:
     needs: [build, version]
@@ -111,6 +82,15 @@ jobs:
         run: |
           for file in installers/*-mac-arm64.dmg; do mv "$file" "${file/mac-arm64/mac-apple-silicon}"; done
           for file in installers/*-mac-x64.dmg; do mv "$file" "${file/mac-x64/mac-intel}"; done
+          # Installed apps read these files to update themselves, so a wrong name or hash would break every later update.
+          for list in installers/latest.yml installers/latest-linux.yml; do
+            file="$(sed -n 's/^path: //p' "$list")"
+            hash="$(sed -n 's/^sha512: //p' "$list")"
+            if [ -z "$file" ] || [ "$(openssl dgst -sha512 -binary "installers/$file" | base64 -w0)" != "$hash" ]; then
+              echo "::error::$list does not match the installer it names"
+              exit 1
+            fi
+          done
           (cd installers && sha256sum -- * > ../SHA256SUMS.txt)
           # A failed upload can leave a draft behind, which would block the re-run.
           if [ "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = true ]; then
