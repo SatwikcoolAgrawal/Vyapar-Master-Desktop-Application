@@ -76,7 +76,7 @@ export default function Parties() {
           }
           return (
             <Card>
-              <Field label="Search" type="search" placeholder="Name, phone or address" className="mb-5 max-w-xs" value={search} onChange={(event) => setSearch(event.target.value)} />
+              <Field label="Search" type="search" placeholder="Name, phone or address" className="mb-5" value={search} onChange={(event) => setSearch(event.target.value)} />
               {shown.length ? <PartyTable parties={shown} onEdit={setEditing} onDelete={setDeleting} /> : <EmptyState title="No parties match" />}
             </Card>
           );

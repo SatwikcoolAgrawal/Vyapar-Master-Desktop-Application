@@ -95,6 +95,18 @@
     box-shadow: 0 0 0 3px theme('colors.thread');
   }
 
+  /* Two equal columns when there is room for both, counted from the space on the page and not the window. */
+  .halves {
+    display: grid;
+    align-items: start;
+    gap: 1rem 2.5rem;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, max(22rem, (100% - 2.5rem) / 2)), 1fr));
+  }
+
+  .halves > * {
+    min-width: 0;
+  }
+
   .spread {
     container-type: inline-size;
     margin: 1.5rem calc(var(--gutter) * -1) 0;

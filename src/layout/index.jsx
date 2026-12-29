@@ -40,7 +40,10 @@ export default function Layout() {
           <main ref={main} className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden scroll-pb-40 rounded bg-paper p-[var(--gutter)]">
             <ErrorBoundary key={pathname}>
               <Suspense fallback={<Loading />}>
-                <Outlet />
+                {/* Centred, so a very wide screen has the same space on both sides. The chat needs the full height. */}
+                <div className="mx-auto max-w-[84rem] has-[>.h-full]:h-full">
+                  <Outlet />
+                </div>
               </Suspense>
             </ErrorBoundary>
           </main>

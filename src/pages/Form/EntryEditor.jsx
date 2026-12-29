@@ -146,7 +146,7 @@ export default function EntryEditor({ partyList, productList, business: profile,
         </div>
       )}
       {entry && <BillNotice entry={entry} disabled={changed || refreshing} onRefresh={refresh} />}
-      <div className={entry ? 'grid items-start gap-x-10 gap-y-4 [&>*]:min-w-0 xl:grid-cols-[3fr_2fr]' : 'max-w-4xl'}>
+      <div className={entry ? 'flex flex-wrap items-start gap-x-10 gap-y-4 [&>:first-child]:flex-[3_1_28rem] [&>:last-child]:flex-[2_1_22rem] [&>*]:min-w-0' : undefined}>
         <div>
           <EntryFields
             formId={formId}
