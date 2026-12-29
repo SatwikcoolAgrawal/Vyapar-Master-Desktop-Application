@@ -168,6 +168,15 @@ async function checkAssistant({ call }, modelFile) {
   const answer = await call('assistant.ask', { messages: [{ role: 'user', content: `How much does ${DEBTOR} owe me?` }] });
   console.log(`The assistant answered in ${Math.round((Date.now() - asked) / 1000)} s:`, JSON.stringify(answer));
   if (!JSON.stringify(answer).includes(DEBT)) throw new Error(`The answer does not have the ledger figure ${DEBT}`);
+
+  const bills = async () => (await call('entries.list')).count;
+  const before = await bills();
+  const { card, reply } = await call('assistant.ask', { messages: [{ role: 'user', content: `Make a bill for ${DEBTOR}, 3 Cotton cloth at 200` }] });
+  if (card?.kind !== 'bill' || card.draft.totalPaise !== 60000) throw new Error(`The assistant did not prepare the bill: ${reply}`);
+  if ((await bills()) !== before) throw new Error('The assistant saved a bill before the owner clicked');
+  await call('entries.create', card.draft);
+  if ((await bills()) !== before + 1) throw new Error('The bill from the assistant was not saved');
+  console.log('The assistant prepared a bill, and it was saved');
 }
 
 const [folder, file] = LAYOUTS[process.platform];

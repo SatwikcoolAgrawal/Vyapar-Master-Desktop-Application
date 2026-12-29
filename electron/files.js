@@ -10,7 +10,7 @@ const rupees = (paise) => paise / 100;
 
 const BILL_COLUMNS = [
   ['Bill No', (row) => row.billNo || String(row.id)],
-  ['Entry', (row) => row.id],
+  ['ID', (row) => row.id],
   ['Type', (row) => row.type],
   ['Order Date', (row) => row.orderDate],
   ['Party', (row) => row.issued.partyName],
@@ -141,7 +141,7 @@ function createFiles({ ledger, databaseFile, getWindow }) {
   }
 
   async function exportCsv(filter) {
-    const target = await askSavePath('vyapar-entries', 'csv');
+    const target = await askSavePath('vyapar-bills', 'csv');
     if (!target) return { saved: false };
     const rows = allEntries(ledger, filter);
     await fs.promises.writeFile(target, toCsv(rows));

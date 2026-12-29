@@ -10,7 +10,7 @@ A desktop ledger for a small trading business. It runs on macOS, Windows and Lin
 - Save your bills as a CSV file for Excel. Back up and restore the whole ledger.
 - Find short steps for each task in **Help**, and make the text larger in **Settings**.
 - Send bills and payment reminders on WhatsApp (optional).
-- Ask a built-in assistant about the ledger, and let it draft entries (optional).
+- Ask a built-in assistant about the ledger, and let it prepare bills, payments and reminders for you to save (optional).
 
 ## Install
 
@@ -41,7 +41,7 @@ sha256sum --check --ignore-missing SHA256SUMS.txt  # Linux
 - **Windows**: if SmartScreen shows a warning, click **More info**, then **Run anyway**.
 - **Linux**: run `sudo apt install ./vyapar-master-<version>-linux-amd64.deb`.
 
-The app then asks for your business details, your GST registration, and how customers pay you. Click **Set up later** to skip this. You can change everything in **Business profile**.
+The app then asks for your business details, your GST registration, and how customers pay you. Click **Set up later** to skip this. You can change everything in **Business details**.
 
 ### Updates
 
@@ -109,9 +109,21 @@ WAHA automates WhatsApp Web. It is not an official WhatsApp service. Sending in 
 
 The assistant is built in. Open **Assistant** and download its model once (2.59 GB). After that it works without internet, and your questions and ledger data stay on your computer. You do not need an account, an API key or any other program. It uses about 3 GB of memory while it answers, and frees most of it after 5 minutes without a question.
 
-Ask in English or in Hindi written in English letters, for example "Who owes me the most?", "Pichle mahine kitna becha?" or "Sold 2 cement at 400 and 5 rods at 90 to Ram".
+Ask in English or in Hindi written in English letters, for example "Who owes me the most?" or "Pichle mahine kitna becha?".
 
 The model only works out what you are asking. The app then looks it up and writes the answer, so every name and amount comes from your ledger. The model can still misread a question, so each answer says what it is about, for example "Sales, 01 Dec 2026 to 29 Dec 2026".
+
+It also prepares work for you:
+
+| Type | What you get |
+| --- | --- |
+| "Sold 2 cement at 400 and 5 rods at 90 to Ram" | a bill, with GST and the total. A new party or product is added with it. |
+| "Ram ne 5000 diye" | a payment, set against the oldest unpaid bills first |
+| "Remind Ram" | the WhatsApp reminder, ready to send |
+| "Bill 7 ka pdf" | the bill, with a button to save the PDF |
+| "How do I take a backup?" | the steps, and a button that opens the page |
+
+The assistant shows a card with what it understood. Nothing is saved or sent until you click. Check the name, the products and the total first, because the model can misread a sentence. It cannot change or delete a bill.
 
 The model is [Qwen3.5 4B](https://huggingface.co/Qwen/Qwen3.5-4B) by Alibaba, in the [smaller version by Unsloth](https://huggingface.co/unsloth/Qwen3.5-4B-GGUF). Its Apache 2.0 licence allows business use free of charge. It runs on [llama.cpp](https://github.com/ggml-org/llama.cpp), which is part of the installer.
 
@@ -123,8 +135,6 @@ In **Settings**, choose **Another server** to use any server that has an OpenAI-
 2. Enter `http://localhost:11434/v1` as the address and `qwen3.5:4b` as the model, save, and click **Test connection**.
 
 Your questions, with the names you type in them, then go to the server you enter. Your ledger does not.
-
-The assistant cannot save, change or delete anything. It drafts an entry and you save it.
 
 ## Develop
 
@@ -170,7 +180,7 @@ To test the builds without releasing, open Actions > Release > **Run workflow**.
 
 ### Signing
 
-The installers are unsigned until you add these secrets in GitHub, under Settings > Secrets and variables > Actions. Pull requests never get them. Add all the secrets of a system together. Prices are from the pages linked here, on 29 December 2026.
+The installers are unsigned until you add these secrets in GitHub, under Settings > Secrets and variables > Actions. Pull requests never get them. Add all the secrets of a system together. The prices below can change, so check the linked pages.
 
 **macOS**: join the [Apple Developer Program](https://developer.apple.com/programs/enroll/), 99 US dollars a year. In India you enrol in the Apple Developer app. Create a **Developer ID Application** certificate and export it with its private key as a `.p12` file.
 
