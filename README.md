@@ -45,7 +45,7 @@ The app asks GitHub for a newer version when it starts, and then once a day. It 
 - **Windows and Linux**: the new version downloads in the background. Click **Restart to update** when it suits you. The app never restarts by itself. The system may ask for your password.
 - **macOS**: the app shows that a new version is there and opens the download page. Install it over the old one.
 
-Your data stays. On Windows and Linux the app also saves a copy of the ledger first, in the data folder below, as `vyapar.sqlite3.before-update-<version>.sqlite3`.
+Your data stays. On Windows and Linux the app also saves a copy of the ledger first, in the data folder below, as `vyapar.sqlite3.before-update-<old version>.sqlite3`.
 
 ## Your data
 
