@@ -77,7 +77,13 @@ const emptyApi = () => ({
     suggest: vi.fn(),
   },
   bills: { save: vi.fn(async () => ({ saved: false })) },
-  files: { exportCsv: vi.fn(async () => ({ saved: false })), backup: vi.fn(), restore: vi.fn() },
+  files: {
+    exportCsv: vi.fn(async () => ({ saved: false })),
+    ...Object.fromEntries(['backup', 'databaseCopy', 'exportExcel', 'saveTemplate', 'exportTally'].map((name) => [name, vi.fn(async () => ({ saved: false }))])),
+    chooseBackup: vi.fn(async () => ({ chosen: true, name: 'a.vmbackup', needsPassword: true })),
+    chooseImport: vi.fn(async () => ({ chosen: false })),
+    restore: vi.fn(),
+  },
   settings: {
     get: vi.fn(async () => ({
       businessName: '',
@@ -683,4 +689,19 @@ test('WhatsApp that is not connected is said before a message is written', async
   expect(await screen.findByText(/not connected to this app yet.*Save as PDF/)).toBeTruthy();
   expect(screen.getByRole('link', { name: 'Open Settings' })).toBeTruthy();
   expect(screen.queryByLabelText('Message')).toBeNull();
+});
+
+test('the file buttons send nothing with the click, and a protected backup asks for its password', async () => {
+  const { files } = window.UserAPI;
+  open('/files');
+  for (const [button, method] of [['Export to Excel', 'exportExcel'], ['Save empty template', 'saveTemplate'], ['Save database file', 'databaseCopy'], ['Import from Excel', 'chooseImport']]) {
+    fireEvent.click(await screen.findByRole('button', { name: button }));
+    // A click event passed on as the input cannot cross to the main process.
+    await waitFor(() => expect(files[method]).toHaveBeenCalledOnce());
+    expect(files[method].mock.calls[0].filter(Boolean)).toEqual([]);
+  }
+  fireEvent.click(screen.getByRole('button', { name: 'Restore from backup' }));
+  fireEvent.change(await screen.findByLabelText(/Password of this backup/, { selector: 'input' }), { target: { value: 'secret words' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Restore' }));
+  await waitFor(() => expect(files.restore).toHaveBeenCalledWith({ password: 'secret words' }));
 });

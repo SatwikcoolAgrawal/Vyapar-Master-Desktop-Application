@@ -5,6 +5,11 @@ const Database = require('better-sqlite3');
 const { openLedger } = require('../models');
 const { STATES } = require('../models/bill.mjs');
 const { CONNECTION_KEYS } = require('./config');
+const vault = require('./vault');
+const { askSavePath, writeSafely } = require('./savePath');
+const { allEntries, exportWorkbook, templateWorkbook, readBook, previewImport, commitImport, summarise } = require('./excel');
+const { readXlsx } = require('./xlsx');
+const { tallyXml } = require('./tally');
 
 const rupees = (paise) => paise / 100;
 
@@ -64,16 +69,6 @@ function toCsv(rows) {
   return `\uFEFF${lines.map((line) => line.map(csvCell).join(',')).join('\r\n')}\r\n`;
 }
 
-function allEntries(ledger, filter) {
-  const limit = 200;
-  const rows = [];
-  for (let offset = 0; ; offset += limit) {
-    const page = ledger.listEntries({ ...filter, limit, offset }).rows;
-    rows.push(...page);
-    if (page.length < limit) return rows;
-  }
-}
-
 const TABLES = ['__drizzle_migrations', 'entries', 'parties', 'payments', 'products', 'settings'];
 
 const removeDatabase = (file) => ['', '-wal', '-shm'].forEach((suffix) => fs.rmSync(`${file}${suffix}`, { force: true }));
@@ -99,11 +94,64 @@ function keepConnections(database, settings) {
   })();
 }
 
+// A whole copy of the ledger in memory, without server addresses and keys. Nothing is written to disk.
+function portableCopy(ledger) {
+  const data = ledger.serialize();
+  // A database in memory cannot use a write-ahead log, so its header is switched back to the plain journal.
+  data[18] = data[19] = 1;
+  const database = new Database(data);
+  try {
+    database.pragma('temp_store = MEMORY');
+    keepConnections(database, {});
+    // Rebuilds the file, so removed keys do not linger in its unused space.
+    database.exec('vacuum');
+    return database.serialize();
+  } finally {
+    database.close();
+  }
+}
+
+async function writeProtectedBackup(target, ledger, password) {
+  const plain = portableCopy(ledger);
+  // The file takes its name only after it was read back, decrypted and opened as a ledger.
+  await writeSafely(target, await vault.seal(plain, password), async (written) => {
+    const opened = await vault.open(written, password);
+    if (!opened.equals(plain)) throw new Error('The saved file differs from the ledger');
+    const database = new Database(opened);
+    try {
+      checkContents(database);
+    } finally {
+      database.close();
+    }
+  });
+}
+
+function fileStart(file) {
+  const start = Buffer.alloc(vault.HEADER_BYTES);
+  const handle = fs.openSync(file, 'r');
+  try {
+    fs.readSync(handle, start);
+  } finally {
+    fs.closeSync(handle);
+  }
+  return start;
+}
+
+// The extension counts too, so a protected file with a damaged start still asks for its password and says what is wrong.
+const needsPassword = (file) => file.toLowerCase().endsWith('.vmbackup') || vault.isProtected(fileStart(file));
+
+async function stageProtected(source, password, staged, settings) {
+  if (fs.statSync(source).size > vault.MAX_SEALED_BYTES) throw new Error(vault.CANNOT_OPEN);
+  const plain = await vault.open(await fs.promises.readFile(source), password);
+  stageBackup(plain, staged, settings);
+}
+
 // Everything runs on a private copy, so the chosen file and the live ledger stay untouched until the copy is proven to work.
 function stageBackup(source, staged, settings) {
   removeDatabase(staged);
   try {
-    for (const suffix of ['', '-wal']) {
+    if (Buffer.isBuffer(source)) fs.writeFileSync(staged, source, { mode: 0o600 });
+    for (const suffix of Buffer.isBuffer(source) ? [] : ['', '-wal']) {
       if (suffix && !fs.existsSync(`${source}${suffix}`)) continue;
       fs.copyFileSync(`${source}${suffix}`, `${staged}${suffix}`);
       fs.chmodSync(`${staged}${suffix}`, 0o600);
@@ -132,40 +180,84 @@ function stageBackup(source, staged, settings) {
 const stamp = () => new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
 
 function createFiles({ ledger, databaseFile, getWindow }) {
-  async function askSavePath(name, extension) {
-    const { canceled, filePath } = await dialog.showSaveDialog(getWindow(), {
-      defaultPath: path.join(app.getPath('documents'), `${name}-${stamp()}.${extension}`),
-      filters: [{ name: extension.toUpperCase(), extensions: [extension] }],
+  // What the owner chose stays here, so the window never names a file or sends rows.
+  let backupFile = null;
+  let checkedImport = null;
+
+  // unprotected: the file has no password, so the owner is asked before it goes into a cloud folder.
+  async function save(name, extension, build, { unprotected = true } = {}) {
+    const target = await askSavePath(getWindow(), { name, extension, unprotected, avoid: databaseFile });
+    if (!target) return { saved: false };
+    const { data, count } = build();
+    await writeSafely(target, data);
+    return { saved: true, path: target, count };
+  }
+
+  async function chooseFile(name, extensions) {
+    const { canceled, filePaths } = await dialog.showOpenDialog(getWindow(), { properties: ['openFile'], filters: [{ name, extensions }] });
+    if (canceled) return null;
+    if (path.resolve(filePaths[0]) === path.resolve(databaseFile)) throw new Error('Choose a different file, this one is the live database');
+    return filePaths[0];
+  }
+
+  const exportCsv = (filter) =>
+    save('vyapar-bills', 'csv', () => {
+      const rows = allEntries(ledger, filter);
+      return { data: toCsv(rows), count: rows.length };
     });
-    return canceled ? null : filePath;
-  }
 
-  async function exportCsv(filter) {
-    const target = await askSavePath('vyapar-bills', 'csv');
+  async function backup({ password }) {
+    const target = await askSavePath(getWindow(), { name: 'vyapar-backup', extension: 'vmbackup', unprotected: false, avoid: databaseFile });
     if (!target) return { saved: false };
-    const rows = allEntries(ledger, filter);
-    await fs.promises.writeFile(target, toCsv(rows));
-    return { saved: true, path: target, count: rows.length };
-  }
-
-  async function backup() {
-    const target = await askSavePath('vyapar-backup', 'sqlite3');
-    if (!target) return { saved: false };
-    if (path.resolve(target) === path.resolve(databaseFile)) throw new Error('Choose a different file, this one is the live database');
-    await ledger.backupTo(target);
+    await writeProtectedBackup(target, ledger, password);
     return { saved: true, path: target };
   }
 
-  async function restore() {
-    const { canceled, filePaths } = await dialog.showOpenDialog(getWindow(), {
-      properties: ['openFile'],
-      filters: [{ name: 'Vyapar backup', extensions: ['sqlite3'] }],
+  const databaseCopy = () => save('vyapar-database', 'sqlite3', () => ({ data: portableCopy(ledger) }));
+  const exportExcel = () => save('vyapar-records', 'xlsx', () => exportWorkbook(ledger));
+  const saveTemplate = () => save('vyapar-import-template', 'xlsx', () => ({ data: templateWorkbook() }), { unprotected: false });
+
+  const exportTally = ({ from, to }) =>
+    save('vyapar-tally', 'xml', () => {
+      const result = tallyXml({ parties: ledger.listParties(), bills: allEntries(ledger), payments: ledger.listPayments(), from, to });
+      if (!result.count) throw new Error('There are no bills or payments between these dates');
+      return result;
     });
-    if (canceled) return { restored: false };
-    const [source] = filePaths;
-    if (path.resolve(source) === path.resolve(databaseFile)) throw new Error('Choose a different file, this one is the live database');
+
+  async function chooseImport() {
+    checkedImport = null;
+    const file = await chooseFile('Excel file', ['xlsx']);
+    if (!file) return { chosen: false };
+    const { size } = await fs.promises.stat(file);
+    if (size > 10 * 1024 * 1024) throw new Error('This Excel file is too large. Split it into smaller files.');
+    const book = readBook(readXlsx(await fs.promises.readFile(file)));
+    const result = previewImport(ledger, book);
+    checkedImport = { book, result };
+    return { chosen: true, name: path.basename(file), ...summarise(result) };
+  }
+
+  async function importExcel() {
+    if (!checkedImport || checkedImport.result.problems.length || !checkedImport.result.added.length) throw new Error('Choose the Excel file again');
+    const { book, result } = checkedImport;
+    checkedImport = null;
+    await ledger.backupTo(`${databaseFile}.before-import-${stamp()}.sqlite3`);
+    return { count: commitImport(ledger, book, result).added.length };
+  }
+
+  async function chooseBackup() {
+    backupFile = null;
+    const file = await chooseFile('Vyapar backup', ['vmbackup', 'sqlite3']);
+    if (!file) return { chosen: false };
+    backupFile = file;
+    return { chosen: true, name: path.basename(file), needsPassword: needsPassword(file) };
+  }
+
+  async function restore({ password }) {
+    const source = backupFile;
+    if (!source) throw new Error('Choose the backup file again');
     const staged = `${databaseFile}.restoring`;
-    stageBackup(source, staged, ledger.getSettings());
+    if (needsPassword(source)) await stageProtected(source, password, staged, ledger.getSettings());
+    else stageBackup(source, staged, ledger.getSettings());
     await ledger.backupTo(`${databaseFile}.before-restore-${stamp()}.sqlite3`);
     ledger.close();
     try {
@@ -179,7 +271,7 @@ function createFiles({ ledger, databaseFile, getWindow }) {
     return { restored: true };
   }
 
-  return { exportCsv, backup, restore };
+  return { exportCsv, backup, databaseCopy, exportExcel, saveTemplate, chooseImport, importExcel, exportTally, chooseBackup, restore };
 }
 
-module.exports = { createFiles, toCsv, stageBackup };
+module.exports = { createFiles, toCsv, stageBackup, portableCopy, writeProtectedBackup, stageProtected };

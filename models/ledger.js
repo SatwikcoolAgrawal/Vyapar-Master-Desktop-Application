@@ -62,6 +62,7 @@ function createLedger(db) {
     contactName: entries.contactName,
     contactPhone: entries.contactPhone,
     notes: entries.notes,
+    createdAt: entries.createdAt,
     paidPaise: sql`${paid}`.mapWith(Number).as('paid_paise'),
     balancePaise: balance.mapWith(Number).as('balance_paise'),
   };
@@ -504,6 +505,7 @@ function createLedger(db) {
     saveEntry,
     removeEntry: (id) => remove(entries, id, ''),
     addPayment,
+    listPayments: () => db.select().from(payments).orderBy(asc(payments.paidOn), asc(payments.id)).all(),
     previewEntry,
     createEntry,
     splitPayment,

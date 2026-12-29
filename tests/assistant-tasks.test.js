@@ -251,7 +251,7 @@ test('a bare answer goes with the task that asked for it', () => {
 
 test('help gives short steps and a button to the page', () => {
   expect(run('help', { topic: 'design' }, 'how do I add my logo')).toMatchObject({ reply: expect.stringMatching(/^Add your logo or change how bills look:\n1\. /), card: { kind: 'link', to: '/bill-design', label: 'Open Bill design' } });
-  expect(run('help', { topic: 'backup' }, 'backup kaise lete hai').reply).toContain('Back up ledger dabaiye');
+  expect(run('help', { topic: 'backup' }, 'backup kaise lete hai').reply).toContain('Save protected backup dabaiye');
 });
 
 test('Hindi is answered in Hindi, and English with a Hindi-looking name in English', () => {

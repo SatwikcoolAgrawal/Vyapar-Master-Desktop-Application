@@ -211,4 +211,4 @@ function readXlsx(data) {
   return { sheets, toDate };
 }
 
-module.exports = { readXlsx, writeXlsx };
+module.exports = { readXlsx, writeXlsx, escapeXml };

@@ -74,7 +74,12 @@ The ledger is one SQLite file, `vyapar.sqlite3`, on your computer:
 | Windows | `%APPDATA%\vyapar-master` |
 | Linux | `~/.config/vyapar-master` |
 
-To back up, open **Settings** and click **Back up ledger**. Keep the file on another disk. It holds customer details and your bank details, and is not encrypted.
+Open **Backup and files** to keep your data safe or use it in other apps. The app sends none of these files anywhere.
+
+- **Protected backup** (`.vmbackup`): your whole ledger, encrypted with a password of at least 10 characters (scrypt and AES-256-GCM). Nobody can recover a forgotten password. Saved API keys and server addresses are left out.
+- **Excel**: all records, and import of customers, suppliers, products and old bills with payments from a template. The file is checked first and saved all or nothing.
+- **Tally**: an XML file of ledgers and Sales, Purchase, Receipt and Payment vouchers. In TallyPrime, press Alt+O and import it under Masters, then again under Transactions. It was built from TallyPrime's published samples and has not been tried in TallyPrime.
+- **Database file** (SQLite): for other programs. It has no password.
 
 **Restore from backup** replaces the current ledger and restarts the app. The ledger you had is first saved in the folder above, as `vyapar.sqlite3.before-restore-<time>.sqlite3`.
 

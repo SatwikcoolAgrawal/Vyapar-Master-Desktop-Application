@@ -80,9 +80,9 @@ export const TOPICS = {
   },
   backup: {
     title: 'Keep your data safe',
-    steps: ['Open Settings and click Back up ledger.', 'Save the file on a pen drive or another computer. Do this every week.', 'To bring it back, click Restore from backup, then Choose backup.'],
-    to: '/settings',
-    action: 'Open Settings',
+    steps: ['Open Backup and files and click Save protected backup. Choose a password and remember it, because nobody can recover it.', 'Keep the file on a pen drive or another computer. Do this every week.', 'To bring it back, click Restore from backup, choose the file and type its password.'],
+    to: '/files',
+    action: 'Open Backup and files',
   },
   text_size: {
     title: 'Make the words bigger',

@@ -22,6 +22,8 @@ function openLedger(file) {
   return {
     ...createLedger(db),
     backupTo: (target) => sqlite.backup(target),
+    serialize: () => sqlite.serialize(),
+    transaction: (run) => sqlite.transaction(run)(),
     close: () => sqlite.close(),
   };
 }

@@ -20,5 +20,7 @@ export function useAction(action, onError) {
     }
   };
 
-  return { ...state, run };
+  const reset = () => setState({ busy: false, error: null });
+
+  return { ...state, run, reset };
 }

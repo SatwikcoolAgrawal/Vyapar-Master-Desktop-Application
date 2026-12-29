@@ -5,6 +5,11 @@ const { look, suggestion } = require('./design');
 
 const nothing = z.undefined();
 
+const password = z.string().min(10, 'The password needs at least 10 characters').max(200);
+const newPassword = z.strictObject({ password, repeat: z.string() }).refine((value) => value.password === value.repeat, 'The two passwords are not the same');
+// Older backups have no password, and a wrong one is only found by trying it.
+const openPassword = z.strictObject({ password: z.string().max(200).default('') });
+
 const chat = z.object({
   messages: z
     .array(z.object({ role: z.enum(['user', 'assistant']), content: z.string().trim().min(1).max(4000) }))
@@ -41,8 +46,15 @@ const routes = ({ ledger, config, files, bills, design, whatsapp, assistant, mod
   'reports:dashboard': [nothing, ledger.dashboard],
   'reports:analytics': [range, ledger.analytics],
   'files:exportCsv': [entryFilter, files.exportCsv],
-  'files:backup': [nothing, files.backup],
-  'files:restore': [nothing, files.restore],
+  'files:backup': [newPassword, files.backup],
+  'files:chooseBackup': [nothing, files.chooseBackup],
+  'files:restore': [openPassword, files.restore],
+  'files:databaseCopy': [nothing, files.databaseCopy],
+  'files:exportExcel': [nothing, files.exportExcel],
+  'files:saveTemplate': [nothing, files.saveTemplate],
+  'files:chooseImport': [nothing, files.chooseImport],
+  'files:importExcel': [nothing, files.importExcel],
+  'files:exportTally': [range, files.exportTally],
   'settings:get': [nothing, config.getPublic],
   'settings:save': [settingsInput, config.save],
   'bills:save': [id, bills.save],

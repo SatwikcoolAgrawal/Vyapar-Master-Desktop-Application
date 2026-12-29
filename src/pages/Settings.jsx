@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import { ModelDownload, formatSize, useModel } from '../components/BuiltinModel';
-import RestoreBackup from '../components/RestoreBackup';
 import { useToast } from '../components/Toast';
 import { Button, Card, ConfirmModal, Field, FormError, Loadable, PageHeader } from '../components/ui';
 import UnsavedGuard from '../components/UnsavedGuard';
@@ -298,28 +297,6 @@ function UpdateSettings({ settings }) {
   );
 }
 
-function DataSettings() {
-  const toast = useToast();
-  const backup = useAction(async () => {
-    const { saved, path } = await window.UserAPI.files.backup();
-    if (saved) toast.success(`Backup saved to ${path}`);
-  }, toast.error);
-
-  return (
-    <Card title="Backup">
-      <p className="text-sm text-ink-soft">
-        A backup is one file with your whole ledger, including customer details and your bank details, so keep it somewhere safe. Saved API keys only work on this computer.
-      </p>
-      <div className="mt-4 flex flex-wrap gap-2">
-        <Button disabled={backup.busy} onClick={backup.run}>
-          {backup.busy ? 'Backing up…' : 'Back up ledger'}
-        </Button>
-        <RestoreBackup disabled={backup.busy} />
-      </div>
-    </Card>
-  );
-}
-
 export default function Settings() {
   const request = useApi(() => window.UserAPI.settings.get());
   const [whatsappUnsaved, setWhatsappUnsaved] = useState(false);
@@ -328,13 +305,12 @@ export default function Settings() {
   return (
     <>
       <UnsavedGuard when={whatsappUnsaved || serverUnsaved} />
-      <PageHeader title="Settings" description="Text size, backup, assistant, WhatsApp and updates" />
+      <PageHeader title="Settings" description="Text size, assistant, WhatsApp and updates" />
       <Loadable request={request}>
         {(settings) => (
           <div className="halves">
             <div className="space-y-4">
               <TextSize settings={settings} />
-              <DataSettings />
               <UpdateSettings settings={settings} />
             </div>
             <div className="space-y-4">
