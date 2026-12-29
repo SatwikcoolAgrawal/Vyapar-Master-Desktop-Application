@@ -118,5 +118,6 @@ const entryFilter = z
   .prefault({});
 
 const range = z.object({ from: date, to: date });
+const period = z.strictObject({ from: recordDate, to: recordDate }).refine(({ from, to }) => from <= to, 'The period ends before it starts');
 
-module.exports = { z, id, gstin, state, party, product, entry, newEntry, payment, settlement, entryFilter, range };
+module.exports = { z, id, gstin, state, party, product, entry, newEntry, payment, settlement, entryFilter, period, range };

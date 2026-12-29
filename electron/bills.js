@@ -365,18 +365,32 @@ function pageFooter(entry, business, design) {
   return { displayHeaderFooter: true, headerTemplate: '<span></span>', footerTemplate: `<div style="${style}">${[text, numbers].filter(Boolean).join(' · ')}</div>` };
 }
 
-async function printPdf(html, options) {
+const PRINT_SCHEME = 'vyapar-print';
+const pages = new Map();
+let lastPage = 0;
+
+// Pages come from memory, because an address with the page in it stops working at 2 MB and accounts can be larger.
+function printSession() {
   // No "persist:" prefix, so this session lives in memory and shares nothing with the app window.
   const isolated = session.fromPartition('bill');
-  isolated.webRequest.onBeforeRequest(({ url }, callback) => callback({ cancel: !url.startsWith('data:') }));
+  if (isolated.protocol.isProtocolHandled(PRINT_SCHEME)) return isolated;
+  isolated.protocol.handle(PRINT_SCHEME, ({ url }) => new Response(pages.get(url), { headers: { 'content-type': 'text/html; charset=utf-8' } }));
+  isolated.webRequest.onBeforeRequest(({ url }, callback) => callback({ cancel: !url.startsWith('data:') && !pages.has(url) }));
+  return isolated;
+}
+
+async function printPdf(html, options) {
+  const url = `${PRINT_SCHEME}:page-${++lastPage}`;
   const window = new BrowserWindow({
     show: false,
-    webPreferences: { session: isolated, sandbox: true, contextIsolation: true, nodeIntegration: false, javascript: false, devTools: false },
+    webPreferences: { session: printSession(), sandbox: true, contextIsolation: true, nodeIntegration: false, javascript: false, devTools: false },
   });
+  pages.set(url, html);
   try {
-    await window.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
+    await window.loadURL(url);
     return await window.webContents.printToPDF({ preferCSSPageSize: true, printBackground: true, ...options });
   } finally {
+    pages.delete(url);
     window.destroy();
   }
 }
@@ -403,4 +417,4 @@ async function savePdf({ fileName, data }, window) {
   return { saved: true, path: target };
 }
 
-module.exports = { amountInWords, billHtml, createBills, day, fileNameOf, money, pdfOf, previewHtml, quantityOf, requireBusinessName, savePdf, titleOf };
+module.exports = { amountInWords, billHtml, createBills, day, escapeHtml, fileNameOf, money, pdfOf, previewHtml, printPdf, quantityOf, requireBusinessName, savePdf, titleOf };

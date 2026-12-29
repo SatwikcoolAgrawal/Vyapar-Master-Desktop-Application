@@ -6,6 +6,7 @@ const METHODS = {
   entries: ['list', 'get', 'save', 'preview', 'create', 'remove'],
   payments: ['add', 'split', 'settle', 'remove'],
   reports: ['dashboard', 'analytics'],
+  accounts: ['view', 'savePdf', 'saveExcel', 'saveReturn', 'answer'],
   files: ['exportCsv', 'backup', 'chooseBackup', 'restore', 'databaseCopy', 'exportExcel', 'saveTemplate', 'chooseImport', 'importExcel', 'exportTally'],
   settings: ['get', 'save'],
   bills: ['save'],

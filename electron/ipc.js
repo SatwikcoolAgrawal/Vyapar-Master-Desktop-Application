@@ -1,5 +1,6 @@
 const { app, ipcMain } = require('electron');
-const { z, id, party, product, entry, newEntry, payment, settlement, entryFilter, range } = require('../models/validation');
+const { z, id, party, product, entry, newEntry, payment, settlement, entryFilter, period, range } = require('../models/validation');
+const { ANSWERS } = require('../models/gstr1');
 const { settingsInput } = require('./config');
 const { look, suggestion } = require('./design');
 
@@ -25,7 +26,9 @@ const message = z.object({
   askReply: z.boolean(),
 });
 
-const routes = ({ ledger, config, files, bills, design, whatsapp, assistant, model, updates }) => ({
+const gstAnswer = z.strictObject({ key: z.string().regex(/^(unit|zero|gap|unregistered|iff):.{1,80}$/), value: z.enum(ANSWERS) });
+
+const routes = ({ ledger, config, files, accounts, bills, design, whatsapp, assistant, model, updates }) => ({
   'parties:list': [nothing, ledger.listParties],
   'parties:statement': [id, ledger.partyStatement],
   'parties:save': [party, ledger.saveParty],
@@ -45,6 +48,11 @@ const routes = ({ ledger, config, files, bills, design, whatsapp, assistant, mod
   'payments:remove': [id, ledger.removePayment],
   'reports:dashboard': [nothing, ledger.dashboard],
   'reports:analytics': [range, ledger.analytics],
+  'accounts:view': [period, accounts.view],
+  'accounts:savePdf': [period, accounts.savePdf],
+  'accounts:saveExcel': [period, accounts.saveExcel],
+  'accounts:saveReturn': [period, accounts.saveReturn],
+  'accounts:answer': [gstAnswer, accounts.answer],
   'files:exportCsv': [entryFilter, files.exportCsv],
   'files:backup': [newPassword, files.backup],
   'files:chooseBackup': [nothing, files.chooseBackup],

@@ -3,6 +3,7 @@ const Database = require('better-sqlite3');
 const { drizzle } = require('drizzle-orm/better-sqlite3');
 const { migrate } = require('drizzle-orm/better-sqlite3/migrator');
 const schema = require('./schema');
+const { createAccounts } = require('./accounts');
 const { createLedger } = require('./ledger');
 
 function openLedger(file) {
@@ -21,6 +22,7 @@ function openLedger(file) {
   }
   return {
     ...createLedger(db),
+    accounts: createAccounts(db),
     backupTo: (target) => sqlite.backup(target),
     serialize: () => sqlite.serialize(),
     transaction: (run) => sqlite.transaction(run)(),
