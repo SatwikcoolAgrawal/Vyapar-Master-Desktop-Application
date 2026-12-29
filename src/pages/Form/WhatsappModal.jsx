@@ -46,9 +46,9 @@ function PollPreview({ poll }) {
   );
 }
 
-export default function WhatsappModal({ entry, onClose }) {
+export default function WhatsappModal({ entry, firstKind = 'bill', onClose }) {
   const toast = useToast();
-  const [kind, setKind] = useState('bill');
+  const [kind, setKind] = useState(firstKind);
   const [edited, setEdited] = useState(null);
   const [attachBill, setAttachBill] = useState(true);
   const [askReply, setAskReply] = useState(true);
