@@ -1,6 +1,6 @@
 const path = require('path');
 const { pathToFileURL } = require('url');
-const { app, BrowserWindow, dialog, session } = require('electron');
+const { app, BrowserWindow, dialog, session, shell } = require('electron');
 const { openLedger } = require('../models');
 const { createConfig } = require('./config');
 const { createFiles } = require('./files');
@@ -8,6 +8,7 @@ const { createBills } = require('./bills');
 const { createModel } = require('./model');
 const { createWhatsapp } = require('./whatsapp');
 const { createAssistant } = require('./assistant');
+const { createUpdates } = require('./updates');
 const { registerIpc } = require('./ipc');
 
 const DEV_SERVER = 'http://127.0.0.1:5173';
@@ -18,6 +19,7 @@ const indexUrl = pathToFileURL(indexFile).href;
 const isTrustedUrl = (url) => (isDev ? new URL(url).origin === DEV_SERVER : url.split(/[?#]/)[0] === indexUrl);
 
 let mainWindow = null;
+let installingUpdate = false;
 
 function createMainWindow() {
   mainWindow = new BrowserWindow({
@@ -68,6 +70,22 @@ function lockDownWebContents() {
   });
 }
 
+// The updater starts the installer before it quits the app, so the window must agree to close first.
+function closeForUpdate() {
+  const window = mainWindow;
+  installingUpdate = true;
+  return new Promise((resolve) => {
+    window.once('closed', () => resolve(true));
+    // Runs after the handler above, which prevents the event only when the user chose to leave.
+    window.webContents.once('will-prevent-unload', (event) => {
+      if (event.defaultPrevented) return;
+      installingUpdate = false;
+      resolve(false);
+    });
+    window.close();
+  });
+}
+
 function start() {
   session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
   const databaseFile = path.join(app.getPath('userData'), 'vyapar.sqlite3');
@@ -75,6 +93,23 @@ function start() {
   const config = createConfig(ledger);
   const bills = createBills({ ledger, config, getWindow: () => mainWindow });
   const model = createModel({ directory: path.join(app.getPath('userData'), 'models') });
+  const updates = createUpdates({
+    version: app.getVersion(),
+    config,
+    updater: process.platform === 'darwin' ? null : require('electron-updater').autoUpdater,
+    openExternal: shell.openExternal,
+    prepare: async () => {
+      await ledger.backupTo(`${databaseFile}.before-update-${app.getVersion()}.sqlite3`);
+      if (!(await closeForUpdate())) return false;
+      // Windows cannot replace the engine's files while it runs.
+      model.stop();
+      return true;
+    },
+    reopen: () => {
+      installingUpdate = false;
+      createMainWindow();
+    },
+  });
   registerIpc(
     {
       ledger,
@@ -84,6 +119,7 @@ function start() {
       assistant: createAssistant({ ledger, config, model }),
       bills,
       model,
+      updates,
     },
     isTrustedUrl,
   );
@@ -92,6 +128,7 @@ function start() {
     ledger.close();
   });
   createMainWindow();
+  if (app.isPackaged) updates.start();
   app.on('activate', () => {
     if (!mainWindow) createMainWindow();
   });
@@ -110,7 +147,7 @@ if (!app.requestSingleInstanceLock()) {
     mainWindow.focus();
   });
   app.on('window-all-closed', () => {
-    if (process.platform !== 'darwin') app.quit();
+    if (process.platform !== 'darwin' && !installingUpdate) app.quit();
   });
   app
     .whenReady()

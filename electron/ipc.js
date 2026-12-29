@@ -19,7 +19,7 @@ const message = z.object({
   askReply: z.boolean(),
 });
 
-const routes = ({ ledger, config, files, bills, whatsapp, assistant, model }) => ({
+const routes = ({ ledger, config, files, bills, whatsapp, assistant, model, updates }) => ({
   'parties:list': [nothing, ledger.listParties],
   'parties:statement': [id, ledger.partyStatement],
   'parties:save': [party, ledger.saveParty],
@@ -49,6 +49,9 @@ const routes = ({ ledger, config, files, bills, whatsapp, assistant, model }) =>
   'model:download': [nothing, model.download],
   'model:cancel': [nothing, model.cancel],
   'model:remove': [nothing, model.remove],
+  'updates:status': [nothing, updates.status],
+  'updates:install': [nothing, updates.install],
+  'updates:openPage': [nothing, updates.openPage],
   'app:info': [nothing, () => ({ name: app.getName(), version: app.getVersion() })],
 });
 

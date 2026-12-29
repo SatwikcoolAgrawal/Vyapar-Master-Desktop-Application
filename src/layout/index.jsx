@@ -2,6 +2,7 @@ import { Component, Suspense, useLayoutEffect, useRef } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import Sidebar from '../components/Sidebar';
 import Titlebar from '../components/Titlebar';
+import UpdateNotice from '../components/UpdateNotice';
 import { ErrorState, Loading } from '../components/ui';
 import { useShortcut } from '../components/useShortcut';
 
@@ -34,13 +35,16 @@ export default function Layout() {
       <Titlebar />
       <div className="flex min-h-0 flex-1">
         <Sidebar />
-        <main ref={main} className="mb-2 mr-2 min-w-0 flex-1 overflow-y-auto overflow-x-hidden scroll-pb-40 rounded bg-paper p-[var(--gutter)]">
-          <ErrorBoundary key={pathname}>
-            <Suspense fallback={<Loading />}>
-              <Outlet />
-            </Suspense>
-          </ErrorBoundary>
-        </main>
+        <div className="mb-2 mr-2 flex min-w-0 flex-1 flex-col gap-2">
+          <UpdateNotice />
+          <main ref={main} className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden scroll-pb-40 rounded bg-paper p-[var(--gutter)]">
+            <ErrorBoundary key={pathname}>
+              <Suspense fallback={<Loading />}>
+                <Outlet />
+              </Suspense>
+            </ErrorBoundary>
+          </main>
+        </div>
       </div>
     </div>
   );

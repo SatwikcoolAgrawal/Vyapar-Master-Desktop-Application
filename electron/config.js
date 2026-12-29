@@ -40,6 +40,7 @@ const settingsInput = z
     aiUrl: serviceUrl,
     aiModel: text(120),
     aiApiKey: text(500),
+    updateCheck: z.enum(['on', 'off']),
   })
   .partial()
   .transform((value) => (value.businessGstin ? { ...value, businessState: value.businessGstin.slice(0, 2) } : value));
@@ -62,11 +63,12 @@ const defaults = {
   aiProvider: 'builtin',
   aiUrl: '',
   aiModel: '',
+  updateCheck: 'on',
 };
 
 const SECRET_FOR_URL = { whatsappUrl: 'whatsappApiKey', aiUrl: 'aiApiKey' };
 const SECRETS = Object.values(SECRET_FOR_URL);
-const CONNECTION_KEYS = [...Object.keys(SECRET_FOR_URL), ...SECRETS, 'whatsappSession', 'aiProvider', 'aiModel'];
+const CONNECTION_KEYS = [...Object.keys(SECRET_FOR_URL), ...SECRETS, 'whatsappSession', 'aiProvider', 'aiModel', 'updateCheck'];
 
 function createConfig(ledger, vault = safeStorage) {
   const stored = () => ({ ...defaults, ...ledger.getSettings() });

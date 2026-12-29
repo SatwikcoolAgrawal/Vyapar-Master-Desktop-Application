@@ -12,6 +12,7 @@ const METHODS = {
   whatsapp: ['status', 'preview', 'send'],
   assistant: ['ask'],
   model: ['status', 'download', 'cancel', 'remove'],
+  updates: ['status', 'install', 'openPage'],
   app: ['info'],
 };
 

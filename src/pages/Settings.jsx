@@ -247,6 +247,33 @@ function AssistantCard({ settings, onUnsaved }) {
   );
 }
 
+function UpdateSettings({ settings }) {
+  const toast = useToast();
+  const [updateCheck, setUpdateCheck] = useState(settings.updateCheck);
+  const change = useAction(async (value) => {
+    const next = await window.UserAPI.settings.save({ updateCheck: value });
+    setUpdateCheck(next.updateCheck);
+  }, toast.error);
+
+  return (
+    <Card title="Updates">
+      <label className="flex min-h-10 items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          className="h-4 w-4 accent-ink"
+          disabled={change.busy}
+          checked={updateCheck !== 'off'}
+          onChange={(event) => change.run(event.target.checked ? 'on' : 'off')}
+        />
+        Check for new versions
+      </label>
+      <p className="mt-1 text-sm text-ink-soft">
+        The app asks GitHub when it starts and once a day. It sends nothing about you or your ledger, and it never restarts by itself.
+      </p>
+    </Card>
+  );
+}
+
 function DataSettings() {
   const toast = useToast();
   const backup = useAction(async () => {
@@ -277,7 +304,7 @@ export default function Settings() {
   return (
     <div className="max-w-3xl">
       <UnsavedGuard when={whatsappUnsaved || serverUnsaved} />
-      <PageHeader title="Settings" description="Connections and backups" />
+      <PageHeader title="Settings" description="Connections, updates and backups" />
       <Loadable request={request}>
         {(settings) => (
           <div className="space-y-4">
@@ -285,6 +312,7 @@ export default function Settings() {
             <Card title="WhatsApp">
               <WhatsappForm settings={settings} onUnsaved={setWhatsappUnsaved} />
             </Card>
+            <UpdateSettings settings={settings} />
             <DataSettings />
           </div>
         )}

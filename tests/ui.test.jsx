@@ -91,6 +91,7 @@ const emptyApi = () => ({
   model: { status: vi.fn(async () => ({ state: 'missing', totalBytes: 2e9, receivedBytes: 0 })) },
   whatsapp: { status: vi.fn(async () => ({})), preview: vi.fn(async () => preview), send: vi.fn(async () => ({})) },
   assistant: { ask: vi.fn() },
+  updates: { status: vi.fn(async () => ({ state: 'none' })), install: vi.fn(async () => {}), openPage: vi.fn(async () => {}) },
   app: { info: vi.fn(async () => ({ name: 'vyapar-master', version: '1.0.1' })) },
 });
 
@@ -513,4 +514,39 @@ test.each([
   window.UserAPI.settings.get.mockResolvedValue({ ...settings, ...change });
   open('/');
   expect(await screen.findByRole('heading', { name: heading })).toBeTruthy();
+});
+
+test('an update is offered on every page, and only installed when asked', async () => {
+  open('/parties');
+  await screen.findByRole('heading', { name: 'Parties' });
+  expect(screen.queryByRole('region', { name: 'Update' })).toBeNull();
+  cleanup();
+
+  window.UserAPI.updates.status.mockResolvedValue({ state: 'ready', version: '1.3.0' });
+  open('/parties');
+  const notice = await screen.findByRole('region', { name: 'Update' });
+  expect(notice.textContent).toContain('Version 1.3.0 is ready to install.');
+  expect(window.UserAPI.updates.install).not.toHaveBeenCalled();
+  fireEvent.click(within(notice).getByRole('button', { name: 'Restart to update' }));
+  await waitFor(() => expect(window.UserAPI.updates.install).toHaveBeenCalledTimes(1));
+  fireEvent.click(within(notice).getByRole('button', { name: 'Later' }));
+  expect(screen.queryByRole('region', { name: 'Update' })).toBeNull();
+});
+
+test('on a Mac the update notice opens the download page', async () => {
+  window.UserAPI.updates.status.mockResolvedValue({ state: 'available', version: '1.3.0' });
+  open('/parties');
+  fireEvent.click(await screen.findByRole('button', { name: 'Open the download page' }));
+  await waitFor(() => expect(window.UserAPI.updates.openPage).toHaveBeenCalledTimes(1));
+  expect(window.UserAPI.updates.install).not.toHaveBeenCalled();
+});
+
+test('the update check can be turned off in Settings', async () => {
+  window.UserAPI.settings.save.mockResolvedValue({ updateCheck: 'off' });
+  open('/settings');
+  const box = await screen.findByRole('checkbox', { name: 'Check for new versions' });
+  expect(box.checked).toBe(true);
+  fireEvent.click(box);
+  await waitFor(() => expect(box.checked).toBe(false));
+  expect(window.UserAPI.settings.save).toHaveBeenCalledWith({ updateCheck: 'off' });
 });

@@ -28,6 +28,7 @@ export default function About() {
         <div className="space-y-2 text-sm text-ink-soft">
           <p>Your ledger is a database file on this computer, in your user account&apos;s application data folder. The app has no cloud account.</p>
           <p>Data leaves this computer only when you send a WhatsApp message, or if you choose another server for the assistant in Settings.</p>
+          <p>The app asks GitHub for new versions, without sending anything about you. You can turn this off in Settings.</p>
           <p>Because the ledger is on one computer, back it up regularly and keep a copy somewhere else.</p>
         </div>
       </Card>
