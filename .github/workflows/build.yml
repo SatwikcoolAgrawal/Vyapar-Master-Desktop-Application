@@ -102,10 +102,11 @@ jobs:
           sudo apt-get install -y ./dist/*.deb
           echo "APP=/opt/vyapar-master/vyapar-master" >> "$GITHUB_ENV"
 
-      - name: Find the assistant model
+      - name: Find the assistant models
         id: model
         shell: bash
-        run: node -p "'sha256=' + require('./electron/model.js').MODEL.sha256" >> "$GITHUB_OUTPUT"
+        run: |
+          node -p "const { MODEL, EMBED_MODEL } = require('./electron/model.js'); 'sha256=' + MODEL.sha256 + '-' + EMBED_MODEL.sha256" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .cache/model

@@ -107,7 +107,11 @@ function createLearnt(db, sqlite, vectorLibrary) {
 
   const TABLES = { request: learntRequests, name: learntNames, message: learntMessages };
   const remove = ({ kind, id }) => db.delete(TABLES[kind]).where(eq(TABLES[kind].id, id)).run().changes > 0;
-  const forgetAll = () => db.transaction(() => Object.values(TABLES).forEach((table) => db.delete(table).run()));
+  function forgetAll() {
+    db.transaction(() => Object.values(TABLES).forEach((table) => db.delete(table).run()));
+    // Old pages stay in the file next to the ledger until this.
+    sqlite.pragma('wal_checkpoint(TRUNCATE)');
+  }
 
   // Words about a deleted party or product would teach the assistant a name that is gone.
   function forgetMentions(name) {

@@ -10,6 +10,8 @@ const { clearVectors, createLearnt } = require('./learnt');
 function openLedger(file, { vectorLibrary } = {}) {
   const sqlite = new Database(file);
   sqlite.pragma('journal_mode = WAL');
+  // Deleted words and records are overwritten, not only marked as free.
+  sqlite.pragma('secure_delete = ON');
   const db = drizzle(sqlite, { schema });
   try {
     // Rebuilding a table drops the old one, which would delete the payments that point to it while keys are enforced.

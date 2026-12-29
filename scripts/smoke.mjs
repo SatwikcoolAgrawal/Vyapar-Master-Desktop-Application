@@ -4,10 +4,11 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync }
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { parseArgs } from 'node:util';
 
-const { MODEL } = createRequire(import.meta.url)('../electron/model.js');
+const { EMBED_MODEL, MODEL } = createRequire(import.meta.url)('../electron/model.js');
 
 const PORT = 9339;
 const MINUTE = 60000;
@@ -148,20 +149,27 @@ async function seed({ call }) {
   return { partyId: party.id, productId: product.id };
 }
 
-async function checkAssistant({ call }, modelFile) {
-  const cached = path.join(options.assistant, MODEL.file);
-  if (existsSync(cached)) {
+async function checkAssistant({ call }, userData) {
+  const files = [
+    [path.join(options.assistant, MODEL.file), path.join(userData, 'models', MODEL.file)],
+    [path.join(options.assistant, EMBED_MODEL.file), path.join(userData, 'models', 'learning', EMBED_MODEL.file)],
+  ];
+  for (const [cached, modelFile] of files) {
+    if (!existsSync(cached)) continue;
     // As an unfinished download, so the app still checks the hash itself.
     mkdirSync(path.dirname(modelFile), { recursive: true });
     copyFileSync(cached, `${modelFile}.part`);
   }
   await call('model.download');
-  await until('the model', 20 * MINUTE, async () => {
-    const { state, error } = await call('model.status');
-    if (error) throw new Error(`Model: ${error}`);
-    return state === 'ready';
+  await until('the models', 20 * MINUTE, async () => {
+    const { state, error, learning } = await call('model.status');
+    if (error || learning?.error) throw new Error(`Model: ${error ?? learning.error}`);
+    // The app only offers the second model when its vector library loads.
+    if (state === 'ready' && !learning) throw new Error('The vector library does not load');
+    return state === 'ready' && learning.state === 'ready';
   });
-  if (!existsSync(cached)) {
+  for (const [cached, modelFile] of files) {
+    if (existsSync(cached)) continue;
     mkdirSync(options.assistant, { recursive: true });
     copyFileSync(modelFile, cached);
   }
@@ -173,12 +181,22 @@ async function checkAssistant({ call }, modelFile) {
 
   const bills = async () => (await call('entries.list')).count;
   const before = await bills();
-  const { card, reply } = await call('assistant.ask', { messages: [{ role: 'user', content: `Make a bill for ${DEBTOR}, 3 Cotton cloth at 200` }] });
+  const words = `Make a bill for ${DEBTOR}, 3 Cotton cloth at 200`;
+  const { card, reply, request } = await call('assistant.ask', { messages: [{ role: 'user', content: words }] });
   if (card?.kind !== 'bill' || card.draft.totalPaise !== 60000) throw new Error(`The assistant did not prepare the bill: ${reply}`);
   if ((await bills()) !== before) throw new Error('The assistant saved a bill before the owner clicked');
   await call('entries.create', card.draft);
   if ((await bills()) !== before + 1) throw new Error('The bill from the assistant was not saved');
   console.log('The assistant prepared a bill, and it was saved');
+
+  await call('learning.remember', { words, request });
+  const ledger = new DatabaseSync(path.join(userData, 'vyapar.sqlite3'), { readOnly: true });
+  const learnt = ledger.prepare('select words, length(vector) as bytes from learnt_requests').all();
+  ledger.close();
+  if (learnt.length !== 1 || learnt[0].bytes !== 3072) throw new Error(`The request was not learnt: ${JSON.stringify(learnt)}`);
+  const again = await call('assistant.ask', { messages: [{ role: 'user', content: `Make a bill for ${DEBTOR}, 4 Cotton cloth at 200` }] });
+  if (again.card?.draft?.totalPaise !== 80000) throw new Error(`The assistant did not prepare the bill after learning: ${again.reply}`);
+  console.log('The assistant learnt the request, and used it');
 }
 
 const [folder, file] = LAYOUTS[process.platform];
@@ -200,7 +218,7 @@ try {
   });
   await setUpBusiness(page);
   const ids = await seed(page);
-  if (options.assistant) await checkAssistant(page, path.join(userData, 'models', MODEL.file));
+  if (options.assistant) await checkAssistant(page, userData);
   if (options.dates) await checkDates(page, ids);
 } finally {
   // On Windows a kill gives the app no chance to stop its engine, which would keep the model file open.
