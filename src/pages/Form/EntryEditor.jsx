@@ -9,19 +9,25 @@ import UnsavedGuard from '../../components/UnsavedGuard';
 import { Button, PageHeader, StatusBadge } from '../../components/ui';
 import { useAction } from '../../components/useAction';
 import { shortcutLabel, useShortcut } from '../../components/useShortcut';
+import { formatMoney } from '../../lib/format';
 import EntryFields from './EntryFields';
 import Payments from './Payments';
 import WhatsappModal from './WhatsappModal';
-import { fieldsOf, isChanged, newFields, toInput, totalOf } from './fields';
+import { fieldsOf, fieldsOfDraft, isChanged, newFields, toInput, totalsOf } from './fields';
 
-function SaveBar({ formId, fields, note, disabled, isNew }) {
+function SaveBar({ formId, type, totals: { taxPaise, totalPaise, interstate }, note, disabled, isNew }) {
   return (
     <div className="sticky bottom-[calc(var(--gutter)*-1)] flex flex-wrap items-center justify-between gap-3 border-t-[3px] border-double border-ink bg-paper py-4">
       <p>
         <span className="block text-xs text-ink-soft">Total</span>
-        <output aria-label="Total" className={`block text-2xl font-semibold ${fields.type === 'sale' ? 'text-in' : 'text-out'}`}>
-          <Money paise={totalOf(fields)} />
+        <output aria-label="Total" className={`block text-2xl font-semibold ${type === 'sale' ? 'text-in' : 'text-out'}`}>
+          <Money paise={totalPaise} />
         </output>
+        {taxPaise > 0 && (
+          <span className="block text-xs text-ink-soft">
+            Includes {formatMoney(taxPaise)} GST ({interstate ? 'IGST' : 'CGST and SGST'})
+          </span>
+        )}
       </p>
       <div className="flex items-center gap-4">
         <span className="text-sm text-ink-soft">{note}</span>
@@ -33,13 +39,19 @@ function SaveBar({ formId, fields, note, disabled, isNew }) {
   );
 }
 
-export default function EntryEditor({ partyList, productList, entry: loaded, draft }) {
+export default function EntryEditor({ partyList, productList, businessGstin, entry: loaded, draft }) {
   const formId = useId();
   const toast = useToast();
   const navigate = useNavigate();
   const [entry, setEntry] = useState(loaded);
   const [blank] = useState(newFields);
-  const [fields, setFields] = useState(() => (loaded || draft ? fieldsOf(loaded ?? draft) : blank));
+  const [parties, setParties] = useState(partyList);
+  const [products, setProducts] = useState(productList);
+  const records = { parties, products, businessGstin };
+  const [fields, setFields] = useState(() => {
+    if (loaded) return fieldsOf(loaded);
+    return draft ? fieldsOfDraft(draft, records) : blank;
+  });
   const [created, setCreated] = useState(false);
   const [unsavedPayment, setUnsavedPayment] = useState(false);
   const [dialog, setDialog] = useState(null);
@@ -49,7 +61,7 @@ export default function EntryEditor({ partyList, productList, entry: loaded, dra
 
   const { run: save, busy } = useAction(async () => {
     const saved = await window.UserAPI.entries.save({ ...toInput(fields), ...(entry && { id: entry.id }) });
-    toast.success(`Bill #${saved.id} saved`);
+    toast.success(`Bill ${saved.label} saved`);
     if (entry) {
       setEntry(saved);
       setFields(fieldsOf(saved));
@@ -77,7 +89,7 @@ export default function EntryEditor({ partyList, productList, entry: loaded, dra
   return (
     <>
       <PageHeader
-        title={entry ? `Bill #${entry.id}` : 'New entry'}
+        title={entry ? `Bill ${entry.label}` : 'New entry'}
         description={entry ? <StatusBadge status={entry.status} /> : 'Record a sale or a purchase'}
       >
         {entry && (
@@ -101,16 +113,18 @@ export default function EntryEditor({ partyList, productList, entry: loaded, dra
           <EntryFields
             formId={formId}
             fields={fields}
-            onChange={(change) => setFields((current) => ({ ...current, ...change }))}
+            setFields={setFields}
             onSubmit={submit}
-            partyList={partyList}
-            productList={productList}
+            records={records}
+            onPartySaved={(party) => setParties([...parties, party])}
+            onProductSaved={(product) => setProducts([...products, product])}
             draft={draft}
             autoFocus={!entry}
           />
           <SaveBar
             formId={formId}
-            fields={fields}
+            type={fields.type}
+            totals={totalsOf(fields, records)}
             note={saved ? 'All changes saved' : `${shortcutLabel('s')} to save`}
             disabled={busy || created || saved}
             isNew={!entry}
@@ -122,7 +136,7 @@ export default function EntryEditor({ partyList, productList, entry: loaded, dra
       {dialog === 'whatsapp' && <WhatsappModal entry={entry} onClose={() => setDialog(null)} />}
       {dialog === 'delete' && (
         <DeleteModal
-          title={`Delete bill #${entry.id}?`}
+          title={`Delete bill ${entry.label}?`}
           message="The entry and all payments recorded on it will be deleted. This cannot be undone."
           remove={() => window.UserAPI.entries.remove(entry.id)}
           onDeleted={() => navigate('/history', { replace: true })}

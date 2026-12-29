@@ -9,18 +9,19 @@ import { routes } from '../src/routes';
 vi.mock('react-apexcharts', () => ({ default: () => null }));
 
 const party = { id: 3, name: 'Ram Traders', phone: '9876543210', address: '', receivablePaise: 0, payablePaise: 0, entryCount: 1 };
-const product = { id: 4, name: 'Feruza', unit: 'kg', unitPricePaise: 1250 };
+const product = { id: 4, name: 'Feruza', unit: 'kg', unitPricePaise: 1250, hsn: '', gstRateBp: 500 };
 const entry = {
   id: 5,
   type: 'sale',
   partyId: 3,
   partyName: 'Ram Traders',
   partyPhone: '9876543210',
-  productId: 4,
+  billNo: '',
+  label: '#5',
   productName: 'Feruza',
-  unit: 'kg',
-  quantity: 2,
-  unitPricePaise: 1250,
+  items: [{ productId: 4, productName: 'Feruza', unit: 'kg', hsn: '', quantity: 2, unitPricePaise: 1250, gstRateBp: 0, amountPaise: 2500, taxablePaise: 2500, taxPaise: 0 }],
+  interstate: false,
+  taxPaise: 0,
   loadingChargePaise: 0,
   totalPaise: 2500,
   paidPaise: 1000,
@@ -57,7 +58,7 @@ const emptyApi = () => ({
       recentPurchases: [],
       pending: [],
     })),
-    analytics: vi.fn(async () => ({ totals: { salePaise: 0, purchasePaise: 0, count: 0 }, monthly: [], topProducts: [], topParties: [] })),
+    analytics: vi.fn(async () => ({ totals: { salePaise: 0, purchasePaise: 0, count: 0 }, monthly: [], topProducts: [], topParties: [], gst: [] })),
   },
   bills: { save: vi.fn(async () => ({ saved: false })) },
   files: { exportCsv: vi.fn(async () => ({ saved: false })), backup: vi.fn(), restore: vi.fn() },
@@ -66,6 +67,7 @@ const emptyApi = () => ({
       businessName: '',
       businessPhone: '',
       businessAddress: '',
+      businessGstin: '',
       countryCode: '91',
       whatsappUrl: '',
       whatsappSession: 'default',
@@ -114,7 +116,7 @@ test('a double click saves one entry, with rupees converted to paise', async () 
 
   await screen.findByLabelText(/^Party/);
   type(/^Party/, '3');
-  type(/^Product/, '4');
+  fireEvent.change(screen.getByLabelText(/^Product/, { selector: 'select' }), { target: { value: '4' } });
   expect(screen.getByLabelText(/^Rate/).value).toBe('12.5');
   type(/^Quantity \(kg\)/, '2.5');
   type(/^Rate/, '19.99');
@@ -131,9 +133,8 @@ test('a double click saves one entry, with rupees converted to paise', async () 
   expect(window.UserAPI.entries.save).toHaveBeenCalledWith({
     type: 'sale',
     partyId: 3,
-    productId: 4,
-    quantity: 2.5,
-    unitPricePaise: 1999,
+    billNo: '',
+    items: [{ productId: 4, quantity: 2.5, unitPricePaise: 1999, gstRateBp: 0 }],
     loadingChargePaise: 1010,
     orderDate: '2026-01-10',
     dueDate: null,
@@ -156,7 +157,7 @@ test('adding a party inline selects it and keeps what was typed', async () => {
   fireEvent.click(dialog.getByRole('button', { name: 'Save' }));
 
   await waitFor(() => expect(screen.getByLabelText(/^Party/).value).toBe('8'));
-  expect(window.UserAPI.parties.save).toHaveBeenCalledWith({ name: 'Sita Stores', phone: '', address: '' });
+  expect(window.UserAPI.parties.save).toHaveBeenCalledWith({ name: 'Sita Stores', phone: '', address: '', gstin: '', state: '' });
   expect(screen.getByLabelText('Notes').value).toBe('Fragile');
 });
 
@@ -177,11 +178,7 @@ test('an assistant draft fills a new entry, keeps its rate and is not saved', as
   const draft = {
     type: 'purchase',
     partyName: 'Sita Stores',
-    productId: 4,
-    productName: 'Feruza',
-    unit: 'kg',
-    quantity: 3,
-    unitPricePaise: 9900,
+    items: [{ productId: 4, productName: 'Feruza', unit: 'kg', quantity: 3, unitPricePaise: 9900 }, { productName: 'Cement', quantity: 1, unitPricePaise: 40000 }],
     loadingChargePaise: 0,
     orderDate: '2026-01-10',
     dueDate: null,
@@ -193,11 +190,11 @@ test('an assistant draft fills a new entry, keeps its rate and is not saved', as
   };
   open({ pathname: '/form', state: { draft } });
 
-  expect((await screen.findByLabelText(/^Rate/)).value).toBe('99');
-  expect(screen.getByLabelText(/^Product/).value).toBe('4');
+  expect((await screen.findAllByLabelText(/^Rate/)).map((field) => field.value)).toEqual(['99', '400']);
+  expect(screen.getAllByLabelText(/^Product/, { selector: 'select' }).map((field) => field.value)).toEqual(['4', '']);
   expect(screen.getByLabelText(/^Party/).value).toBe('');
   expect(screen.getByRole('radio', { name: /^Purchase/ }).checked).toBe(true);
-  expect(screen.queryByRole('button', { name: 'Add this product' })).toBeNull();
+  expect(screen.getAllByRole('button', { name: 'Add this product' })).toHaveLength(1);
 
   fireEvent.click(screen.getByRole('button', { name: 'Add this party' }));
   const dialog = within(screen.getByRole('dialog'));
@@ -205,7 +202,7 @@ test('an assistant draft fills a new entry, keeps its rate and is not saved', as
   fireEvent.click(dialog.getByRole('button', { name: 'Save' }));
   await waitFor(() => expect(screen.getByLabelText(/^Party/).value).toBe('8'));
   expect(screen.queryByRole('button', { name: 'Add this party' })).toBeNull();
-  expect(screen.getByLabelText(/^Rate/).value).toBe('99');
+  expect(screen.getAllByLabelText(/^Rate/)[0].value).toBe('99');
   expect(window.UserAPI.entries.save).not.toHaveBeenCalled();
 
   fireEvent.click(within(screen.getByRole('navigation', { name: 'Main' })).getByRole('link', { name: 'New entry' }));
@@ -231,7 +228,7 @@ test('Ctrl+S saves the entry and Ctrl+N opens a new one', async () => {
   await screen.findByRole('heading', { name: 'Bill #5' });
   type(/^Quantity/, '7');
   fireEvent.keyDown(window, { key: 's', ctrlKey: true });
-  await waitFor(() => expect(window.UserAPI.entries.save).toHaveBeenCalledWith(expect.objectContaining({ id: 5, quantity: 7 })));
+  await waitFor(() => expect(window.UserAPI.entries.save).toHaveBeenCalledWith(expect.objectContaining({ id: 5, items: [expect.objectContaining({ quantity: 7 })] })));
   await screen.findByText('Bill #5 saved');
   fireEvent.keyDown(window, { key: 'n', ctrlKey: true });
   await screen.findByRole('heading', { name: 'New entry' });
@@ -266,7 +263,7 @@ test('a typed payment that is not added counts as unsaved, also for closing the 
 test('saving a bill keeps the payment amount being typed', async () => {
   window.UserAPI.parties.list.mockResolvedValue([party]);
   window.UserAPI.products.list.mockResolvedValue([product]);
-  window.UserAPI.entries.save.mockResolvedValue({ ...entry, unitPricePaise: 2000, totalPaise: 4000, balancePaise: 3000 });
+  window.UserAPI.entries.save.mockResolvedValue({ ...entry, items: [{ ...entry.items[0], unitPricePaise: 2000 }], totalPaise: 4000, balancePaise: 3000 });
   open('/form/5');
   await screen.findByRole('heading', { name: 'Bill #5' });
   type(/^Rate/, '20');
@@ -332,6 +329,7 @@ test('the business profile saves only its own keys', async () => {
       businessPhone: '',
       businessAddress: '',
       countryCode: '91',
+      businessGstin: '',
     }),
   );
 });
@@ -381,4 +379,51 @@ test('a dialog cannot be dismissed while its message is being sent', async () =>
   expect(screen.queryByRole('dialog')).not.toBeNull();
   finish({});
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+});
+
+test('a bill with several products fills in GST from the seller, and a rate picked by hand stays', async () => {
+  const cement = { ...product, id: 7, name: 'Cement', unit: 'bag', unitPricePaise: 40000, gstRateBp: 1800 };
+  const outside = { ...party, id: 8, name: 'Surat Traders', gstin: '', state: '24' };
+  window.UserAPI.parties.list.mockResolvedValue([party, outside]);
+  window.UserAPI.products.list.mockResolvedValue([product, cement]);
+  const settings = await window.UserAPI.settings.get();
+  window.UserAPI.settings.get.mockResolvedValue({ ...settings, businessGstin: '08ABCDE1234F1Z7' });
+  open('/form');
+  await screen.findByLabelText(/^Party/);
+  const change = (field, value) => fireEvent.change(field, { target: { value } });
+  const all = (label) => screen.getAllByLabelText(label, { selector: 'select, input' });
+  const total = () => screen.getByRole('status', { name: 'Total' });
+
+  type(/^Party/, '3');
+  change(all(/^Product/)[0], '7');
+  change(all(/^Quantity/)[0], '2');
+  fireEvent.click(screen.getByRole('button', { name: 'Add another product' }));
+  change(all(/^Product/)[1], '4');
+  change(all(/^Quantity/)[1], '1');
+  expect(all('GST').map((field) => field.value)).toEqual(['1800', '500']);
+  expect(total().textContent).toBe('₹957.12');
+  expect(total().parentElement.textContent).toContain('₹144.62 GST (CGST and SGST)');
+  type(/^Party/, '8');
+  expect(total().parentElement.textContent).toContain('GST (IGST)');
+
+  change(all('GST')[1], '1200');
+  fireEvent.click(screen.getByRole('radio', { name: /^Purchase/ }));
+  expect(all('GST').map((field) => field.value)).toEqual(['0', '1200']);
+  fireEvent.click(screen.getByRole('button', { name: 'Remove Cement' }));
+  expect(all(/^Product/).map((field) => field.value)).toEqual(['4']);
+  fireEvent.click(screen.getByRole('button', { name: 'Save entry' }));
+  await waitFor(() =>
+    expect(window.UserAPI.entries.save).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'purchase', partyId: 8, items: [{ productId: 4, quantity: 1, unitPricePaise: 1250, gstRateBp: 1200 }] }),
+    ),
+  );
+});
+
+test('without a GSTIN a sale shows no GST, and a purchase does', async () => {
+  window.UserAPI.products.list.mockResolvedValue([product]);
+  open('/form');
+  await screen.findByLabelText(/^Party/);
+  expect(screen.queryByLabelText('GST')).toBeNull();
+  fireEvent.click(screen.getByRole('radio', { name: /^Purchase/ }));
+  expect(screen.getByLabelText('GST').value).toBe('0');
 });

@@ -5,9 +5,10 @@ import { Cell, StatusBadge, Table, TypeLabel } from './ui';
 const COLUMNS = {
   bill: {
     label: 'Bill',
-    render: ({ id }) => (
-      <Link to={`/form/${id}`} aria-label={`Open bill ${id}`} className="font-medium tabular-nums underline-offset-4 after:absolute after:inset-0 group-hover:underline">
-        #{id}
+    className: 'whitespace-nowrap',
+    render: ({ id, label }) => (
+      <Link to={`/form/${id}`} aria-label={`Open bill ${label}`} className="font-medium tabular-nums underline-offset-4 after:absolute after:inset-0 group-hover:underline">
+        {label}
       </Link>
     ),
   },
@@ -17,10 +18,10 @@ const COLUMNS = {
   product: {
     label: 'Product',
     className: 'min-w-40 break-words',
-    render: ({ productName, quantity, unit }) => (
+    render: ({ productName, items }) => (
       <>
         {productName}
-        <span className="block text-xs text-ink-faint">{formatQuantity(quantity, unit)}</span>
+        {items.length === 1 && <span className="block text-xs text-ink-faint">{formatQuantity(items[0].quantity, items[0].unit)}</span>}
       </>
     ),
   },

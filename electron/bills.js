@@ -1,6 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const { app, BrowserWindow, dialog, session } = require('electron');
+const { STATES } = require('../models/bill.mjs');
 
 const METHODS = { cash: 'Cash', upi: 'UPI', bank: 'Bank transfer', cheque: 'Cheque', other: 'Other' };
 const TITLES = { sale: 'Bill', purchase: 'Purchase order' };
@@ -11,10 +12,13 @@ const dates = new Intl.DateTimeFormat('en-IN', { day: '2-digit', month: 'short',
 
 const money = (paise) => rupees.format(paise / 100);
 const day = (date) => dates.format(new Date(`${date}T00:00:00Z`));
-const quantityOf = (entry) => `${quantities.format(entry.quantity)} ${entry.unit}`;
-const lineAmountOf = (entry) => entry.totalPaise - entry.loadingChargePaise;
-const titleOf = (entry) => `${TITLES[entry.type]} No. ${entry.id}`;
-const fileNameOf = (entry) => `${TITLES[entry.type].replace(' ', '-')}-${entry.id}.pdf`;
+const quantityOf = ({ quantity, unit }) => `${quantities.format(quantity)} ${unit}`;
+const percent = (rateBp) => `${rateBp / 100}%`;
+const kindOf = ({ type, taxPaise }) => (type === 'sale' && taxPaise ? 'Tax invoice' : TITLES[type]);
+const numberOf = ({ type, billNo, id }) => (type === 'sale' && billNo) || String(id);
+const titleOf = (entry) => `${kindOf(entry)} No. ${numberOf(entry)}`;
+const fileNameOf = (entry) => `${kindOf(entry)}-${numberOf(entry)}.pdf`.replace(/[ /]/g, '-');
+const goodsOf = ({ totalPaise, taxPaise, loadingChargePaise }) => totalPaise - taxPaise - loadingChargePaise;
 
 const ONES = [
   '', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen',
@@ -65,6 +69,11 @@ const STYLE = `
   .items th:first-child { width: 100%; }
   .items td { padding-top: 3.5mm; padding-bottom: 3.5mm; border-bottom: 0.5pt solid #bbb; }
   .items td:first-child { font-weight: 600; }
+  .items small { display: block; font-weight: 400; color: #444; }
+  .tax { margin-top: 7mm; }
+  .tax td { padding-top: 1.5mm; padding-bottom: 1.5mm; border-bottom: 0.5pt solid #ddd; }
+  .sign { margin-top: 12mm; display: flex; justify-content: space-between; align-items: flex-end; gap: 12mm; break-inside: avoid; }
+  .sign p:last-child { min-width: 60mm; border-top: 0.75pt solid #000; padding-top: 1.5mm; text-align: right; }
   .summary { display: grid; grid-template-columns: 1fr 78mm; gap: 12mm; padding-top: 5mm; break-inside: avoid; }
   .totals { display: grid; grid-template-columns: auto auto; }
   .totals dd, .totals dt { padding: 0.5mm 0; }
@@ -105,40 +114,80 @@ function balanceHtml({ balancePaise, dueDate }) {
   return `<div class="balance"><span>Balance due${dueDate ? ` by ${day(dueDate)}` : ''}</span><strong>${money(balancePaise)}</strong></div>`;
 }
 
+const stateOf = (code) => (STATES[code] ? `${STATES[code]} (${code})` : '');
+const gstinLine = (gstin) => gstin && `GSTIN: ${gstin}`;
+
+function itemsHtml({ items, taxPaise }) {
+  const rows = items
+    .map((item) => {
+      const name = `${escapeHtml(item.productName)}${item.hsn ? `<small>HSN ${escapeHtml(item.hsn)}</small>` : ''}`;
+      const numbers = [escapeHtml(quantityOf(item)), money(item.unitPricePaise), ...(taxPaise ? [percent(item.gstRateBp)] : []), money(item.amountPaise)];
+      return `<tr><td>${name}</td>${numbers.map((value) => `<td class="number">${value}</td>`).join('')}</tr>`;
+    })
+    .join('');
+  const headings = ['Quantity', 'Rate', ...(taxPaise ? ['GST'] : []), 'Amount'].map((heading) => `<th class="number">${heading}</th>`).join('');
+  return `<table class="items"><thead><tr><th>Item</th>${headings}</tr></thead><tbody>${rows}</tbody></table>`;
+}
+
+const taxAmounts = (taxPaise, interstate) => (interstate ? [['IGST', taxPaise]] : [['CGST', taxPaise / 2], ['SGST', taxPaise / 2]]);
+
+function taxHtml({ items, taxPaise, interstate }) {
+  if (!taxPaise) return '';
+  const rates = [...Map.groupBy(items, (item) => item.gstRateBp)].sort(([a], [b]) => a - b);
+  const sum = (rows, key) => rows.reduce((total, row) => total + row[key], 0);
+  const headings = taxAmounts(0, interstate).map(([name]) => `<th class="number">${name}</th>`).join('');
+  const rows = rates
+    .map(([rateBp, group]) => {
+      const amounts = [sum(group, 'taxablePaise'), ...taxAmounts(sum(group, 'taxPaise'), interstate).map(([, paise]) => paise)];
+      return `<tr><td>${percent(rateBp)}</td>${amounts.map((paise) => `<td class="number">${money(paise)}</td>`).join('')}</tr>`;
+    })
+    .join('');
+  return `<table class="tax"><thead><tr><th>GST rate</th><th class="number">Taxable value, with loading</th>${headings}</tr></thead><tbody>${rows}</tbody></table>`;
+}
+
+function signatureHtml({ type, taxPaise }, { businessName }) {
+  if (type !== 'sale' || !taxPaise) return '';
+  return `<div class="sign"><p>Tax payable on reverse charge: No</p><p>For ${escapeHtml(businessName)}<br>Authorised signatory</p></div>`;
+}
+
 // Notes are left out on purpose: they are the owner's private remarks and this document goes to the party.
-function billHtml(entry, { businessName, businessAddress, businessPhone }) {
+function billHtml(entry, business) {
+  const { businessName, businessAddress, businessPhone, businessGstin } = business;
+  const { type, taxPaise, interstate, loadingChargePaise } = entry;
+  // A registered seller gives a bill of supply when nothing on it carries GST.
+  const kind = type === 'sale' && businessGstin && !taxPaise ? 'Bill of supply' : kindOf(entry);
+  const totals = [['Amount', goodsOf(entry)], ['Loading charge', loadingChargePaise], ...(taxPaise ? taxAmounts(taxPaise, interstate) : [])];
+  const placeOfSupply = type === 'sale' && taxPaise ? stateOf(entry.partyState || businessGstin.slice(0, 2)) : '';
   return `<!doctype html>
 <html lang="en-IN">
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
-<title>${titleOf(entry)}</title>
+<title>${kind} No. ${escapeHtml(numberOf(entry))}</title>
 <style>${STYLE}</style>
 </head>
 <body>
 <header>
-  <div>${businessName ? `<h1>${escapeHtml(businessName)}</h1>` : ''}${lines([businessAddress, phoneLine(businessPhone)])}</div>
-  <p class="title"><strong>${TITLES[entry.type]}</strong>No. ${entry.id}</p>
+  <div>${businessName ? `<h1>${escapeHtml(businessName)}</h1>` : ''}${lines([businessAddress, phoneLine(businessPhone), gstinLine(businessGstin)])}</div>
+  <p class="title"><strong>${kind}</strong>No. ${escapeHtml(numberOf(entry))}</p>
 </header>
 <div class="parties">
-  ${block(entry.type === 'sale' ? 'Bill to' : 'Supplier', entry.partyName, [entry.partyAddress, phoneLine(entry.partyPhone)])}
+  ${block(entry.type === 'sale' ? 'Bill to' : 'Supplier', entry.partyName, [entry.partyAddress, phoneLine(entry.partyPhone), gstinLine(entry.partyGstin), placeOfSupply && `Place of supply: ${placeOfSupply}`])}
   ${deliveryHtml(entry)}
   ${datesHtml(entry)}
 </div>
-<table class="items">
-  <thead><tr><th>Item</th><th class="number">Quantity</th><th class="number">Rate</th><th class="number">Amount</th></tr></thead>
-  <tbody><tr><td>${escapeHtml(entry.productName)}</td><td class="number">${escapeHtml(quantityOf(entry))}</td><td class="number">${money(entry.unitPricePaise)}</td><td class="number">${money(lineAmountOf(entry))}</td></tr></tbody>
-</table>
+${itemsHtml(entry)}
 <div class="summary">
   <section><h2>Total in words</h2><p>${amountInWords(entry.totalPaise)}</p></section>
   <dl class="totals">
-    <dt>Amount</dt><dd>${money(lineAmountOf(entry))}</dd>
-    <dt>Loading charge</dt><dd>${money(entry.loadingChargePaise)}</dd>
+    ${totals.map(([label, paise]) => `<dt>${label}</dt><dd>${money(paise)}</dd>`).join('\n    ')}
     <dt class="strong">Total</dt><dd class="strong">${money(entry.totalPaise)}</dd>
   </dl>
 </div>
+${taxHtml(entry)}
 ${paymentsHtml(entry)}
 ${balanceHtml(entry)}
+${signatureHtml(entry, business)}
 </body>
 </html>`;
 }
@@ -185,4 +234,4 @@ function createBills({ ledger, config, getWindow }) {
   return { render, save };
 }
 
-module.exports = { amountInWords, billHtml, createBills, day, fileNameOf, lineAmountOf, money, quantityOf, requireBusinessName, titleOf };
+module.exports = { amountInWords, billHtml, createBills, day, fileNameOf, money, quantityOf, requireBusinessName, titleOf };

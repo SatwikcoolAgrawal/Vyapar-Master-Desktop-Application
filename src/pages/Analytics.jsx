@@ -52,7 +52,49 @@ function RankCard({ title, nameLabel, rows, salePaise }) {
   );
 }
 
-function Report({ report: { range, totals, monthly, topProducts, topParties } }) {
+const GST_COLUMNS = [
+  { key: 'rate', label: 'Rate' },
+  { key: 'taxable', label: 'Taxable value', numeric: true },
+  { key: 'cgst', label: 'CGST', numeric: true },
+  { key: 'sgst', label: 'SGST', numeric: true },
+  { key: 'igst', label: 'IGST', numeric: true },
+];
+
+function GstCard({ title, rows }) {
+  const total = (key) => rows.reduce((sum, row) => sum + row[key], 0);
+  const amounts = ({ taxablePaise, localTaxPaise, igstPaise }) => [taxablePaise, localTaxPaise / 2, localTaxPaise / 2, igstPaise];
+  return (
+    <Card title={title}>
+      {rows.length ? (
+        <Table label={title} columns={GST_COLUMNS}>
+          {rows.map((row) => (
+            <tr key={row.gstRateBp}>
+              <Cell>{row.gstRateBp / 100}%</Cell>
+              {amounts(row).map((paise, index) => (
+                <Cell key={index} numeric>
+                  {formatMoney(paise)}
+                </Cell>
+              ))}
+            </tr>
+          ))}
+          <tr className="border-t !border-ink font-semibold">
+            <Cell>Total</Cell>
+            {amounts({ taxablePaise: total('taxablePaise'), localTaxPaise: total('localTaxPaise'), igstPaise: total('igstPaise') }).map((paise, index) => (
+              <Cell key={index} numeric>
+                {formatMoney(paise)}
+              </Cell>
+            ))}
+          </tr>
+        </Table>
+      ) : (
+        <p className="py-2 text-sm text-ink-soft">Nothing in this period.</p>
+      )}
+    </Card>
+  );
+}
+
+function Report({ report: { range, totals, monthly, topProducts, topParties, gst } }) {
+  const hasGst = gst.some(({ gstRateBp }) => gstRateBp > 0);
   if (!totals.count) {
     return (
       <Card>
@@ -76,6 +118,8 @@ function Report({ report: { range, totals, monthly, topProducts, topParties } })
         </Card>
         <RankCard title="Top products by sales" nameLabel="Product" rows={topProducts} salePaise={totals.salePaise} />
         <RankCard title="Top parties by sales" nameLabel="Party" rows={topParties} salePaise={totals.salePaise} />
+        {hasGst && <GstCard title="GST on sales" rows={gst.filter(({ type }) => type === 'sale')} />}
+        {hasGst && <GstCard title="GST on purchases" rows={gst.filter(({ type }) => type === 'purchase')} />}
       </div>
     </>
   );

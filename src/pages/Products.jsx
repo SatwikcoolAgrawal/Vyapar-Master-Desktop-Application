@@ -9,6 +9,8 @@ import { useApi } from '../lib/useApi';
 const COLUMNS = [
   { key: 'name', label: 'Name' },
   { key: 'unit', label: 'Unit' },
+  { key: 'hsn', label: 'HSN' },
+  { key: 'gst', label: 'GST', numeric: true },
   { key: 'rate', label: 'Rate per unit', numeric: true },
   { key: 'actions', label: 'Actions', hidden: true },
 ];
@@ -20,6 +22,8 @@ function ProductTable({ products, onEdit, onDelete }) {
         <tr key={product.id} className="hover:bg-wash">
           <Cell className="min-w-40 break-words font-medium">{product.name}</Cell>
           <Cell>{product.unit}</Cell>
+          <Cell className="tabular-nums">{product.hsn || '–'}</Cell>
+          <Cell numeric>{product.gstRateBp ? `${product.gstRateBp / 100}%` : '–'}</Cell>
           <Cell numeric>{formatMoney(product.unitPricePaise)}</Cell>
           <Cell>
             <RowActions name={product.name} onEdit={() => onEdit(product)} onDelete={() => onDelete(product)} />

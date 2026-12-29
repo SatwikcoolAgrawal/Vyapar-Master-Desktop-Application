@@ -5,6 +5,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { createWhatsapp, normalisePhone } from '../electron/whatsapp';
 import { openLedger } from '../models';
+import { entry as entrySchema, party as partySchema, product as productSchema } from '../models/validation';
 
 vi.mock('electron', () => ({ app: {}, BrowserWindow: {}, dialog: {}, session: {} }));
 
@@ -17,6 +18,7 @@ let sessionReply;
 let settings;
 let whatsapp;
 let sale;
+let product;
 let bills;
 
 const json = (response, status, body) => {
@@ -30,10 +32,10 @@ beforeEach(async () => {
   directory = mkdtempSync(path.join(tmpdir(), 'vyapar-'));
   ledger = openLedger(path.join(directory, 'test.sqlite3'));
   const party = ledger.saveParty({ name: 'Ram Traders', phone: '098765-43210', address: '' });
-  const product = ledger.saveProduct({ name: 'Feruza', unit: 'kg', unitPricePaise: 10010 });
-  sale = ledger.saveEntry({
-    type: 'sale', partyId: party.id, productId: product.id, quantity: 2.5, unitPricePaise: 10010, loadingChargePaise: 500, orderDate: '2026-01-10', dueDate: '2026-01-20',
-  });
+  product = ledger.saveProduct({ name: 'Feruza', unit: 'kg', unitPricePaise: 10010 });
+  sale = ledger.saveEntry(
+    entrySchema.parse({ type: 'sale', partyId: party.id, items: [{ productId: product.id, quantity: 2.5, unitPricePaise: 10010 }], loadingChargePaise: 500, orderDate: '2026-01-10', dueDate: '2026-01-20' }),
+  );
   requests = [];
   sessionReply = (response) => json(response, 200, { name: 'shop', status: 'WORKING' });
   sendReply = (response) => json(response, 201, { id: 'x' });
@@ -87,24 +89,24 @@ test('bill and reminder carry the ledger figures', () => {
   ledger.addPayment({ entryId: sale.id, amountPaise: 5525, paidOn: '2026-01-12', method: 'cash', note: '' });
   const bill = whatsapp.preview({ entryId: sale.id, kind: 'bill' });
   expect(bill.to).toBe('+919876543210');
-  expect(bill.fileName).toBe(`Bill-${sale.id}.pdf`);
+  expect(bill.fileName).toBe('Bill-25-26-1.pdf');
   expect(bill.text).toBe(
     [
-      '*Shree Stores*', `*Bill No. ${sale.id}* dated 10 Jan 2026`, '', 'Dear Ram Traders, here are your bill details.', '',
+      '*Shree Stores*', '*Bill No. 25-26/1* dated 10 Jan 2026', '', 'Dear Ram Traders, here are your bill details.', '',
       '*Feruza*', '2.5 kg × ₹100.10 = ₹250.25', 'Loading charge: ₹5.00', '',
       '*Total: ₹255.25*', 'Paid: ₹55.25', '*Balance due: ₹200.00*', 'Due date: 20 Jan 2026', '', 'Thank you for your business.',
     ].join('\n'),
   );
   const reminder = whatsapp.preview({ entryId: sale.id, kind: 'reminder' });
-  expect(reminder.text).toContain(`*₹200.00* is pending on Bill No. ${sale.id} dated 10 Jan 2026.`);
+  expect(reminder.text).toContain(`*₹200.00* is pending on Bill No. 25-26/1 dated 10 Jan 2026.`);
   expect(reminder.text).toMatch(/(It was due on|Due date:) 20 Jan 2026/);
 });
 
-const purchaseFrom = (partyId, productId, change) =>
-  ledger.saveEntry({ type: 'purchase', partyId, productId, quantity: 1, unitPricePaise: 100, loadingChargePaise: 0, orderDate: '2026-01-10', ...change });
+const purchaseFrom = (partyId, productId, { quantity = 1, unitPricePaise = 100, ...change } = {}) =>
+  ledger.saveEntry(entrySchema.parse({ type: 'purchase', partyId, items: [{ productId, quantity, unitPricePaise }], orderDate: '2026-01-10', ...change }));
 
 test('a purchase order says where to deliver', () => {
-  const order = purchaseFrom(sale.partyId, sale.productId, { deliveryLocation: 'Plot 22', contactName: 'Suresh', contactPhone: '98280 11223', dispatchDate: '2026-01-12' });
+  const order = purchaseFrom(sale.partyId, product.id, { deliveryLocation: 'Plot 22', contactName: 'Suresh', contactPhone: '98280 11223', dispatchDate: '2026-01-12' });
   const { text, fileName } = whatsapp.preview({ entryId: order.id, kind: 'bill' });
   expect(fileName).toBe(`Purchase-order-${order.id}.pdf`);
   expect(text).toContain(`*Purchase order No. ${order.id}* dated 10 Jan 2026`);
@@ -124,10 +126,11 @@ test('names cannot restyle the message, add lines or reveal notes', () => {
 test('the longest possible message fits the caption limit', () => {
   const wide = '😀'.repeat(60);
   settings.businessName = wide;
-  const party = ledger.saveParty({ name: wide, phone: '9876543210', address: '' });
-  const product = ledger.saveProduct({ name: wide, unit: 'u'.repeat(20), unitPricePaise: 1 });
-  const order = purchaseFrom(party.id, product.id, {
-    quantity: 999999.123456789, unitPricePaise: 8e9, loadingChargePaise: 1e13, dueDate: '2026-01-20', dispatchDate: '2026-01-20', deliveryLocation: 'd'.repeat(300), contactName: wide, contactPhone: '+91 98765 43210 1234', notes: 'secret',
+  const party = ledger.saveParty(partySchema.parse({ name: wide, phone: '9876543210', gstin: '27AAPFU0939F1ZV' }));
+  const long = ledger.saveProduct(productSchema.parse({ name: wide, unit: 'u'.repeat(20), unitPricePaise: 1 }));
+  const line = { productId: long.id, quantity: 999999.123456789, unitPricePaise: 9e5, gstRateBp: 4000 };
+  const order = purchaseFrom(party.id, long.id, {
+    items: Array(60).fill(line), loadingChargePaise: 1e13, dueDate: '2026-01-20', dispatchDate: '2026-01-20', deliveryLocation: 'd'.repeat(300), contactName: wide, contactPhone: '+91 98765 43210 1234', notes: 'secret',
   });
   ledger.addPayment({ entryId: order.id, amountPaise: 1e13, paidOn: '2026-01-12', method: 'cash', note: '' });
   const { text } = whatsapp.preview({ entryId: order.id, kind: 'bill' });
@@ -136,8 +139,16 @@ test('the longest possible message fits the caption limit', () => {
   expect(text).not.toContain('secret');
 });
 
+test('a long bill lists its first products and says how many more there are', () => {
+  const items = Array.from({ length: 12 }, () => ({ productId: product.id, quantity: 1, unitPricePaise: 10010 }));
+  const { text } = whatsapp.preview({ entryId: purchaseFrom(sale.partyId, product.id, { items }).id, kind: 'bill' });
+  const shown = text.match(/^\*Feruza\*$/gm).length;
+  expect(shown).toBeGreaterThan(3);
+  expect(text).toContain(`and ${12 - shown} more products\n`);
+});
+
 test('a reminder needs a sale with a balance, and every message needs a clear number', () => {
-  const purchase = ledger.saveEntry({ type: 'purchase', partyId: sale.partyId, productId: sale.productId, quantity: 1, unitPricePaise: 100, loadingChargePaise: 0, orderDate: '2026-01-10' });
+  const purchase = purchaseFrom(sale.partyId, product.id);
   expect(() => whatsapp.preview({ entryId: purchase.id, kind: 'reminder' })).toThrow('only be sent for a sale');
   ledger.addPayment({ entryId: sale.id, amountPaise: sale.totalPaise, paidOn: '2026-01-12', method: 'cash', note: '' });
   expect(() => whatsapp.preview({ entryId: sale.id, kind: 'reminder' })).toThrow('fully paid');
@@ -165,21 +176,21 @@ test('the bill goes first as a PDF with the caption, then the poll', async () =>
     ['/api/sendFile', { ...chat, caption: 'Hello', file: { mimetype: 'application/pdf', filename: 'Bill-1.pdf', data: Buffer.from('%PDF-test').toString('base64') } }],
     [
       '/api/sendPoll',
-      { ...chat, poll: { name: `Bill No. ${sale.id}: did you receive it?`, options: ['Received, thank you', 'Query about this bill', 'Please call me'], multipleAnswers: false } },
+      { ...chat, poll: { name: 'Bill No. 25-26/1: did you receive it?', options: ['Received, thank you', 'Query about this bill', 'Please call me'], multipleAnswers: false } },
     ],
   ]);
 });
 
 test('the poll shown in the preview is the poll that is sent, for every kind', async () => {
-  const order = purchaseFrom(sale.partyId, sale.productId);
+  const order = purchaseFrom(sale.partyId, product.id);
   const cases = [
-    [order.id, 'bill', ['Confirmed', 'Need a change', 'Please call me']],
-    [sale.id, 'reminder', ['Paid already', 'Will pay soon', 'Please call me']],
+    [order.id, order.id, 'bill', ['Confirmed', 'Need a change', 'Please call me']],
+    [sale.id, '25-26/1', 'reminder', ['Paid already', 'Will pay soon', 'Please call me']],
   ];
-  for (const [entryId, kind, options] of cases) {
+  for (const [entryId, number, kind, options] of cases) {
     const { poll } = whatsapp.preview({ entryId, kind });
     expect(poll.options).toEqual(options);
-    expect(poll.name).toContain(`No. ${entryId}`);
+    expect(poll.name).toContain(`No. ${number}`);
     await whatsapp.send(outgoing({ entryId, kind, askReply: true }));
     expect(sends().at(-1).body.poll).toEqual({ ...poll, multipleAnswers: false });
   }

@@ -55,7 +55,7 @@ function Statement({ party, lines }) {
   const balancePaise = party.receivablePaise - party.payablePaise;
   return (
     <>
-      <PageHeader title={party.name} description={[party.phone, party.address].filter(Boolean).join(' · ')}>
+      <PageHeader title={party.name} description={[party.phone, party.address, party.gstin && `GSTIN ${party.gstin}`].filter(Boolean).join(' · ')}>
         <LinkButton to="/parties" variant="secondary">
           All parties
         </LinkButton>
@@ -74,8 +74,8 @@ function Statement({ party, lines }) {
                 <tr key={index}>
                   <Cell className="whitespace-nowrap">{formatDate(line.date)}</Cell>
                   <Cell>
-                    <Link to={`/form/${line.entryId}`} aria-label={`Open bill ${line.entryId}`} className="font-medium tabular-nums underline-offset-4 hover:underline">
-                      #{line.entryId}
+                    <Link to={`/form/${line.entryId}`} aria-label={`Open bill ${line.label}`} className="whitespace-nowrap font-medium tabular-nums underline-offset-4 hover:underline">
+                      {line.label}
                     </Link>
                   </Cell>
                   <Cell className="min-w-60 break-words">

@@ -38,6 +38,14 @@ function ProfileForm({ settings }) {
       </div>
       <p className="text-xs text-ink-faint">The country code is added to party phone numbers saved without one, when you send WhatsApp messages.</p>
       <Field label="Address" name="businessAddress" as="textarea" rows={3} maxLength={300} defaultValue={settings.businessAddress} />
+      <Field
+        label="GSTIN"
+        name="businessGstin"
+        maxLength={15}
+        className="[&_input]:uppercase"
+        defaultValue={settings.businessGstin}
+        hint="With a GSTIN, sales can charge GST and print as tax invoices. Leave it blank if you are not registered."
+      />
       <div className="flex justify-end">
         <Button type="submit" disabled={busy}>
           Save profile

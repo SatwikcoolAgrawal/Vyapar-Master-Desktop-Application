@@ -5,9 +5,14 @@ import EntryEditor from './EntryEditor';
 
 function EntryLoader({ id, draft }) {
   const request = useApi(async () => {
-    const { parties, products, entries } = window.UserAPI;
-    const [partyList, productList, entry] = await Promise.all([parties.list(), products.list(), id ? entries.get(Number(id)) : undefined]);
-    return { partyList, productList, entry };
+    const { parties, products, entries, settings } = window.UserAPI;
+    const [partyList, productList, { businessGstin }, entry] = await Promise.all([
+      parties.list(),
+      products.list(),
+      settings.get(),
+      id ? entries.get(Number(id)) : undefined,
+    ]);
+    return { partyList, productList, businessGstin, entry };
   });
   return <Loadable request={request}>{(data) => <EntryEditor {...data} draft={draft} />}</Loadable>;
 }

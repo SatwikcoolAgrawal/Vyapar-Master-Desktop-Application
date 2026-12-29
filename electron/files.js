@@ -5,24 +5,50 @@ const Database = require('better-sqlite3');
 const { openLedger } = require('../models');
 const { CONNECTION_KEYS } = require('./config');
 
-const COLUMNS = [
-  ['Bill No', (row) => row.id],
+const rupees = (paise) => paise / 100;
+
+const BILL_COLUMNS = [
+  ['Bill No', (row) => row.billNo || String(row.id)],
+  ['Entry', (row) => row.id],
   ['Type', (row) => row.type],
   ['Order Date', (row) => row.orderDate],
   ['Party', (row) => row.partyName],
+  ['GSTIN', (row) => row.partyGstin],
   ['Phone', (row) => row.partyPhone],
-  ['Product', (row) => row.productName],
-  ['Quantity', (row) => row.quantity],
-  ['Unit', (row) => row.unit],
-  ['Rate', (row) => row.unitPricePaise / 100],
-  ['Loading Charge', (row) => row.loadingChargePaise / 100],
-  ['Total', (row) => row.totalPaise / 100],
-  ['Paid', (row) => row.paidPaise / 100],
-  ['Balance', (row) => row.balancePaise / 100],
+];
+const ITEM_COLUMNS = [
+  ['Product', (item) => item.productName],
+  ['HSN', (item) => item.hsn],
+  ['Quantity', (item) => item.quantity],
+  ['Unit', (item) => item.unit],
+  ['Rate', (item) => rupees(item.unitPricePaise)],
+  ['GST %', (item) => item.gstRateBp / 100],
+  ['Taxable Value', (item) => rupees(item.taxablePaise)],
+  ['CGST', (item, row) => (row.interstate ? 0 : rupees(item.taxPaise / 2))],
+  ['SGST', (item, row) => (row.interstate ? 0 : rupees(item.taxPaise / 2))],
+  ['IGST', (item, row) => (row.interstate ? rupees(item.taxPaise) : 0)],
+];
+const TOTAL_COLUMNS = [
+  ['Loading Charge', (row) => rupees(row.loadingChargePaise)],
+  ['Total', (row) => rupees(row.totalPaise)],
+  ['Paid', (row) => rupees(row.paidPaise)],
+  ['Balance', (row) => rupees(row.balancePaise)],
+];
+const END_COLUMNS = [
   ['Due Date', (row) => row.dueDate ?? ''],
   ['Status', (row) => row.status],
   ['Notes', (row) => row.notes],
 ];
+const COLUMNS = [...BILL_COLUMNS, ...ITEM_COLUMNS, ...TOTAL_COLUMNS, ...END_COLUMNS];
+
+// One line per product. The bill's totals are only on its first line, so adding up a column never counts a bill twice.
+const csvRows = (row) =>
+  row.items.map((item, index) => [
+    ...BILL_COLUMNS.map(([, read]) => read(row)),
+    ...ITEM_COLUMNS.map(([, read]) => read(item, row)),
+    ...TOTAL_COLUMNS.map(([, read]) => (index ? '' : read(row))),
+    ...END_COLUMNS.map(([, read]) => read(row)),
+  ]);
 
 function csvCell(value) {
   if (typeof value === 'number') return String(value);
@@ -32,7 +58,7 @@ function csvCell(value) {
 }
 
 function toCsv(rows) {
-  const lines = [COLUMNS.map(([title]) => title), ...rows.map((row) => COLUMNS.map(([, read]) => read(row)))];
+  const lines = [COLUMNS.map(([title]) => title), ...rows.flatMap(csvRows)];
   return `\uFEFF${lines.map((line) => line.map(csvCell).join(',')).join('\r\n')}\r\n`;
 }
 

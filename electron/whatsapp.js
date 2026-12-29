@@ -1,4 +1,4 @@
-const { day, fileNameOf, lineAmountOf, money, quantityOf, requireBusinessName, titleOf } = require('./bills');
+const { day, fileNameOf, money, quantityOf, requireBusinessName, titleOf } = require('./bills');
 
 const SESSION_HELP = {
   STOPPED: (dashboard) => `The WhatsApp session is stopped. Open ${dashboard} and start it.`,
@@ -17,6 +17,8 @@ const SEND_ERRORS = [
 
 const NEVER_CONNECTED = new Set(['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'EHOSTUNREACH', 'ENETUNREACH', 'UND_ERR_CONNECT_TIMEOUT']);
 const maybeSent = (what) => `The ${what} may still have been delivered, so check the chat in WhatsApp before sending it again.`;
+
+const MAX_ITEMS_LENGTH = 250;
 
 const POLLS = {
   purchase: { ask: 'can you confirm this order?', options: ['Confirmed', 'Need a change', 'Please call me'] },
@@ -66,10 +68,26 @@ const joined = (paragraphs) =>
 
 const heading = (entry, businessName) => [businessName && `*${businessName}*`, `*${titleOf(entry)}* dated ${day(entry.orderDate)}`];
 
+const itemText = (item) => `*${plain(item.productName, 60)}*\n${plain(quantityOf(item))} × ${money(item.unitPricePaise)} = ${money(item.amountPaise)}`;
+
+// The whole message has to fit in a WhatsApp caption, so a long bill lists its first products and the PDF has them all.
+function itemLines(items) {
+  const shown = [itemText(items[0])];
+  let length = shown[0].length;
+  for (const item of items.slice(1)) {
+    const text = itemText(item);
+    length += text.length;
+    if (length > MAX_ITEMS_LENGTH) break;
+    shown.push(text);
+  }
+  const left = items.length - shown.length;
+  return [...shown, left > 0 && `and ${left} more ${left === 1 ? 'product' : 'products'}`];
+}
+
 const amountLines = (entry) => [
-  `*${plain(entry.productName)}*`,
-  `${plain(quantityOf(entry))} × ${money(entry.unitPricePaise)} = ${money(lineAmountOf(entry))}`,
+  ...itemLines(entry.items),
   entry.loadingChargePaise > 0 && `Loading charge: ${money(entry.loadingChargePaise)}`,
+  entry.taxPaise > 0 && `GST: ${money(entry.taxPaise)}`,
 ];
 
 const balanceLines = (entry) => [
