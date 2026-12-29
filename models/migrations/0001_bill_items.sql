@@ -21,7 +21,23 @@ ALTER TABLE `parties` ADD `state` text DEFAULT '' NOT NULL;--> statement-breakpo
 ALTER TABLE `products` ADD `hsn` text DEFAULT '' NOT NULL;--> statement-breakpoint
 ALTER TABLE `products` ADD `gst_rate_bp` integer DEFAULT 0 NOT NULL;--> statement-breakpoint
 ALTER TABLE `entries` ADD `bill_no` text DEFAULT '' NOT NULL;--> statement-breakpoint
+ALTER TABLE `entries` ADD `bill_year` text DEFAULT '' NOT NULL;--> statement-breakpoint
+ALTER TABLE `entries` ADD `supply_state` text DEFAULT '' NOT NULL;--> statement-breakpoint
+ALTER TABLE `entries` ADD `issued` text DEFAULT '{}' NOT NULL;--> statement-breakpoint
 ALTER TABLE `entries` ADD `interstate` integer DEFAULT false NOT NULL;--> statement-breakpoint
 ALTER TABLE `entries` ADD `tax_paise` integer DEFAULT 0 NOT NULL;--> statement-breakpoint
-CREATE UNIQUE INDEX `entries_sale_bill_no_idx` ON `entries` (`bill_no`) WHERE type = 'sale' and bill_no <> '';--> statement-breakpoint
+CREATE UNIQUE INDEX `entries_sale_bill_no_idx` ON `entries` (`bill_year`,`bill_no`) WHERE type = 'sale' and bill_no <> '';
+--> statement-breakpoint
 INSERT INTO `entry_items` (`entry_id`, `product_id`, `quantity`, `unit_price_paise`, `amount_paise`, `taxable_paise`) SELECT `id`, `product_id`, `quantity`, `unit_price_paise`, `total_paise` - `loading_charge_paise`, `total_paise` FROM `entries`;
+--> statement-breakpoint
+UPDATE `entries` SET `bill_year` = printf('%02d-%02d', (substr(`order_date`, 1, 4) - (substr(`order_date`, 6, 2) < '04')) % 100, (substr(`order_date`, 1, 4) - (substr(`order_date`, 6, 2) < '04') + 1) % 100), `issued` = json_object(
+	'partyName', (SELECT `name` FROM `parties` WHERE `parties`.`id` = `entries`.`party_id`),
+	'partyAddress', (SELECT `address` FROM `parties` WHERE `parties`.`id` = `entries`.`party_id`),
+	'partyGstin', '',
+	'businessName', coalesce((SELECT `value` FROM `settings` WHERE `key` = 'businessName'), ''),
+	'businessAddress', coalesce((SELECT `value` FROM `settings` WHERE `key` = 'businessAddress'), ''),
+	'businessPhone', coalesce((SELECT `value` FROM `settings` WHERE `key` = 'businessPhone'), ''),
+	'businessGstin', '',
+	'businessState', '',
+	'gstScheme', 'regular'
+);

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useToast } from '../components/Toast';
 import { Button, Card, Field, Loadable, PageHeader } from '../components/ui';
+import StateOptions from '../components/StateOptions';
 import UnsavedGuard from '../components/UnsavedGuard';
 import { useAction } from '../components/useAction';
 import { useApi } from '../lib/useApi';
@@ -46,6 +47,16 @@ function ProfileForm({ settings }) {
         defaultValue={settings.businessGstin}
         hint="With a GSTIN, sales can charge GST and print as tax invoices. Leave it blank if you are not registered."
       />
+      <div className="grid grid-cols-2 gap-4">
+        <Field key={settings.businessState} label="State" name="businessState" as="select" defaultValue={settings.businessState} hint="Taken from the GSTIN when there is one">
+          <option value="">Choose…</option>
+          <StateOptions />
+        </Field>
+        <Field label="GST scheme" name="gstScheme" as="select" defaultValue={settings.gstScheme} hint="A composition dealer cannot charge GST">
+          <option value="regular">Regular</option>
+          <option value="composition">Composition</option>
+        </Field>
+      </div>
       <div className="flex justify-end">
         <Button type="submit" disabled={busy}>
           Save profile

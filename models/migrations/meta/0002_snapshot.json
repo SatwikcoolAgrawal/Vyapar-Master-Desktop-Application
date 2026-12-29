@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "b9c2549d-3e68-41b9-a079-b2a70b887265",
-  "prevId": "80ef26e7-7fc7-43cd-82c6-3f5ba1b00638",
+  "id": "26cf62f1-c0c9-4520-b0d3-730e70a2a59f",
+  "prevId": "f3ad06c7-4b3f-45ca-9d56-7bef42fd7970",
   "tables": {
     "parties": {
       "name": "parties",
@@ -180,6 +180,30 @@
           "autoincrement": false,
           "default": "''"
         },
+        "bill_year": {
+          "name": "bill_year",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "''"
+        },
+        "supply_state": {
+          "name": "supply_state",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "''"
+        },
+        "issued": {
+          "name": "issued",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'{}'"
+        },
         "interstate": {
           "name": "interstate",
           "type": "integer",
@@ -291,6 +315,7 @@
         "entries_sale_bill_no_idx": {
           "name": "entries_sale_bill_no_idx",
           "columns": [
+            "bill_year",
             "bill_no"
           ],
           "isUnique": true,

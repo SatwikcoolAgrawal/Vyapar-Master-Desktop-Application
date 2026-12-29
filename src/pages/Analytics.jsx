@@ -56,7 +56,7 @@ const GST_COLUMNS = [
   { key: 'rate', label: 'Rate' },
   { key: 'taxable', label: 'Taxable value', numeric: true },
   { key: 'cgst', label: 'CGST', numeric: true },
-  { key: 'sgst', label: 'SGST', numeric: true },
+  { key: 'sgst', label: 'SGST or UTGST', numeric: true },
   { key: 'igst', label: 'IGST', numeric: true },
 ];
 

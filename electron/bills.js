@@ -1,7 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const { app, BrowserWindow, dialog, session } = require('electron');
-const { STATES } = require('../models/bill.mjs');
+const { STATES, stateTaxName } = require('../models/bill.mjs');
 
 const METHODS = { cash: 'Cash', upi: 'UPI', bank: 'Bank transfer', cheque: 'Cheque', other: 'Other' };
 const TITLES = { sale: 'Bill', purchase: 'Purchase order' };
@@ -14,7 +14,13 @@ const money = (paise) => rupees.format(paise / 100);
 const day = (date) => dates.format(new Date(`${date}T00:00:00Z`));
 const quantityOf = ({ quantity, unit }) => `${quantities.format(quantity)} ${unit}`;
 const percent = (rateBp) => `${rateBp / 100}%`;
-const kindOf = ({ type, taxPaise }) => (type === 'sale' && taxPaise ? 'Tax invoice' : TITLES[type]);
+
+// A registered seller gives a bill of supply when nothing on it carries GST.
+function kindOf({ type, taxPaise, issued }) {
+  if (type === 'sale' && taxPaise) return 'Tax invoice';
+  return type === 'sale' && issued.businessGstin ? 'Bill of supply' : TITLES[type];
+}
+
 const numberOf = ({ type, billNo, id }) => (type === 'sale' && billNo) || String(id);
 const titleOf = (entry) => `${kindOf(entry)} No. ${numberOf(entry)}`;
 const fileNameOf = (entry) => `${kindOf(entry)}-${numberOf(entry)}.pdf`.replace(/[ /]/g, '-');
@@ -72,6 +78,7 @@ const STYLE = `
   .items small { display: block; font-weight: 400; color: #444; }
   .tax { margin-top: 5mm; }
   .tax td { padding-top: 1.5mm; padding-bottom: 1.5mm; border-bottom: 0.5pt solid #ddd; }
+  .composition { padding-top: 3mm; font-weight: 600; }
   .sign { margin-top: 6mm; display: flex; justify-content: space-between; align-items: flex-end; gap: 12mm; break-inside: avoid; }
   .sign p:last-child { min-width: 60mm; text-align: right; }
   .sign span { display: block; margin-top: 10mm; }
@@ -97,8 +104,9 @@ function deliveryHtml({ deliveryLocation, contactName, contactPhone }) {
   return block('Deliver to', '', [deliveryLocation, contactName && `Contact: ${contactName}`, phoneLine(contactPhone)]);
 }
 
-function datesHtml({ orderDate, dispatchDate, dueDate }) {
-  const rows = [['Order', orderDate], ['Dispatch', dispatchDate], ['Payment due', dueDate]].filter(([, date]) => date);
+function datesHtml({ type, taxPaise, orderDate, dispatchDate, dueDate }) {
+  const billDate = taxPaise ? 'Invoice date' : 'Bill date';
+  const rows = [[type === 'sale' ? billDate : 'Order', orderDate], ['Dispatch', dispatchDate], ['Payment due', dueDate]].filter(([, date]) => date);
   return `<section class="dates"><h2>Dates</h2><dl>${rows.map(([label, date]) => `<div><dt>${label}</dt><dd>${day(date)}</dd></div>`).join('')}</dl></section>`;
 }
 
@@ -130,35 +138,38 @@ function itemsHtml({ items, taxPaise }) {
   return `<table class="items"><thead><tr><th>Item</th>${headings}</tr></thead><tbody>${rows}</tbody></table>`;
 }
 
-const taxAmounts = (taxPaise, interstate) => (interstate ? [['IGST', taxPaise]] : [['CGST', taxPaise / 2], ['SGST', taxPaise / 2]]);
+const taxAmounts = (taxPaise, { interstate, issued }) =>
+  interstate ? [['IGST', taxPaise]] : [['CGST', taxPaise / 2], [stateTaxName(issued.businessState), taxPaise / 2]];
 
-function taxHtml({ items, taxPaise, interstate }) {
+function taxHtml(entry) {
+  const { items, taxPaise } = entry;
   if (!taxPaise) return '';
   const rates = [...Map.groupBy(items, (item) => item.gstRateBp)].sort(([a], [b]) => a - b);
   const sum = (rows, key) => rows.reduce((total, row) => total + row[key], 0);
-  const headings = taxAmounts(0, interstate).map(([name]) => `<th class="number">${name}</th>`).join('');
+  const headings = taxAmounts(0, entry).map(([name]) => `<th class="number">${name}</th>`).join('');
   const rows = rates
     .map(([rateBp, group]) => {
-      const amounts = [sum(group, 'taxablePaise'), ...taxAmounts(sum(group, 'taxPaise'), interstate).map(([, paise]) => paise)];
+      const amounts = [sum(group, 'taxablePaise'), ...taxAmounts(sum(group, 'taxPaise'), entry).map(([, paise]) => paise)];
       return `<tr><td>${percent(rateBp)}</td>${amounts.map((paise) => `<td class="number">${money(paise)}</td>`).join('')}</tr>`;
     })
     .join('');
   return `<table class="tax"><thead><tr><th>GST rate</th><th class="number">Taxable value, with loading</th>${headings}</tr></thead><tbody>${rows}</tbody></table>`;
 }
 
-function signatureHtml({ type, taxPaise }, { businessName }) {
-  if (type !== 'sale' || !taxPaise) return '';
-  return `<div class="sign"><p>Tax payable on reverse charge: No</p><p>For ${escapeHtml(businessName)}<span>Authorised signatory</span></p></div>`;
+function signatureHtml({ type, taxPaise, issued }, businessName) {
+  if (type !== 'sale' || !issued.businessGstin) return '';
+  return `<div class="sign"><p>${taxPaise ? 'Tax payable on reverse charge: No' : ''}</p><p>For ${escapeHtml(businessName)}<span>Authorised signatory</span></p></div>`;
 }
 
 // Notes are left out on purpose: they are the owner's private remarks and this document goes to the party.
 function billHtml(entry, business) {
-  const { businessName, businessAddress, businessPhone, businessGstin } = business;
-  const { type, taxPaise, interstate, loadingChargePaise } = entry;
-  // A registered seller gives a bill of supply when nothing on it carries GST.
-  const kind = type === 'sale' && businessGstin && !taxPaise ? 'Bill of supply' : kindOf(entry);
-  const totals = [['Amount', goodsOf(entry)], ['Loading charge', loadingChargePaise], ...(taxPaise ? taxAmounts(taxPaise, interstate) : [])];
-  const placeOfSupply = type === 'sale' && taxPaise ? stateOf(entry.partyState || businessGstin.slice(0, 2)) : '';
+  const { type, taxPaise, loadingChargePaise, issued } = entry;
+  // A bill made before the profile was filled in still needs a name on it. A GSTIN is never added later.
+  const [businessName, businessAddress, businessPhone] = ['businessName', 'businessAddress', 'businessPhone'].map((key) => issued[key] || business[key]);
+  const kind = kindOf(entry);
+  const composition = type === 'sale' && issued.gstScheme === 'composition' && issued.businessGstin;
+  const totals = [['Amount', goodsOf(entry)], ['Loading charge', loadingChargePaise], ...(taxPaise ? taxAmounts(taxPaise, entry) : [])];
+  const placeOfSupply = type === 'sale' && taxPaise ? stateOf(entry.supplyState) : '';
   return `<!doctype html>
 <html lang="en-IN">
 <head>
@@ -169,11 +180,11 @@ function billHtml(entry, business) {
 </head>
 <body>
 <header>
-  <div>${businessName ? `<h1>${escapeHtml(businessName)}</h1>` : ''}${lines([businessAddress, phoneLine(businessPhone), gstinLine(businessGstin)])}</div>
-  <p class="title"><strong>${kind}</strong>No. ${escapeHtml(numberOf(entry))}</p>
-</header>
+  <div>${businessName ? `<h1>${escapeHtml(businessName)}</h1>` : ''}${lines([businessAddress, phoneLine(businessPhone), gstinLine(issued.businessGstin)])}</div>
+  <p class="title"><strong>${kind}</strong>No. ${escapeHtml(numberOf(entry))}${type === 'sale' && taxPaise ? '<br>Original for recipient' : ''}</p>
+</header>${composition ? '\n<p class="composition">Composition taxable person, not eligible to collect tax on supplies</p>' : ''}
 <div class="parties">
-  ${block(entry.type === 'sale' ? 'Bill to' : 'Supplier', entry.partyName, [entry.partyAddress, phoneLine(entry.partyPhone), gstinLine(entry.partyGstin), placeOfSupply && `Place of supply: ${placeOfSupply}`])}
+  ${block(entry.type === 'sale' ? 'Bill to' : 'Supplier', issued.partyName, [issued.partyAddress || entry.partyAddress, phoneLine(entry.partyPhone), gstinLine(issued.partyGstin), placeOfSupply && `Place of supply: ${placeOfSupply}`])}
   ${deliveryHtml(entry)}
   ${datesHtml(entry)}
 </div>
@@ -188,7 +199,7 @@ ${itemsHtml(entry)}
 ${taxHtml(entry)}
 ${paymentsHtml(entry)}
 ${balanceHtml(entry)}
-${signatureHtml(entry, business)}
+${signatureHtml(entry, businessName)}
 </body>
 </html>`;
 }

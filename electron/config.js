@@ -1,5 +1,5 @@
 const { safeStorage } = require('electron');
-const { z, gstin } = require('../models/validation');
+const { z, gstin, state } = require('../models/validation');
 
 const PRIVATE_HOST = /^(localhost|127\.\d+\.\d+\.\d+|\[::1\]|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)$/;
 
@@ -25,6 +25,8 @@ const settingsInput = z
     businessPhone: text(20),
     businessAddress: text(300),
     businessGstin: gstin.removeDefault(),
+    businessState: state.removeDefault(),
+    gstScheme: z.enum(['regular', 'composition']),
     countryCode: z.string().trim().regex(/^\d{1,3}$/, 'Country code must be digits, for example 91'),
     whatsappUrl: serviceUrl,
     whatsappSession: z.string().trim().regex(/^[\w-]{1,60}$/, 'Session name can use letters, digits, - and _'),
@@ -34,13 +36,16 @@ const settingsInput = z
     aiModel: text(120),
     aiApiKey: text(500),
   })
-  .partial();
+  .partial()
+  .transform((value) => (value.businessGstin ? { ...value, businessState: value.businessGstin.slice(0, 2) } : value));
 
 const defaults = {
   businessName: '',
   businessPhone: '',
   businessAddress: '',
   businessGstin: '',
+  businessState: '',
+  gstScheme: 'regular',
   countryCode: '91',
   whatsappUrl: '',
   whatsappSession: 'default',

@@ -143,7 +143,7 @@ test('one bill holds several products, with CGST and SGST in the state and IGST 
   const cement = ledger.saveProduct({ name: 'Cement', unit: 'bag', unitPricePaise: 40000, hsn: '2523', gstRateBp: 1800 });
   const items = [{ productId: cement.id, quantity: 2, unitPricePaise: 40000, gstRateBp: 1800 }, { productId: product.id, quantity: 1, unitPricePaise: 10000 }];
   expect(() => ledger.saveEntry(entry({ items }))).toThrow('Add your GSTIN');
-  ledger.saveSettings({ businessGstin: withCheckDigit(GSTIN.rajasthan) });
+  ledger.saveSettings({ businessGstin: withCheckDigit(GSTIN.rajasthan), businessState: '08' });
   const local = ledger.saveEntry(entry({ items, loadingChargePaise: 0 }));
   expect(local).toMatchObject({ billNo: '25-26/1', label: '25-26/1', productName: 'Cement + 1 more', interstate: false, taxPaise: 14400, totalPaise: 104400 });
   expect(local.items.map((item) => item.hsn)).toEqual(['2523', '']);
@@ -175,6 +175,12 @@ test('sales are numbered in order within a financial year and never share a numb
   expect(save({ orderDate: '2026-05-01' }).billNo).toBe('26-27/41');
   expect(() => save({ billNo: '26-27/1' })).toThrow('already has the bill number 26-27/1');
   expect(() => save({ id: first.id, billNo: '26-27/2' })).toThrow('already has the bill number');
+  // A party may already have the bill that was deleted here.
+  ledger.removeEntry(ledger.listEntries(entryFilter.parse({ search: '26-27/41' })).rows[0].id);
+  expect(save({ orderDate: '2026-05-01' }).billNo).toBe('26-27/42');
+  // Numbers typed by hand can start again each April.
+  expect([save({ billNo: 'S1', orderDate: '2026-03-31' }).billNo, save({ billNo: 'S1', orderDate: '2026-04-01' }).billNo]).toEqual(['S1', 'S1']);
+  for (const billNo of ['_', '//', 'a b', 'x'.repeat(17), '<b>']) expect(() => entry({ billNo })).toThrow('bill number');
   // Two suppliers can use the same number, and a purchase keeps our own number as its label.
   const purchases = [save({ type: 'purchase', billNo: 'A-7' }), save({ type: 'purchase', billNo: 'A-7' }), save({ type: 'purchase' })];
   expect(purchases.map((row) => [row.billNo, row.label])).toEqual([['A-7', `#${purchases[0].id}`], ['A-7', `#${purchases[1].id}`], ['', `#${purchases[2].id}`]]);
@@ -194,6 +200,9 @@ test('a ledger from before bills had items keeps every amount and payment', () =
     insert into products (id, name, unit) values (6, 'Cement', 'bag');
     insert into entries (id, type, party_id, product_id, quantity, unit_price_paise, loading_charge_paise, total_paise, order_date) values (9, 'sale', 4, 6, 2.5, 10010, 500, 25525, '2026-01-10');
     insert into payments (entry_id, amount_paise, paid_on) values (9, 5525, '2026-01-12');
+    insert into entries (id, type, party_id, product_id, quantity, unit_price_paise, total_paise, order_date) values (50, 'sale', 4, 6, 1, 1, 1, '2026-01-10');
+    delete from entries where id = 50;
+    insert into settings values ('businessName', 'Old Shop');
   `);
   sqlite.close();
   const upgraded = openLedger(old);
@@ -204,6 +213,39 @@ test('a ledger from before bills had items keeps every amount and payment', () =
   const { id, partyId, items } = upgraded.getEntry(9);
   const resaved = upgraded.saveEntry(entrySchema.parse({ id, type: 'sale', partyId, items, loadingChargePaise: 500, orderDate: '2026-01-10', notes: 'x' }));
   expect(resaved).toMatchObject({ billNo: '', totalPaise: 25525, balancePaise: 20000 });
+  expect(upgraded.getEntry(9)).toMatchObject({ outdated: false, issued: { partyName: 'Ram', businessName: 'Old Shop', businessGstin: '' } });
+  expect(upgraded.saveEntry(entrySchema.parse({ type: 'purchase', partyId, items, orderDate: '2026-01-10' })).label).toBe('#51');
   expect(() => upgraded.removeProduct(6)).toThrow('used in entries');
   upgraded.close();
+});
+
+test('a bill keeps its tax and details when the party or the business changes later', () => {
+  ledger.saveSettings({ businessName: 'Shree', businessGstin: withCheckDigit(GSTIN.rajasthan), businessState: '08' });
+  const items = [{ productId: product.id, quantity: 1, unitPricePaise: 1250, gstRateBp: 500 }];
+  const save = (values) => ledger.saveEntry(entry({ items, loadingChargePaise: 0, ...values }));
+  const bill = save();
+  expect(bill).toMatchObject({ totalPaise: 1312, interstate: false, supplyState: '08', outdated: false });
+  pay(bill.id, 1312);
+  ledger.saveParty(partySchema.parse({ id: party.id, name: 'Ram & Sons', gstin: withCheckDigit(GSTIN.gujarat) }));
+  ledger.saveSettings({ businessGstin: '', businessState: '24' });
+  const noted = save({ id: bill.id, supplyState: bill.supplyState, notes: 'x' });
+  expect(noted).toMatchObject({ totalPaise: 1312, interstate: false, status: 'paid', outdated: true, issued: { partyName: 'Ram 100%', partyGstin: '', businessState: '08' } });
+  expect(() => save({ id: bill.id, refreshDetails: true })).toThrow('Add your GSTIN');
+  ledger.saveSettings({ businessGstin: withCheckDigit(GSTIN.rajasthan), businessState: '08' });
+  ledger.saveProduct({ ...product, hsn: '7102' });
+  const refreshed = save({ id: bill.id, supplyState: bill.supplyState, refreshDetails: true });
+  expect(refreshed).toMatchObject({ totalPaise: 1312, outdated: false, issued: { partyName: 'Ram & Sons' }, items: [{ hsn: '7102' }] });
+
+  // The goods go to another state than the party's own.
+  expect(save({ partyId: 1, supplyState: '24' })).toMatchObject({ interstate: true, totalPaise: 1313 });
+  ledger.saveSettings({ gstScheme: 'composition' });
+  expect(() => save()).toThrow('composition scheme cannot charge GST');
+  expect(save({ type: 'purchase', supplyState: '24' })).toMatchObject({ interstate: true });
+});
+
+test('a bill switched between sale and purchase does not take the other side\'s number', () => {
+  const purchase = ledger.saveEntry(entry({ type: 'purchase', billNo: 'INV/991' }));
+  const sale = ledger.saveEntry(entry({ id: purchase.id, billNo: 'INV/991' }));
+  expect(sale.billNo).toBe('25-26/1');
+  expect(ledger.saveEntry(entry({ id: sale.id, type: 'purchase', billNo: '25-26/1' })).billNo).toBe('');
 });

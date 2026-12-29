@@ -1,5 +1,5 @@
-const { and, asc, desc, eq, gte, inArray, like, lte, or, sql } = require('drizzle-orm');
-const { billLabel, billTotals, financialYear, isInterstate } = require('./bill.mjs');
+const { and, asc, desc, eq, gte, inArray, lte, or, sql } = require('drizzle-orm');
+const { billLabel, billTotals, canChargeGst, financialYear, isInterstate } = require('./bill.mjs');
 const { entries, entryItems, parties, payments, products, settings } = require('./schema');
 
 // Drizzle drops table names in single-table selects, which would rebind entries.id to payments.id here.
@@ -46,8 +46,8 @@ function createLedger(db) {
     partyName: parties.name,
     partyPhone: parties.phone,
     partyAddress: parties.address,
-    partyGstin: parties.gstin,
-    partyState: parties.state,
+    supplyState: entries.supplyState,
+    issued: entries.issued,
     billNo: entries.billNo,
     interstate: entries.interstate,
     loadingChargePaise: entries.loadingChargePaise,
@@ -74,6 +74,7 @@ function createLedger(db) {
         productName: products.name,
         unit: products.unit,
         hsn: entryItems.hsn,
+        productHsn: products.hsn,
         quantity: entryItems.quantity,
         unitPricePaise: entryItems.unitPricePaise,
         gstRateBp: entryItems.gstRateBp,
@@ -88,7 +89,7 @@ function createLedger(db) {
       .orderBy(asc(entryItems.id))
       .all();
     const items = Map.groupBy(rows, (row) => row.entryId);
-    return (id) => (items.get(id) ?? []).map(({ entryId, ...item }) => item);
+    return (id) => (items.get(id) ?? []).map(({ entryId, productHsn, ...item }) => ({ ...item, ...(!item.hsn && productHsn && { newHsn: productHsn }) }));
   }
 
   const describe = (row, items) => ({ ...row, label: billLabel(row), items, productName: productLabel(items), status: statusOf(row) });
@@ -113,11 +114,19 @@ function createLedger(db) {
     }
   }
 
+  function currentDetails(party) {
+    const { businessName = '', businessAddress = '', businessPhone = '', businessGstin = '', businessState = '', gstScheme = 'regular' } = getSettings();
+    return { partyName: party.name, partyAddress: party.address, partyGstin: party.gstin, businessName, businessAddress, businessPhone, businessGstin, businessState, gstScheme };
+  }
+
   function getEntry(id) {
     const row = selectEntries().where(eq(entries.id, id)).get();
     if (!row) throw new Error('This entry no longer exists');
     const history = db.select().from(payments).where(eq(payments.entryId, id)).orderBy(asc(payments.paidOn), asc(payments.id)).all();
-    return { ...describe(row, itemsByEntry(eq(entries.id, id))(id)), payments: history };
+    const items = itemsByEntry(eq(entries.id, id))(id);
+    const now = currentDetails(db.select().from(parties).where(eq(parties.id, row.partyId)).get());
+    const outdated = row.type === 'sale' && (Object.keys(now).some((key) => now[key] !== row.issued[key]) || items.some((item) => item.newHsn));
+    return { ...describe(row, items), outdated, payments: history };
   }
 
   function listEntries({ search = '', type, status, partyId, from, to, limit = 50, offset = 0 } = {}) {
@@ -155,41 +164,58 @@ function createLedger(db) {
     return { rows: rows.map((row) => describe(row, itemsOf(row.id))), ...summary };
   }
 
-  function nextBillNo(orderDate) {
-    const prefix = `${financialYear(orderDate)}/`;
-    const used = db.select({ billNo: entries.billNo }).from(entries).where(and(eq(entries.type, 'sale'), like(entries.billNo, `${prefix}%`))).all();
-    const numbers = used.map(({ billNo }) => billNo.slice(prefix.length)).filter((rest) => /^\d+$/.test(rest));
-    return `${prefix}${Math.max(0, ...numbers) + 1}`;
+  const lastNumberKey = (year) => `lastBillNo:${year}`;
+  const runningNumber = (billNo, year) => (billNo.startsWith(`${year}/`) && /^\d{1,9}$/.test(billNo.slice(year.length + 1)) ? Number(billNo.slice(year.length + 1)) : 0);
+
+  // The highest number is remembered, because the party may already have a bill that was deleted here.
+  function nextBillNo(year) {
+    const used = db.select({ billNo: entries.billNo }).from(entries).where(and(eq(entries.type, 'sale'), eq(entries.billYear, year))).all();
+    const highest = used.reduce((max, { billNo }) => Math.max(max, runningNumber(billNo, year)), Number(getSettings()[lastNumberKey(year)] ?? 0));
+    return `${year}/${highest + 1}`;
   }
 
-  function saveEntry({ items, ...input }) {
+  function rememberBillNo(billNo, year) {
+    const number = runningNumber(billNo, year);
+    if (number > Number(getSettings()[lastNumberKey(year)] ?? 0)) saveSettings({ [lastNumberKey(year)]: String(number) });
+  }
+
+  function saveEntry({ items, refreshDetails = false, ...input }) {
     return db.transaction(() => {
       const party = db.select().from(parties).where(eq(parties.id, input.partyId)).get();
       const chosen = new Map(db.select().from(products).where(inArray(products.id, items.map((item) => item.productId))).all().map((row) => [row.id, row]));
       if (!party || items.some((item) => !chosen.has(item.productId))) throw new Error('Choose a party and a product that exist');
-      const { businessGstin } = getSettings();
-      const interstate = isInterstate(businessGstin, party.state);
-      const { lines, taxPaise, totalPaise } = billTotals({ items, loadingChargePaise: input.loadingChargePaise, interstate });
-      if (input.type === 'sale' && !businessGstin && items.some((item) => item.gstRateBp)) {
-        throw new Error('Add your GSTIN in Business profile before you charge GST on a sale');
-      }
       const current = input.id && getEntry(input.id);
+      const sameDeal = current && current.type === input.type && current.partyId === input.partyId;
+      const issued = sameDeal && !refreshDetails ? current.issued : currentDetails(party);
+      const supplyState = input.supplyState || party.state || issued.businessState;
+      const interstate = isInterstate(issued.businessState, supplyState);
+      const { lines, taxPaise, totalPaise } = billTotals({ items, loadingChargePaise: input.loadingChargePaise, interstate });
+      if (input.type === 'sale' && !canChargeGst(issued) && items.some((item) => item.gstRateBp)) {
+        throw new Error(
+          issued.businessGstin ? 'A business in the composition scheme cannot charge GST on a sale' : 'Add your GSTIN in Business profile before you charge GST on a sale',
+        );
+      }
       if (current) {
         if (current.paidPaise > totalPaise) throw new Error('The new total is less than what has already been paid');
-        if (current.paidPaise > 0 && (current.type !== input.type || current.partyId !== input.partyId)) {
+        if (current.paidPaise > 0 && !sameDeal) {
           throw new Error('This bill has payments. Remove them before changing the party or switching between sale and purchase.');
         }
       }
-      let { billNo } = input;
+      // A purchase holds the supplier's number, so it never becomes our own number or the other way round.
+      let billNo = current && current.type !== input.type && input.billNo === current.billNo ? '' : input.billNo;
       // An old bill without a number stays that way, because the party may already have it as "#12".
-      if (!billNo && input.type === 'sale') billNo = current?.type === 'sale' ? current.billNo : nextBillNo(input.orderDate);
-      const row = save(entries, { ...input, billNo, interstate, taxPaise, totalPaise }, { UNIQUE: `Another sale already has the bill number ${billNo}` });
+      if (!billNo && input.type === 'sale') billNo = current?.type === 'sale' ? current.billNo : nextBillNo(financialYear(input.orderDate));
+      // A running number belongs to the year written in it, even when the bill has another date.
+      const billYear = /^(\d\d-\d\d)\/\d+$/.exec(billNo)?.[1] ?? financialYear(input.orderDate);
+      const values = { ...input, billNo, billYear, supplyState, issued, interstate, taxPaise, totalPaise };
+      const row = save(entries, values, { UNIQUE: `Another sale already has the bill number ${billNo}` });
+      if (input.type === 'sale') rememberBillNo(billNo, billYear);
       db.delete(entryItems).where(eq(entryItems.entryId, row.id)).run();
-      const values = items.map(({ productId, quantity, unitPricePaise, gstRateBp }, index) => {
-        const { hsn } = current?.items.find((item) => item.productId === productId) ?? {};
+      const rows = items.map(({ productId, quantity, unitPricePaise, gstRateBp }, index) => {
+        const { hsn } = (!refreshDetails && current?.items.find((item) => item.productId === productId)) || {};
         return { entryId: row.id, productId, quantity, unitPricePaise, gstRateBp, hsn: hsn || chosen.get(productId).hsn, ...lines[index] };
       });
-      db.insert(entryItems).values(values).run();
+      db.insert(entryItems).values(rows).run();
       return getEntry(row.id);
     });
   }

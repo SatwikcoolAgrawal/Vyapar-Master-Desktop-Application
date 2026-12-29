@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { LuPlus, LuTrash2 } from 'react-icons/lu';
-import { GST_RATES_BP, lineTotalPaise } from '../../../models/bill.mjs';
+import { canChargeGst, GST_RATES_BP, lineTotalPaise, STATES } from '../../../models/bill.mjs';
 import PartyModal from '../../components/PartyModal';
+import StateOptions from '../../components/StateOptions';
 import ProductModal from '../../components/ProductModal';
 import { Button, Card, Field, NumberField, TypeLabel } from '../../components/ui';
 import { formatMoney, toPaise, toRupees } from '../../lib/format';
@@ -72,10 +73,12 @@ function RecordSelect({ label, records, onAdd, ...props }) {
 
 const percent = (rateBp) => `${rateBp / 100}%`;
 
-function Line({ line, product, products, amountPaise, showGst, isFirst, isOnly, onChange, onChoose, onAdd, onRemove }) {
+function Line({ line, number, product, products, amountPaise, showGst, isOnly, onChange, onChoose, onAdd, onRemove }) {
   const bind = (name) => ({ value: line[name], onChange: (event) => onChange({ [name]: event.target.value }) });
   return (
-    <li className="space-y-3 py-4 first:pt-0">
+    <li className="py-4 first:pt-0">
+      <fieldset className="space-y-3">
+        <legend className="sr-only">Product {number}</legend>
       {line.draftName && !line.productId && (
         <MissingRecord kind="product" name={line.draftName} onAdd={() => onAdd({ name: line.draftName, unit: line.unit, unitPricePaise: toPaise(line.rate) })} />
       )}
@@ -84,14 +87,14 @@ function Line({ line, product, products, amountPaise, showGst, isFirst, isOnly, 
           <RecordSelect
             label="Product"
             records={products}
-            autoFocus={!isFirst && !line.productId}
+            autoFocus={number > 1 && !line.productId}
             onAdd={() => onAdd()}
             value={line.productId}
             onChange={(event) => onChoose(byId(products, event.target.value))}
           />
         </div>
         {!isOnly && (
-          <Button variant="ghost" className="!px-3" aria-label={`Remove ${product?.name ?? 'this product'}`} title="Remove" onClick={onRemove}>
+          <Button variant="ghost" className="!px-3" aria-label={`Remove ${product?.name ?? `product ${number}`}`} title="Remove" onClick={onRemove}>
             <LuTrash2 aria-hidden="true" />
           </Button>
         )}
@@ -100,7 +103,7 @@ function Line({ line, product, products, amountPaise, showGst, isFirst, isOnly, 
         <NumberField label={product ? `Quantity (${product.unit})` : 'Quantity'} required step="any" {...bind('quantity')} />
         <NumberField label="Rate (₹)" required {...bind('rate')} />
         {showGst && (
-          <Field label="GST" as="select" {...bind('gstRate')}>
+          <Field label="GST" as="select" value={line.gstRate} onChange={(event) => onChange({ gstRate: event.target.value, gstPicked: true })}>
             {GST_RATES_BP.map((rateBp) => (
               <option key={rateBp} value={rateBp}>
                 {percent(rateBp)}
@@ -113,17 +116,21 @@ function Line({ line, product, products, amountPaise, showGst, isFirst, isOnly, 
           <span className="block py-2 font-medium tabular-nums">{formatMoney(amountPaise)}</span>
         </p>
       </div>
+      </fieldset>
     </li>
   );
 }
 
 export default function EntryFields({ formId, fields, setFields, onSubmit, records, onPartySaved, onProductSaved, draft, autoFocus }) {
-  const { parties, products, businessGstin } = records;
+  const { parties, products, business } = records;
+  const addButton = useRef(null);
+  const party = byId(parties, fields.partyId);
   const [adding, setAdding] = useState(null);
   const change = (values) => setFields((current) => ({ ...current, ...values }));
   const bind = (name) => ({ value: fields[name], onChange: (event) => change({ [name]: event.target.value }) });
   const changeLine = (index, values) => setFields((current) => ({ ...current, lines: current.lines.map((line, at) => (at === index ? { ...line, ...values } : line)) }));
   const isSale = fields.type === 'sale';
+  const showGst = !isSale || canChargeGst(business);
 
   const chooseProduct = (index, chosen, known = records) => {
     if (!chosen) return changeLine(index, { productId: '' });
@@ -131,7 +138,7 @@ export default function EntryFields({ formId, fields, setFields, onSubmit, recor
     const { draftName, productId: before } = fields.lines[index];
     // The rate in an assistant draft came from the user, so the first product choice must not replace it.
     const keepRate = draftName && !before;
-    return changeLine(index, { productId, gstRate: usualGstRate(fields, productId, known), ...(!keepRate && { rate: toRupees(chosen.unitPricePaise) }) });
+    return changeLine(index, { productId, gstRate: usualGstRate(fields, productId, known), gstPicked: false, ...(!keepRate && { rate: toRupees(chosen.unitPricePaise) }) });
   };
 
   return (
@@ -153,7 +160,7 @@ export default function EntryFields({ formId, fields, setFields, onSubmit, recor
             <Field
               label={isSale ? 'Bill number' : 'Supplier’s bill number'}
               maxLength={16}
-              pattern="[A-Za-z0-9_\/ \-]*"
+              pattern="[A-Za-z0-9\/\-]*"
               title="Letters, digits, / or -"
               placeholder={isSale ? 'Next number' : ''}
               {...bind('billNo')}
@@ -167,18 +174,21 @@ export default function EntryFields({ formId, fields, setFields, onSubmit, recor
                 product={byId(products, line.productId)}
                 products={products}
                 amountPaise={lineTotalPaise(Number(line.quantity), toPaise(line.rate))}
-                showGst={!isSale || Boolean(businessGstin) || line.gstRate !== '0'}
-                isFirst={index === 0}
+                showGst={showGst || line.gstRate !== '0'}
+                number={index + 1}
                 isOnly={fields.lines.length === 1}
                 onChange={(values) => changeLine(index, values)}
                 onChoose={(chosen) => chooseProduct(index, chosen)}
                 onAdd={(defaults) => setAdding({ kind: 'product', index, defaults })}
-                onRemove={() => change({ lines: fields.lines.filter((_line, at) => at !== index) })}
+                onRemove={() => {
+                  change({ lines: fields.lines.filter((_line, at) => at !== index) });
+                  addButton.current.focus();
+                }}
               />
             ))}
           </ul>
           <div className="flex flex-wrap items-end justify-between gap-4 border-t border-rule pt-4">
-            <Button variant="secondary" disabled={fields.lines.length >= 100} onClick={() => change({ lines: [...fields.lines, newLine()] })}>
+            <Button ref={addButton} variant="secondary" disabled={fields.lines.length >= 100} onClick={() => change({ lines: [...fields.lines, newLine()] })}>
               <LuPlus aria-hidden="true" />
               Add another product
             </Button>
@@ -192,6 +202,17 @@ export default function EntryFields({ formId, fields, setFields, onSubmit, recor
             <Field label="Dispatch date" type="date" {...bind('dispatchDate')} />
           </div>
           <Field label="Delivery location" maxLength={300} {...bind('deliveryLocation')} />
+          {showGst && (
+            <Field
+              label={isSale ? 'Place of supply' : 'Supplier’s state'}
+              as="select"
+              hint={isSale ? 'The state the goods are delivered to. Another state means IGST.' : 'Another state than yours means IGST.'}
+              {...bind('supplyState')}
+            >
+              <option value="">{STATES[party?.state] ? `The party’s state, ${STATES[party.state]}` : 'Your own state'}</option>
+              <StateOptions />
+            </Field>
+          )}
           <div className="grid grid-cols-2 gap-4">
             <Field label="Contact name" maxLength={120} {...bind('contactName')} />
             <Field label="Contact phone" type="tel" maxLength={20} {...bind('contactPhone')} />

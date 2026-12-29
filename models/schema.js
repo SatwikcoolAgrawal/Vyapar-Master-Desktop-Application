@@ -32,6 +32,11 @@ const entries = sqliteTable(
     type: text('type', { enum: ['sale', 'purchase'] }).notNull(),
     partyId: integer('party_id').notNull().references(() => parties.id, { onDelete: 'restrict' }),
     billNo: text('bill_no').notNull().default(''),
+    billYear: text('bill_year').notNull().default(''),
+    // The state a sale goes to, or the state a purchase comes from.
+    supplyState: text('supply_state').notNull().default(''),
+    // Names, addresses and GSTINs as they were when the bill was made, so a later change never rewrites it.
+    issued: text('issued', { mode: 'json' }).notNull().default({}),
     interstate: integer('interstate', { mode: 'boolean' }).notNull().default(false),
     loadingChargePaise: integer('loading_charge_paise').notNull().default(0),
     taxPaise: integer('tax_paise').notNull().default(0),
@@ -48,7 +53,7 @@ const entries = sqliteTable(
   (table) => [
     index('entries_order_date_idx').on(table.orderDate),
     index('entries_party_idx').on(table.partyId),
-    uniqueIndex('entries_sale_bill_no_idx').on(table.billNo).where(sql`type = 'sale' and bill_no <> ''`),
+    uniqueIndex('entries_sale_bill_no_idx').on(table.billYear, table.billNo).where(sql`type = 'sale' and bill_no <> ''`),
     check('entries_type_check', sql`${table.type} in ('sale', 'purchase')`),
   ],
 );

@@ -16,7 +16,7 @@ afterAll(() => rmSync(directory, { recursive: true }));
 
 test('csv escapes quotes and stops spreadsheet formulas', () => {
   const row = {
-    id: 7, billNo: '25-26/3', type: 'sale', orderDate: '2026-01-10', partyName: '=HYPERLINK("http://x")', partyPhone: '+91 98', partyGstin: '', interstate: false,
+    id: 7, billNo: '25-26/3', type: 'sale', orderDate: '2026-01-10', issued: { partyName: '=HYPERLINK("http://x")', partyGstin: '' }, supplyState: '08', partyPhone: '+91 98', interstate: false,
     items: [
       { productName: 'Tile, 2"', hsn: '6907', quantity: 2, unit: 'kg', unitPricePaise: 10050, gstRateBp: 1800, taxablePaise: 20100, taxPaise: 3618 },
       { productName: 'Sand', hsn: '', quantity: 1, unit: 'bag', unitPricePaise: 100, gstRateBp: 0, taxablePaise: 100, taxPaise: 0 },
@@ -25,8 +25,8 @@ test('csv escapes quotes and stops spreadsheet formulas', () => {
     dueDate: null, status: 'unpaid', notes: 'a\nb',
   };
   const [, first, second] = toCsv([row]).split('\r\n');
-  expect(first).toBe(`"25-26/3",7,"sale","2026-01-10","'=HYPERLINK(""http://x"")","","'+91 98","Tile, 2""","6907",2,"kg",100.5,18,201,18.09,18.09,0,0,238.18,0,238.18,"","unpaid","a\nb"`);
-  expect(second).toBe(`"25-26/3",7,"sale","2026-01-10","'=HYPERLINK(""http://x"")","","'+91 98","Sand","",1,"bag",1,0,1,0,0,0,"","","","","","unpaid","a\nb"`);
+  expect(first).toBe(`"25-26/3",7,"sale","2026-01-10","'=HYPERLINK(""http://x"")","","'+91 98","Rajasthan","Tile, 2""","6907",2,"kg",100.5,18,201,18.09,18.09,0,0,238.18,0,238.18,"","unpaid","a\nb"`);
+  expect(second).toBe(`"25-26/3",7,"sale","2026-01-10","'=HYPERLINK(""http://x"")","","'+91 98","Rajasthan","Sand","",1,"bag",1,0,1,0,0,0,"","","","","","unpaid","a\nb"`);
 });
 
 const PARTY = { name: 'Ram', phone: '', address: '' };

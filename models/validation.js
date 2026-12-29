@@ -23,8 +23,10 @@ const gstin = z
   .refine((value) => !value || isGstin(value), 'This GSTIN is not valid. Check it for a typing mistake.')
   .default('');
 
+const state = z.enum(['', ...Object.keys(STATES)]).default('');
+
 const party = z
-  .object({ id: id.optional(), name: name('Party name'), phone, address: text(300), gstin, state: z.enum(['', ...Object.keys(STATES)]).default('') })
+  .object({ id: id.optional(), name: name('Party name'), phone, address: text(300), gstin, state })
   .transform((value) => (value.gstin ? { ...value, state: value.gstin.slice(0, 2) } : value));
 
 const gstRateBp = z.number().refine((value) => GST_RATES_BP.includes(value), 'Choose a GST rate from the list').default(0);
@@ -50,7 +52,9 @@ const entry = z
     id: id.optional(),
     type: z.enum(['sale', 'purchase']),
     partyId: id,
-    billNo: z.string().trim().regex(/^[\w/ -]{0,16}$/, 'A bill number has up to 16 letters, digits, / or -').default(''),
+    billNo: z.string().trim().regex(/^(?=.*[A-Za-z0-9]|$)[A-Za-z0-9/-]{0,16}$/, 'A bill number has up to 16 letters, digits, / or -').default(''),
+    supplyState: state,
+    refreshDetails: z.boolean().default(false),
     items: z.array(entryItem).min(1, 'Add at least one product').max(100),
     loadingChargePaise: paise.default(0),
     orderDate: recordDate,
@@ -90,4 +94,4 @@ const entryFilter = z
 
 const range = z.object({ from: date, to: date });
 
-module.exports = { z, id, gstin, party, product, entry, payment, entryFilter, range };
+module.exports = { z, id, gstin, state, party, product, entry, payment, entryFilter, range };

@@ -22,7 +22,13 @@ export function isGstin(value) {
   return DIGITS[(36 - (sum % 36)) % 36] === value[14];
 }
 
-export const isInterstate = (businessGstin, partyState) => Boolean(businessGstin && partyState && businessGstin.slice(0, 2) !== partyState);
+export const isInterstate = (businessState, supplyState) => Boolean(businessState && supplyState && businessState !== supplyState);
+
+// A composition dealer has a GSTIN but may not collect GST.
+export const canChargeGst = ({ businessGstin, gstScheme }) => Boolean(businessGstin) && gstScheme !== 'composition';
+
+const UNION_TERRITORIES = ['04', '26', '31', '35', '38', '97'];
+export const stateTaxName = (state) => (UNION_TERRITORIES.includes(state) ? 'UTGST' : 'SGST');
 
 // Floating point turns 1.005 x 10100 into 10150.499..., so noise past 15 digits is dropped before rounding.
 export const lineTotalPaise = (quantity, unitPricePaise) => Math.round(Number((quantity * unitPricePaise).toPrecision(15)));
@@ -56,3 +62,16 @@ export const financialYear = (date) => {
   const start = Number(date.slice(0, 4)) - (date.slice(5, 7) < '04' ? 1 : 0);
   return `${String(start).slice(2)}-${String(start + 1).slice(2)}`;
 };
+
+const ADDRESS_NEEDED_FROM_PAISE = 5000000;
+
+// What rule 46 of the CGST Rules asks for and this bill does not have yet.
+export function missingDetails({ type, taxPaise, totalPaise, items, issued }) {
+  if (type !== 'sale' || !taxPaise) return [];
+  const withoutHsn = issued.partyGstin ? items.filter((item) => !item.hsn) : [];
+  return [
+    !issued.businessAddress && 'your business address',
+    !issued.partyAddress && (issued.partyGstin || totalPaise - taxPaise >= ADDRESS_NEEDED_FROM_PAISE) && 'the party’s address',
+    ...withoutHsn.map((item) => `the HSN code of ${item.productName}`),
+  ].filter(Boolean);
+}

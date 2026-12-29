@@ -1,5 +1,5 @@
-import { STATES } from '../../models/bill.mjs';
 import RecordModal from './RecordModal';
+import StateOptions from './StateOptions';
 import { Field } from './ui';
 
 export default function PartyModal({ party, defaults, onSaved, onClose }) {
@@ -17,13 +17,7 @@ export default function PartyModal({ party, defaults, onSaved, onClose }) {
         <Field label="GSTIN" name="gstin" maxLength={15} className="[&_input]:uppercase" defaultValue={party?.gstin} hint="Leave blank if not registered" />
         <Field label="State" name="state" as="select" defaultValue={party?.state} hint="Taken from the GSTIN when there is one">
           <option value="">Same as yours</option>
-          {Object.entries(STATES)
-            .sort(([, a], [, b]) => a.localeCompare(b))
-            .map(([code, name]) => (
-              <option key={code} value={code}>
-                {name}
-              </option>
-            ))}
+          <StateOptions />
         </Field>
       </div>
     </RecordModal>

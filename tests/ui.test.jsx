@@ -18,6 +18,9 @@ const entry = {
   partyPhone: '9876543210',
   billNo: '',
   label: '#5',
+  supplyState: '',
+  issued: { partyGstin: '', businessGstin: '', businessState: '', gstScheme: 'regular' },
+  outdated: false,
   productName: 'Feruza',
   items: [{ productId: 4, productName: 'Feruza', unit: 'kg', hsn: '', quantity: 2, unitPricePaise: 1250, gstRateBp: 0, amountPaise: 2500, taxablePaise: 2500, taxPaise: 0 }],
   interstate: false,
@@ -68,6 +71,8 @@ const emptyApi = () => ({
       businessPhone: '',
       businessAddress: '',
       businessGstin: '',
+      businessState: '',
+      gstScheme: 'regular',
       countryCode: '91',
       whatsappUrl: '',
       whatsappSession: 'default',
@@ -134,6 +139,7 @@ test('a double click saves one entry, with rupees converted to paise', async () 
     type: 'sale',
     partyId: 3,
     billNo: '',
+    supplyState: '',
     items: [{ productId: 4, quantity: 2.5, unitPricePaise: 1999, gstRateBp: 0 }],
     loadingChargePaise: 1010,
     orderDate: '2026-01-10',
@@ -330,6 +336,8 @@ test('the business profile saves only its own keys', async () => {
       businessAddress: '',
       countryCode: '91',
       businessGstin: '',
+      businessState: '',
+      gstScheme: 'regular',
     }),
   );
 });
@@ -387,7 +395,7 @@ test('a bill with several products fills in GST from the seller, and a rate pick
   window.UserAPI.parties.list.mockResolvedValue([party, outside]);
   window.UserAPI.products.list.mockResolvedValue([product, cement]);
   const settings = await window.UserAPI.settings.get();
-  window.UserAPI.settings.get.mockResolvedValue({ ...settings, businessGstin: '08ABCDE1234F1Z7' });
+  window.UserAPI.settings.get.mockResolvedValue({ ...settings, businessGstin: '08ABCDE1234F1Z7', businessState: '08' });
   open('/form');
   await screen.findByLabelText(/^Party/);
   const change = (field, value) => fireEvent.change(field, { target: { value } });
@@ -406,10 +414,20 @@ test('a bill with several products fills in GST from the seller, and a rate pick
   type(/^Party/, '8');
   expect(total().parentElement.textContent).toContain('GST (IGST)');
 
+  type(/^Place of supply/, '08');
+  expect(total().parentElement.textContent).toContain('GST (CGST and SGST)');
+  type(/^Bill number/, 'X-1');
+
+  change(all('GST')[1], '0');
+  fireEvent.click(screen.getByRole('radio', { name: /^Purchase/ }));
+  expect(screen.getByLabelText(/bill number/).value).toBe('');
+  expect(all('GST').map((field) => field.value)).toEqual(['0', '0']);
+  fireEvent.click(screen.getByRole('radio', { name: /^Sale/ }));
+  expect(all('GST').map((field) => field.value)).toEqual(['1800', '0']);
   change(all('GST')[1], '1200');
   fireEvent.click(screen.getByRole('radio', { name: /^Purchase/ }));
-  expect(all('GST').map((field) => field.value)).toEqual(['0', '1200']);
   fireEvent.click(screen.getByRole('button', { name: 'Remove Cement' }));
+  expect(document.activeElement.textContent).toBe('Add another product');
   expect(all(/^Product/).map((field) => field.value)).toEqual(['4']);
   fireEvent.click(screen.getByRole('button', { name: 'Save entry' }));
   await waitFor(() =>
@@ -426,4 +444,20 @@ test('without a GSTIN a sale shows no GST, and a purchase does', async () => {
   expect(screen.queryByLabelText('GST')).toBeNull();
   fireEvent.click(screen.getByRole('radio', { name: /^Purchase/ }));
   expect(screen.getByLabelText('GST').value).toBe('0');
+});
+
+test('a bill keeps its old details until the user asks for the current ones', async () => {
+  const issued = { partyGstin: '27AAPFU0939F1ZV', businessGstin: '08ABCDE1234F1Z7', businessState: '08', gstScheme: 'regular' };
+  const old = { ...entry, issued, supplyState: '27', taxPaise: 126, outdated: true, items: [{ ...entry.items[0], gstRateBp: 500 }] };
+  window.UserAPI.parties.list.mockResolvedValue([{ ...party, state: '08' }]);
+  window.UserAPI.products.list.mockResolvedValue([product]);
+  window.UserAPI.entries.get.mockResolvedValue(old);
+  window.UserAPI.entries.save.mockResolvedValue({ ...old, outdated: false });
+  open('/form/5');
+  expect(await screen.findByText(/still needs your business address, the party’s address and the HSN code of Feruza/)).toBeTruthy();
+  expect(screen.getByRole('status', { name: 'Total' }).parentElement.textContent).toContain('GST (IGST)');
+  expect(screen.getByText('All changes saved')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Use current details' }));
+  await waitFor(() => expect(window.UserAPI.entries.save).toHaveBeenCalledWith(expect.objectContaining({ id: 5, refreshDetails: true })));
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Use current details' })).toBeNull());
 });

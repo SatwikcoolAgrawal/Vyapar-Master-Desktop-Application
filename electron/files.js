@@ -3,6 +3,7 @@ const path = require('path');
 const { app, dialog } = require('electron');
 const Database = require('better-sqlite3');
 const { openLedger } = require('../models');
+const { STATES } = require('../models/bill.mjs');
 const { CONNECTION_KEYS } = require('./config');
 
 const rupees = (paise) => paise / 100;
@@ -12,9 +13,10 @@ const BILL_COLUMNS = [
   ['Entry', (row) => row.id],
   ['Type', (row) => row.type],
   ['Order Date', (row) => row.orderDate],
-  ['Party', (row) => row.partyName],
-  ['GSTIN', (row) => row.partyGstin],
+  ['Party', (row) => row.issued.partyName],
+  ['GSTIN', (row) => row.issued.partyGstin],
   ['Phone', (row) => row.partyPhone],
+  ['State', (row) => STATES[row.supplyState] ?? ''],
 ];
 const ITEM_COLUMNS = [
   ['Product', (item) => item.productName],
@@ -25,7 +27,7 @@ const ITEM_COLUMNS = [
   ['GST %', (item) => item.gstRateBp / 100],
   ['Taxable Value', (item) => rupees(item.taxablePaise)],
   ['CGST', (item, row) => (row.interstate ? 0 : rupees(item.taxPaise / 2))],
-  ['SGST', (item, row) => (row.interstate ? 0 : rupees(item.taxPaise / 2))],
+  ['SGST or UTGST', (item, row) => (row.interstate ? 0 : rupees(item.taxPaise / 2))],
   ['IGST', (item, row) => (row.interstate ? rupees(item.taxPaise) : 0)],
 ];
 const TOTAL_COLUMNS = [

@@ -13,9 +13,10 @@ import { formatMoney } from '../../lib/format';
 import EntryFields from './EntryFields';
 import Payments from './Payments';
 import WhatsappModal from './WhatsappModal';
+import { missingDetails, stateTaxName } from '../../../models/bill.mjs';
 import { fieldsOf, fieldsOfDraft, isChanged, newFields, toInput, totalsOf } from './fields';
 
-function SaveBar({ formId, type, totals: { taxPaise, totalPaise, interstate }, note, disabled, isNew }) {
+function SaveBar({ formId, type, totals: { taxPaise, totalPaise, interstate }, stateTax, note, disabled, isNew }) {
   return (
     <div className="sticky bottom-[calc(var(--gutter)*-1)] flex flex-wrap items-center justify-between gap-3 border-t-[3px] border-double border-ink bg-paper py-4">
       <p>
@@ -25,7 +26,7 @@ function SaveBar({ formId, type, totals: { taxPaise, totalPaise, interstate }, n
         </output>
         {taxPaise > 0 && (
           <span className="block text-xs text-ink-soft">
-            Includes {formatMoney(taxPaise)} GST ({interstate ? 'IGST' : 'CGST and SGST'})
+            Includes {formatMoney(taxPaise)} GST ({interstate ? 'IGST' : `CGST and ${stateTax}`})
           </span>
         )}
       </p>
@@ -39,7 +40,25 @@ function SaveBar({ formId, type, totals: { taxPaise, totalPaise, interstate }, n
   );
 }
 
-export default function EntryEditor({ partyList, productList, businessGstin, entry: loaded, draft }) {
+function BillNotice({ entry, disabled, onRefresh }) {
+  const missing = missingDetails(entry);
+  if (!missing.length && !entry.outdated) return null;
+  return (
+    <div role="status" className="mb-6 flex flex-wrap items-center justify-between gap-3 border-l-2 border-warn bg-warn-wash px-3 py-2 text-sm text-warn">
+      <div className="min-w-0 flex-1 break-words">
+        {missing.length > 0 && <p>To be a complete tax invoice, this bill still needs {new Intl.ListFormat('en-IN').format(missing)}.</p>}
+        {entry.outdated && <p>The party, your business profile or an HSN code has changed since this bill was made. The bill keeps its old details.</p>}
+      </div>
+      {entry.outdated && (
+        <Button variant="secondary" disabled={disabled} onClick={() => onRefresh()}>
+          Use current details
+        </Button>
+      )}
+    </div>
+  );
+}
+
+export default function EntryEditor({ partyList, productList, business: profile, entry: loaded, draft }) {
   const formId = useId();
   const toast = useToast();
   const navigate = useNavigate();
@@ -47,11 +66,13 @@ export default function EntryEditor({ partyList, productList, businessGstin, ent
   const [blank] = useState(newFields);
   const [parties, setParties] = useState(partyList);
   const [products, setProducts] = useState(productList);
-  const records = { parties, products, businessGstin };
   const [fields, setFields] = useState(() => {
     if (loaded) return fieldsOf(loaded);
-    return draft ? fieldsOfDraft(draft, records) : blank;
+    return draft ? fieldsOfDraft(draft, { parties, products, business: profile }) : blank;
   });
+  const sameDeal = entry && entry.type === fields.type && String(entry.partyId) === fields.partyId;
+  const business = sameDeal ? entry.issued : profile;
+  const records = { parties, products, business };
   const [created, setCreated] = useState(false);
   const [unsavedPayment, setUnsavedPayment] = useState(false);
   const [dialog, setDialog] = useState(null);
@@ -70,6 +91,13 @@ export default function EntryEditor({ partyList, productList, businessGstin, ent
       setCreated(true);
       navigate(`/form/${saved.id}`, { replace: true });
     }
+  }, toast.error);
+
+  const { run: refresh, busy: refreshing } = useAction(async () => {
+    const updated = await window.UserAPI.entries.save({ ...toInput(fieldsOf(entry)), id: entry.id, refreshDetails: true });
+    setEntry(updated);
+    setFields(fieldsOf(updated));
+    toast.success(`Bill ${updated.label} now has the current details`);
   }, toast.error);
 
   const { run: savePdf, busy: savingPdf } = useAction(async () => {
@@ -108,6 +136,7 @@ export default function EntryEditor({ partyList, productList, businessGstin, ent
           </>
         )}
       </PageHeader>
+      {entry && <BillNotice entry={entry} disabled={changed || refreshing} onRefresh={refresh} />}
       <div className={entry ? 'grid items-start gap-x-10 gap-y-4 [&>*]:min-w-0 xl:grid-cols-[3fr_2fr]' : 'max-w-4xl'}>
         <div>
           <EntryFields
@@ -125,6 +154,7 @@ export default function EntryEditor({ partyList, productList, businessGstin, ent
             formId={formId}
             type={fields.type}
             totals={totalsOf(fields, records)}
+            stateTax={stateTaxName(business.businessState)}
             note={saved ? 'All changes saved' : `${shortcutLabel('s')} to save`}
             disabled={busy || created || saved}
             isNew={!entry}
@@ -137,7 +167,7 @@ export default function EntryEditor({ partyList, productList, businessGstin, ent
       {dialog === 'delete' && (
         <DeleteModal
           title={`Delete bill ${entry.label}?`}
-          message="The entry and all payments recorded on it will be deleted. This cannot be undone."
+          message={`The entry and all payments recorded on it will be deleted. This cannot be undone.${entry.type === 'sale' && entry.billNo ? ' Its bill number will not be used again.' : ''}`}
           remove={() => window.UserAPI.entries.remove(entry.id)}
           onDeleted={() => navigate('/history', { replace: true })}
           onClose={() => setDialog(null)}
