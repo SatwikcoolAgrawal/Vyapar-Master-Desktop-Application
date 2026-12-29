@@ -31,6 +31,8 @@ permissions:
 jobs:
   build:
     strategy:
+      # A re-run then repeats only the system that failed.
+      fail-fast: false
       matrix:
         include:
           - os: macos-latest

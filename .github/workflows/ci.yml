@@ -2,7 +2,9 @@ name: CI
 
 on:
   pull_request:
+    paths-ignore: ['**.md']
   workflow_call:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -27,26 +29,13 @@ jobs:
       - name: Check that the schema has no missing migration
         # drizzle-kit exits 0 even when it cannot generate, so only this message proves nothing is missing.
         run: npm run db:generate | tee /dev/stderr | grep 'No schema changes'
-
-  audit:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    # A newly published advisory must not stop a release that is already tagged.
-    continue-on-error: ${{ github.workflow == 'Release' }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
       - run: npm audit --audit-level=high
-
-  # A release builds the installers itself, with the signing secrets that a pull request never gets.
-  installers:
-    if: github.event_name == 'pull_request'
-    uses: ./.github/workflows/build.yml
+        # A newly published advisory must not stop a release.
+        continue-on-error: ${{ github.workflow == 'Release' }}
 
   whatsapp:
-    # Depends on WhatsApp answering, so it must not stop a release.
-    if: github.event_name == 'pull_request'
+    # Only by hand, after a change to the WhatsApp messages. It depends on WhatsApp answering, so it must not stop a release.
+    if: github.event_name == 'workflow_dispatch' && github.workflow == 'CI'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:

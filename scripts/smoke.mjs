@@ -211,7 +211,8 @@ const app = spawn(executable, [`--user-data-dir=${userData}`, `--remote-debuggin
 const exited = new Promise((resolve) => app.once('exit', resolve));
 let page;
 try {
-  page = await until('the app to start', MINUTE, async () => {
+  // The first start on the Intel runner of GitHub can take more than a minute.
+  page = await until('the app to start', 4 * MINUTE, async () => {
     if (app.exitCode !== null) throw new Error(`The app stopped with code ${app.exitCode}`);
     const connection = existsSync(path.join(userData, 'vyapar.sqlite3')) && (await connect().catch(() => null));
     return connection && (await connection.evaluate(PAGE_WORKS).catch(() => false)) && connection;

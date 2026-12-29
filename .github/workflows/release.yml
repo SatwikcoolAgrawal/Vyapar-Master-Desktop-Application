@@ -1,20 +1,23 @@
 name: Release
 
+# Only by hand, so a merge never publishes and never uses build minutes.
 on:
-  push:
-    branches: [main]
-  # A manual run builds the installers but never creates a release.
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the release (untick to only test the installers)
+        type: boolean
+        default: true
 
 permissions:
   contents: read
 
 concurrency:
-  # Separate from manual runs, which could otherwise cancel a queued release.
-  group: release-${{ github.event_name }}-${{ github.ref }}
+  group: release
 
 jobs:
   test:
+    needs: version
     uses: ./.github/workflows/ci.yml
 
   version:
@@ -22,34 +25,37 @@ jobs:
     timeout-minutes: 5
     outputs:
       tag: ${{ steps.version.outputs.tag }}
-      publish: ${{ steps.version.outputs.publish }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Check whether this version is already released
+      - name: Check that this version can be released
         id: version
         env:
           GH_TOKEN: ${{ github.token }}
-          EVENT: ${{ github.event_name }}
+          PUBLISH: ${{ inputs.publish }}
         run: |
           tag="v$(jq -r .version package.json)"
           released="$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[] | select(.draft | not) | .tag_name')"
-          publish=true
-          if [ "$EVENT" != push ] || grep -qxF "$tag" <<< "$released"; then publish=false; fi
+          if [ "$PUBLISH" = true ] && [ "$GITHUB_REF" != refs/heads/main ]; then
+            echo "::error::A release is only published from main. Choose main, or untick Publish."
+            exit 1
+          fi
+          if [ "$PUBLISH" = true ] && grep -qxF "$tag" <<< "$released"; then
+            echo "::error::$tag is already released. Raise the version in package.json first."
+            exit 1
+          fi
           # An existing tag keeps its commit, so the release would point at different code than the installers.
           tagged="$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$tag" --jq ".[] | select(.ref == \"refs/tags/$tag\") | .ref")"
-          if [ "$publish" = true ] && [ -n "$tagged" ] && [ "$(gh api "repos/$GITHUB_REPOSITORY/commits/tags/$tag" --jq .sha)" != "$GITHUB_SHA" ]; then
+          if [ "$PUBLISH" = true ] && [ -n "$tagged" ] && [ "$(gh api "repos/$GITHUB_REPOSITORY/commits/tags/$tag" --jq .sha)" != "$GITHUB_SHA" ]; then
             echo "::error::Tag $tag already exists on another commit. Delete the tag or raise the version in package.json."
             exit 1
           fi
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
-          echo "publish=$publish" >> "$GITHUB_OUTPUT"
-          echo "$tag, publish: $publish" >> "$GITHUB_STEP_SUMMARY"
+          echo "$tag, publish: $PUBLISH" >> "$GITHUB_STEP_SUMMARY"
 
   build:
     needs: [test, version]
-    if: needs.version.outputs.publish == 'true' || github.event_name == 'workflow_dispatch'
     uses: ./.github/workflows/build.yml
     secrets:
       CSC_LINK: ${{ secrets.CSC_LINK }}
@@ -65,7 +71,7 @@ jobs:
 
   release:
     needs: [build, version]
-    if: needs.version.outputs.publish == 'true'
+    if: inputs.publish
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:

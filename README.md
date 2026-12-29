@@ -192,7 +192,7 @@ To change the database, edit `models/schema.js`, run `npm run db:generate`, and 
 
 ## Release
 
-A merge to `main` publishes a release when the version in `package.json` is new. Other merges only run the tests.
+A release starts only when you start it. A merge to `main` publishes nothing.
 
 1. In your branch, set the version:
 
@@ -201,10 +201,11 @@ A merge to `main` publishes a release when the version in `package.json` is new.
    ```
 
 2. Commit `package.json` and `package-lock.json`, and merge the pull request.
+3. On GitHub, open Actions > Release > **Run workflow**, keep the branch on `main`, and run it.
 
 The [Release workflow](.github/workflows/release.yml) then runs the tests and builds each installer. It installs each one on its own system, goes through the first setup and asks the assistant a question. If all of that passes, it creates the tag and publishes the release.
 
-Every pull request builds and tests the installers in the same way. It also checks the WhatsApp messages against a real WAHA server, without a linked phone, so nothing is delivered.
+To save build minutes, a pull request runs only the tests, the page build and the dependency check. A change to `.md` files alone runs nothing. After a change to the WhatsApp messages, run Actions > CI > **Run workflow**. It checks them against a real WAHA server, without a linked phone, so nothing is delivered.
 
 A release also has `latest.yml`, `latest-linux.yml` and a `.blockmap` file. Installed apps need them to update, so do not delete or rename any file of a release.
 
@@ -212,7 +213,7 @@ If a run fails for a temporary reason, use **Re-run failed jobs** in GitHub Acti
 
 A version such as `1.2.0-beta.1` becomes a pre-release.
 
-To test the builds without releasing, open Actions > Release > **Run workflow**. The installers are kept with that run for 7 days.
+To test the installers without releasing, untick **Publish the release** before you run the Release workflow. The installers are kept with that run for 7 days.
 
 ### Signing
 
