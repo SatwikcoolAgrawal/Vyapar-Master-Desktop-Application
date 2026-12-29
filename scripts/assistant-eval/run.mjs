@@ -90,7 +90,7 @@ const essence = ({ reply, card, choices }) => JSON.stringify(card || choices ? {
 
 const visible = ({ reply = '', facts = [] }) => [reply, ...facts.flatMap(({ title, rows }) => [title, ...rows.flat()])].join('\n');
 
-const folder = mkdtempSync(path.join(tmpdir(), 'vyapar-eval-'));
+const folder = mkdtempSync(path.join(tmpdir(), 'vanikkosh-eval-'));
 const ledger = openLedger(path.join(folder, 'eval.sqlite3'), { vectorLibrary: options.learnt && findVectorLibrary() });
 seed(ledger);
 const directory = path.dirname(path.resolve(file));

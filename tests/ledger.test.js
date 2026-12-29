@@ -26,7 +26,7 @@ const entry = ({ quantity = 2.5, unitPricePaise = 10010, ...values } = {}) =>
 const pay = (entryId, amountPaise) => ledger.addPayment({ entryId, amountPaise, paidOn: '2026-01-12', method: 'cash', note: '' });
 
 beforeEach(() => {
-  directory = mkdtempSync(path.join(tmpdir(), 'vyapar-'));
+  directory = mkdtempSync(path.join(tmpdir(), 'vanikkosh-'));
   ledger = openLedger(path.join(directory, 'test.sqlite3'));
   // An unused row first, so ids differ between tables and a wrong join cannot pass by luck.
   ledger.saveParty({ name: 'Unused', phone: '', address: '' });

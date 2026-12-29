@@ -46,7 +46,7 @@ describe.skipIf(!WAHA_URL)('the real WAHA server', () => {
   };
 
   beforeAll(async () => {
-    directory = mkdtempSync(path.join(tmpdir(), 'vyapar-'));
+    directory = mkdtempSync(path.join(tmpdir(), 'vanikkosh-'));
     ledger = openLedger(path.join(directory, 'test.sqlite3'));
     const party = ledger.saveParty(partySchema.parse({ name: 'Ram Traders', phone: '9876543210' }));
     const product = ledger.saveProduct(productSchema.parse({ name: 'Feruza', unit: 'kg', unitPricePaise: 10010 }));

@@ -116,10 +116,10 @@ function tallyXml({ parties, bills, payments, from, to }) {
   const customers = new Set(bills.filter((bill) => bill.type === 'sale').map((bill) => bill.partyId));
 
   const vouchers = [
-    ...chosenBills.map((bill) => billVoucher(bill, ledgerNames.get(bill.partyId), names.get(bill.id), `vyapar-bill-${bill.id}-${bill.createdAt.replace(/\D/g, '')}`)),
+    ...chosenBills.map((bill) => billVoucher(bill, ledgerNames.get(bill.partyId), names.get(bill.id), `vanikkosh-bill-${bill.id}-${bill.createdAt.replace(/\D/g, '')}`)),
     ...chosenPayments.map((payment) => {
       const bill = byId.get(payment.entryId);
-      return paymentVoucher(payment, bill, ledgerNames.get(bill.partyId), names.get(bill.id), `vyapar-payment-${payment.id}-${payment.createdAt.replace(/\D/g, '')}`);
+      return paymentVoucher(payment, bill, ledgerNames.get(bill.partyId), names.get(bill.id), `vanikkosh-payment-${payment.id}-${payment.createdAt.replace(/\D/g, '')}`);
     }),
   ];
   const masters = [

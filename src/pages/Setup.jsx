@@ -172,7 +172,7 @@ function Wizard({ loaded }) {
             )}
             {step === 0 && (
               <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-rule pt-4">
-                <p className="text-sm text-ink-soft">Used Vyapar Master on another computer?</p>
+                <p className="text-sm text-ink-soft">Used VanikKosh on another computer?</p>
                 <RestoreBackup disabled={busy} />
               </div>
             )}

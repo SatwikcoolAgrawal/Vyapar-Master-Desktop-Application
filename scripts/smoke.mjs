@@ -15,9 +15,9 @@ const MINUTE = 60000;
 // The heading proves the page rendered, and the list proves it can read the database.
 const PAGE_WORKS = "Boolean(document.querySelector('h1')) && UserAPI.parties.list().then(Array.isArray)";
 const LAYOUTS = {
-  darwin: [process.arch === 'arm64' ? 'mac-arm64' : 'mac', 'vyapar-master.app/Contents/MacOS/vyapar-master'],
-  win32: ['win-unpacked', 'vyapar-master.exe'],
-  linux: ['linux-unpacked', 'vyapar-master'],
+  darwin: [process.arch === 'arm64' ? 'mac-arm64' : 'mac', 'VanikKosh.app/Contents/MacOS/VanikKosh'],
+  win32: ['win-unpacked', 'VanikKosh.exe'],
+  linux: ['linux-unpacked', 'vanikkosh'],
 };
 const ENGINES = {
   darwin: '../Resources/engine/llama-server',
@@ -190,7 +190,7 @@ async function checkAssistant({ call }, userData) {
   console.log('The assistant prepared a bill, and it was saved');
 
   await call('learning.remember', { words, request });
-  const ledger = new DatabaseSync(path.join(userData, 'vyapar.sqlite3'), { readOnly: true });
+  const ledger = new DatabaseSync(path.join(userData, 'vanikkosh.sqlite3'), { readOnly: true });
   const learnt = ledger.prepare('select words, length(vector) as bytes from learnt_requests').all();
   ledger.close();
   if (learnt.length !== 1 || learnt[0].bytes !== 3072) throw new Error(`The request was not learnt: ${JSON.stringify(learnt)}`);
@@ -204,7 +204,7 @@ const executable = path.resolve(positionals[0] ?? path.join('dist', folder, file
 if (!existsSync(executable)) throw new Error(`${executable} is missing. Found: ${readdirSync(path.dirname(path.dirname(executable))).join(', ')}`);
 execFileSync(path.join(path.dirname(executable), ENGINES[process.platform]), ['--version'], { stdio: 'inherit', timeout: MINUTE });
 
-const userData = mkdtempSync(path.join(tmpdir(), 'vyapar-smoke-'));
+const userData = mkdtempSync(path.join(tmpdir(), 'vanikkosh-smoke-'));
 // Only an installed app has the rights that the Linux sandbox needs.
 const sandbox = process.platform === 'linux' && !positionals[0] ? ['--no-sandbox'] : [];
 const app = spawn(executable, [`--user-data-dir=${userData}`, `--remote-debugging-port=${PORT}`, ...sandbox, '--lang=en-IN'], { stdio: 'inherit' });
@@ -214,7 +214,7 @@ try {
   // The first start on the Intel runner of GitHub can take more than a minute.
   page = await until('the app to start', 4 * MINUTE, async () => {
     if (app.exitCode !== null) throw new Error(`The app stopped with code ${app.exitCode}`);
-    const connection = existsSync(path.join(userData, 'vyapar.sqlite3')) && (await connect().catch(() => null));
+    const connection = existsSync(path.join(userData, 'vanikkosh.sqlite3')) && (await connect().catch(() => null));
     return connection && (await connection.evaluate(PAGE_WORKS).catch(() => false)) && connection;
   });
   await setUpBusiness(page);

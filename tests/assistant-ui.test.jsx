@@ -28,7 +28,7 @@ beforeEach(() => {
   model = MISSING;
   window.UserAPI = {
     settings: { get: vi.fn(async () => settings), save: vi.fn(async (input) => (settings = { ...settings, ...input })) },
-    app: { info: vi.fn(async () => ({ name: 'vyapar-master', version: '1.0.0' })) },
+    app: { info: vi.fn(async () => ({ name: 'vanikkosh', version: '1.0.0' })) },
     assistant: { prepare: vi.fn(async () => {}), ask: vi.fn(async () => ({ reply: '1 party owes you ₹100.00 in total.', facts: [{ title: 'You will get', rows: [['Ram Traders', '₹100.00']] }], request: '{"intent":"owed"}' })) },
     model: {
       status: vi.fn(async () => model),

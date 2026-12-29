@@ -1,4 +1,4 @@
-# Vyapar Master
+# VanikKosh
 
 Desktop ledger for a small trading business. Bills, GST, payments and accounts on macOS, Windows and Linux.
 
@@ -20,11 +20,11 @@ Desktop ledger for a small trading business. Bills, GST, payments and accounts o
 
 ✅ Send bills and payment reminders on WhatsApp
 
-![The home page of Vyapar Master](docs/home.png)
+![The home page of VanikKosh](docs/home.png)
 
 ## Getting Started
 
-1. Download the file for your computer from [Releases](https://github.com/SatwikcoolAgrawal/Vyapar-Master-Desktop-Application/releases).
+1. Download the file for your computer from [Releases](https://github.com/SatwikcoolAgrawal/VanikKosh/releases).
 2. Install it. The installers are not signed yet, so [check the file and allow it](docs/install.md) the first time.
 3. Enter your business details, and make your first bill with **New sale**.
 

@@ -25,7 +25,7 @@ const APRIL = { from: '2026-04-01', to: '2026-04-30' };
 const LATER = '2027-06-01';
 
 beforeEach(() => {
-  directory = mkdtempSync(path.join(tmpdir(), 'vyapar-'));
+  directory = mkdtempSync(path.join(tmpdir(), 'vanikkosh-'));
   ledger = openLedger(path.join(directory, 'test.sqlite3'));
 });
 

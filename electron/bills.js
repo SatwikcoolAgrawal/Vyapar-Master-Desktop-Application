@@ -365,7 +365,7 @@ function pageFooter(entry, business, design) {
   return { displayHeaderFooter: true, headerTemplate: '<span></span>', footerTemplate: `<div style="${style}">${[text, numbers].filter(Boolean).join(' · ')}</div>` };
 }
 
-const PRINT_SCHEME = 'vyapar-print';
+const PRINT_SCHEME = 'vanikkosh-print';
 const pages = new Map();
 let lastPage = 0;
 

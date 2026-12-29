@@ -60,9 +60,16 @@ test('nothing is asked when the check is turned off, and a failed check stays qu
   expect(updates.status()).toEqual({ state: 'none' });
 });
 
+test('a copy from the Microsoft Store never looks for an update itself', async () => {
+  const updates = create({ fromStore: true });
+  await updates.check();
+  expect(github).not.toHaveBeenCalled();
+  expect(updates.status()).toEqual({ state: 'store' });
+});
+
 test('the button opens only the release page of this app', () => {
   create().openPage();
-  expect(openExternal).toHaveBeenCalledWith('https://github.com/SatwikcoolAgrawal/Vyapar-Master-Desktop-Application/releases/latest');
+  expect(openExternal).toHaveBeenCalledWith('https://github.com/SatwikcoolAgrawal/VanikKosh/releases/latest');
 });
 
 test('a downloaded update waits for the user and is not downloaded again', async () => {

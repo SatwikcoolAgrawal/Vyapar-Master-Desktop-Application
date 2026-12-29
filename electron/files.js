@@ -108,7 +108,7 @@ function checkContents(database) {
   const tables = objects.filter(({ type }) => type === 'table').map(({ name }) => name);
   if (TABLES.some((name) => !tables.includes(name))) throw new Error('Tables are missing');
   if (database.prepare('select max(created_at) from __drizzle_migrations').pluck().get() > newestVersion()) {
-    throw new NewerVersion('This backup was made by a newer version of Vyapar Master. Update the app, then restore it. Your current ledger was not changed.');
+    throw new NewerVersion('This backup was made by a newer version of VanikKosh. Update the app, then restore it. Your current ledger was not changed.');
   }
   // The app creates no triggers or views, so any found here could change amounts behind its back.
   if (objects.some(({ type }) => type === 'trigger' || type === 'view')) throw new Error('The file contains unexpected code');
@@ -215,7 +215,7 @@ function stageBackup(source, staged, settings) {
   } catch (error) {
     removeDatabase(staged);
     if (error instanceof NewerVersion) throw error;
-    throw new Error(diskProblem(error) ?? 'This file is not a working Vyapar Master backup. Your current ledger was not changed.', { cause: error });
+    throw new Error(diskProblem(error) ?? 'This file is not a working VanikKosh backup. Your current ledger was not changed.', { cause: error });
   }
 }
 
@@ -243,24 +243,24 @@ function createFiles({ ledger, databaseFile, getWindow }) {
   }
 
   const exportCsv = (filter) =>
-    save('vyapar-bills', 'csv', () => {
+    save('vanikkosh-bills', 'csv', () => {
       const rows = allEntries(ledger, filter);
       return { data: toCsv(rows), count: rows.length };
     });
 
   async function backup({ password }) {
-    const target = await askSavePath(getWindow(), { name: 'vyapar-backup', extension: 'vmbackup', unprotected: false, avoid: databaseFile });
+    const target = await askSavePath(getWindow(), { name: 'vanikkosh-backup', extension: 'vmbackup', unprotected: false, avoid: databaseFile });
     if (!target) return { saved: false };
     await writeProtectedBackup(target, ledger, password);
     return { saved: true, path: target };
   }
 
-  const databaseCopy = () => save('vyapar-database', 'sqlite3', () => ({ data: portableCopy(ledger, { withLearnt: false }) }));
-  const exportExcel = () => save('vyapar-records', 'xlsx', () => exportWorkbook(ledger));
-  const saveTemplate = () => save('vyapar-import-template', 'xlsx', () => ({ data: templateWorkbook() }), { unprotected: false });
+  const databaseCopy = () => save('vanikkosh-database', 'sqlite3', () => ({ data: portableCopy(ledger, { withLearnt: false }) }));
+  const exportExcel = () => save('vanikkosh-records', 'xlsx', () => exportWorkbook(ledger));
+  const saveTemplate = () => save('vanikkosh-import-template', 'xlsx', () => ({ data: templateWorkbook() }), { unprotected: false });
 
   const exportTally = ({ from, to }) =>
-    save('vyapar-tally', 'xml', () => {
+    save('vanikkosh-tally', 'xml', () => {
       const result = tallyXml({ parties: ledger.listParties(), bills: allEntries(ledger), payments: ledger.listPayments(), from, to });
       if (!result.count) throw new Error('There are no bills or payments between these dates');
       return result;
@@ -299,7 +299,7 @@ function createFiles({ ledger, databaseFile, getWindow }) {
 
   async function chooseBackup() {
     backupFile = null;
-    const file = await chooseFile('Vyapar backup', ['vmbackup', 'sqlite3']);
+    const file = await chooseFile('VanikKosh backup', ['vmbackup', 'sqlite3']);
     if (!file) return { chosen: false };
     backupFile = file;
     return { chosen: true, name: path.basename(file), needsPassword: await readingDisk(() => needsPassword(file)) };

@@ -76,7 +76,7 @@ export async function fetchEngine(name) {
   const version = `llama.cpp ${RELEASE} ${target.sha256}\nsqlite-vector ${VECTOR_RELEASE} ${VECTORS[name].sha256}\n`;
   if (existsSync(stamp) && readFileSync(stamp, 'utf8') === version) return;
 
-  const work = mkdtempSync(path.join(tmpdir(), 'vyapar-engine-'));
+  const work = mkdtempSync(path.join(tmpdir(), 'vanikkosh-engine-'));
   const staged = `${destination}.new`;
   try {
     const archive = path.join(work, target.asset);

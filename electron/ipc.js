@@ -31,7 +31,7 @@ const area = z.strictObject({ x: length, y: length, width: length, height: lengt
 
 const gstAnswer = z.strictObject({ key: z.string().regex(/^(unit|zero|gap|series|unregistered|iff):.{1,80}$/), value: z.enum(ANSWERS) });
 
-const routes = ({ ledger, config, files, accounts, bills, design, whatsapp, whatsappWeb, assistant, learning, model, updates }) => ({
+const routes = ({ ledger, config, files, accounts, bills, design, whatsapp, whatsappWeb, assistant, learning, model, updates, report }) => ({
   'parties:list': [nothing, ledger.listParties],
   'parties:statement': [id, ledger.partyStatement],
   'parties:save': [party, ledger.saveParty],
@@ -101,6 +101,7 @@ const routes = ({ ledger, config, files, accounts, bills, design, whatsapp, what
   'updates:status': [nothing, updates.status],
   'updates:install': [nothing, updates.install],
   'updates:openPage': [nothing, updates.openPage],
+  'app:report': [nothing, report],
   'app:info': [nothing, () => ({ name: app.getName(), version: app.getVersion() })],
 });
 

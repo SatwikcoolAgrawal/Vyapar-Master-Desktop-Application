@@ -25,7 +25,7 @@ let ledger;
 let server;
 
 beforeEach(() => {
-  directory = mkdtempSync(path.join(tmpdir(), 'vyapar-'));
+  directory = mkdtempSync(path.join(tmpdir(), 'vanikkosh-'));
   file = path.join(directory, 'test.sqlite3');
   ledger = openLedger(file, { vectorLibrary: library });
   seed(ledger);

@@ -12,7 +12,7 @@ import { GST_RATES_BP } from '../models/bill.mjs';
 let directory;
 let count = 0;
 beforeAll(() => {
-  directory = mkdtempSync(path.join(tmpdir(), 'vyapar-import-'));
+  directory = mkdtempSync(path.join(tmpdir(), 'vanikkosh-import-'));
 });
 afterAll(() => rmSync(directory, { recursive: true }));
 

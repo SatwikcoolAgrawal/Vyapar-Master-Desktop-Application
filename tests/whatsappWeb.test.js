@@ -36,7 +36,7 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 test('the browser name has only the engine, and only WhatsApp itself is allowed', () => {
-  expect(engineOnly('Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) vyapar-master/1.2.0 Chrome/156.0.1 Electron/45.8.2 Safari/537.36')).toBe(
+  expect(engineOnly('Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) vanikkosh/1.3.0 Chrome/156.0.1 Electron/45.8.2 Safari/537.36')).toBe(
     'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.1 Safari/537.36',
   );
   expect(isWhatsappUrl('https://web.whatsapp.com/login/')).toBe(true);

@@ -15,12 +15,16 @@ const { createWhatsapp } = require('./whatsapp');
 const { PARTITION, createWhatsappWeb, isWhatsappUrl } = require('./whatsappWeb');
 const { createAssistant } = require('./assistant');
 const { createUpdates } = require('./updates');
+const { bringOldData, LEDGER, OLD_FOLDER } = require('./oldName');
 const { registerIpc } = require('./ipc');
 
+const REPORT_PAGE = 'https://github.com/SatwikcoolAgrawal/VanikKosh/issues/new';
 const DEV_SERVER = 'http://127.0.0.1:5173';
 const isDev = !app.isPackaged && process.argv.includes('--dev');
 const indexFile = path.join(__dirname, '../build/index.html');
 const indexUrl = pathToFileURL(indexFile).href;
+
+const fromStore = Boolean(process.windowsStore);
 
 const isTrustedUrl = (url) => (isDev ? new URL(url).origin === DEV_SERVER : url.split(/[?#]/)[0] === indexUrl);
 
@@ -29,7 +33,7 @@ let installingUpdate = false;
 
 function createMainWindow() {
   mainWindow = new BrowserWindow({
-    title: 'Vyapar Master',
+    title: 'VanikKosh',
     show: false,
     width: 1200,
     height: 760,
@@ -99,7 +103,7 @@ function closeForUpdate() {
 
 function start() {
   session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
-  const databaseFile = path.join(app.getPath('userData'), 'vyapar.sqlite3');
+  const databaseFile = path.join(app.getPath('userData'), LEDGER);
   const ledger = openLedger(databaseFile, { vectorLibrary: findVectorLibrary() });
   const config = createConfig(ledger);
   const model = createModel({ directory: path.join(app.getPath('userData'), 'models') });
@@ -113,7 +117,8 @@ function start() {
   const updates = createUpdates({
     version: app.getVersion(),
     config,
-    updater: process.platform === 'darwin' ? null : require('electron-updater').autoUpdater,
+    fromStore,
+    updater: process.platform === 'darwin' || fromStore ? null : require('electron-updater').autoUpdater,
     openExternal: shell.openExternal,
     prepare: async () => {
       await ledger.backupTo(`${databaseFile}.before-update-${app.getVersion()}.sqlite3`);
@@ -160,6 +165,7 @@ function start() {
       learning,
       model: models,
       updates,
+      report: () => shell.openExternal(REPORT_PAGE),
     },
     isTrustedUrl,
   );
@@ -175,8 +181,12 @@ function start() {
   });
 }
 
+const ownFolder = app.commandLine.hasSwitch('user-data-dir');
 // Development runs must never open the installed app's real ledger.
-if (!app.isPackaged && !app.commandLine.hasSwitch('user-data-dir')) app.setPath('userData', `${app.getPath('userData')}-dev`);
+if (!app.isPackaged && !ownFolder) app.setPath('userData', `${app.getPath('userData')}-dev`);
+
+// Windows deletes the usual folder of a Store app together with the app, and the ledger must outlive it.
+if (fromStore) app.setPath('userData', path.join(app.getPath('home'), 'vanikkosh'));
 
 if (!app.requestSingleInstanceLock()) {
   app.quit();
@@ -190,12 +200,22 @@ if (!app.requestSingleInstanceLock()) {
   app.on('window-all-closed', () => {
     if (process.platform !== 'darwin' && !installingUpdate) app.quit();
   });
+  let moveProblem = null;
+  try {
+    // Before Chromium opens its files, because those move too.
+    if (!fromStore && !ownFolder) bringOldData(path.join(app.getPath('appData'), app.isPackaged ? OLD_FOLDER : `${OLD_FOLDER}-dev`), app.getPath('userData'));
+  } catch (error) {
+    moveProblem = error;
+  }
   app
     .whenReady()
-    .then(start)
+    .then(() => {
+      if (moveProblem) throw moveProblem;
+      return start();
+    })
     .catch((error) => {
       console.error('Startup failed:', error);
-      dialog.showErrorBox('Vyapar Master could not start', error.message);
+      dialog.showErrorBox('VanikKosh could not start', error.message);
       app.exit(1);
     });
 }

@@ -1,12 +1,12 @@
 {
-  "name": "vyapar-master",
-  "version": "1.2.0",
+  "name": "vanikkosh",
+  "version": "1.3.0",
   "description": "Desktop ledger for sales, purchases and payments, with WhatsApp reminders and a local AI assistant",
   "private": true,
-  "homepage": "https://github.com/SatwikcoolAgrawal/Vyapar-Master-Desktop-Application",
+  "homepage": "https://github.com/SatwikcoolAgrawal/VanikKosh",
   "repository": {
     "type": "git",
-    "url": "https://github.com/SatwikcoolAgrawal/Vyapar-Master-Desktop-Application.git"
+    "url": "https://github.com/SatwikcoolAgrawal/VanikKosh.git"
   },
   "author": "Satwik Agrawal <83586546+SatwikcoolAgrawal@users.noreply.github.com>",
   "license": "SEE LICENSE IN LICENSE",
@@ -26,11 +26,12 @@
     "last 1 electron version"
   ],
   "build": {
-    "appId": "com.enginiggers.vyaparMaster",
-    "productName": "vyapar-master",
+    "appId": "com.enginiggers.vanikkosh",
+    "productName": "VanikKosh",
     "files": [
       "build/**/*",
       "!build/THIRD-PARTY-NOTICES.txt",
+      "!build/appx",
       "electron/**/*",
       "models/**/*",
       "package.json",
@@ -39,7 +40,7 @@
       "!node_modules/{drizzle-orm,zod}/**/*.{js,ts,cts,mts,map}",
       "!node_modules/zod/src/**"
     ],
-    "artifactName": "${productName}-${version}-${os}-${arch}.${ext}",
+    "artifactName": "vanikkosh-${version}-${os}-${arch}.${ext}",
     "directories": {
       "buildResources": "public",
       "output": "dist"
@@ -47,7 +48,7 @@
     "publish": {
       "provider": "github",
       "owner": "SatwikcoolAgrawal",
-      "repo": "Vyapar-Master-Desktop-Application"
+      "repo": "VanikKosh"
     },
     "detectUpdateChannel": false,
     "mac": {
@@ -60,11 +61,12 @@
       "entitlements": "scripts/entitlements.mac.plist",
       "entitlementsInherit": "scripts/entitlements.mac.plist",
       "icon": "public/logo512x512.png",
-      "artifactName": "${productName}-${version}-mac-${arch}.${ext}"
+      "artifactName": "vanikkosh-${version}-mac-${arch}.${ext}"
     },
     "win": {
       "target": [
-        "nsis"
+        "nsis",
+        "appx"
       ],
       "files": [
         "package.json",
@@ -78,7 +80,19 @@
         ]
       }
     },
+    "appx": {
+      "applicationId": "VanikKosh",
+      "displayName": "VanikKosh",
+      "backgroundColor": "transparent",
+      "languages": [
+        "en-IN"
+      ],
+      "minVersion": "10.0.17763.0",
+      "maxVersionTested": "10.0.26100.0",
+      "artifactName": "vanikkosh-${version}-store-${arch}.${ext}"
+    },
     "nsis": {
+      "guid": "c12e6eff-a5a3-5348-8629-46887133eb6a",
       "oneClick": false,
       "license": "LICENSE",
       "allowToChangeInstallationDirectory": true
@@ -93,6 +107,10 @@
       "icon": "public/logo512x512.png"
     },
     "deb": {
+      "fpm": [
+        "--replaces=vyapar-master",
+        "--conflicts=vyapar-master"
+      ],
       "recommends": [
         "libappindicator3-1",
         "libssl3",

@@ -44,7 +44,7 @@ const answer = (intent, values, question) => {
 beforeEach(async () => {
   // Only the date, so the requests and their timeouts still run.
   vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-29T10:00:00') });
-  directory = mkdtempSync(path.join(tmpdir(), 'vyapar-'));
+  directory = mkdtempSync(path.join(tmpdir(), 'vanikkosh-'));
   ledger = openLedger(path.join(directory, 'test.sqlite3'));
   seed(ledger);
   requests = [];
