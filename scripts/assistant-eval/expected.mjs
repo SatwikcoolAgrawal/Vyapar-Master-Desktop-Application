@@ -10,3 +10,10 @@ export const payments = (direction, values) => ({ intent: 'payments', direction,
 export const gst = (type, period) => ({ intent: 'gst', type, period });
 export const draft = (type, party, items, values) => ({ intent: 'draft', type, party, items: items.map(([product, quantity, rate = 0]) => ({ product, quantity, rate })), ...values });
 export const other = (...reasons) => reasons.map((reason) => ({ intent: 'other', reason }));
+
+// Tasks. The app answers them with a card, and the card must be the same as the one these requests lead to.
+export const recordPayment = (direction, party, values) => ({ intent: 'record_payment', direction, party, bill: '', amount: 0, full: false, method: '', date: '', ...values });
+export const billTask = (action, values) => ({ intent: 'bill_task', action, bill: '', party: '', ...values });
+export const addParty = (name, values) => ({ intent: 'add_party', name, phone: '', address: '', gstin: '', ...values });
+export const addProduct = (name, values) => ({ intent: 'add_product', name, unit: '', rate: 0, gst: 0, ...values });
+export const help = (topic) => ({ intent: 'help', topic });
