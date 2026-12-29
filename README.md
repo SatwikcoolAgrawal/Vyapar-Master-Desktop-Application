@@ -90,21 +90,22 @@ WAHA automates WhatsApp Web. It is not an official WhatsApp service. Sending in 
 
 ## AI assistant
 
-The assistant is built in. Open **Assistant** and download its model once (1.26 GB). After that it works without internet, and your questions and ledger data stay on your computer. You do not need an account, an API key or any other program. It uses 1.5 to 3 GB of memory while it answers, and frees most of it after 5 minutes without a question.
+The assistant is built in. Open **Assistant** and download its model once (2.59 GB). After that it works without internet, and your questions and ledger data stay on your computer. You do not need an account, an API key or any other program. It uses about 3 GB of memory while it answers, and frees most of it after 5 minutes without a question.
 
-The model is small. It can misread a question or mix up who owes whom, so the app shows the figures from your ledger under each reply. If a reply has an amount that did not come from your ledger, the app says so below it.
+Ask in English or in Hindi written in English letters, for example "Who owes me the most?", "Pichle mahine kitna becha?" or "Sold 2 cement at 400 and 5 rods at 90 to Ram".
 
-The model is [LFM3 1.7B](https://huggingface.co/LiquidAI/LFM3-1.7B-GGUF) by Liquid AI. Its licence allows business use free of charge up to a yearly revenue of 10 million US dollars. It runs on [llama.cpp](https://github.com/ggml-org/llama.cpp), which is part of the installer.
+The model only works out what you are asking. The app then looks it up and writes the answer, so every name and amount comes from your ledger. The model can still misread a question, so each answer says what it is about, for example "Sales, 01 Dec 2026 to 29 Dec 2026".
+
+The model is [Qwen3.5 4B](https://huggingface.co/Qwen/Qwen3.5-4B) by Alibaba, in the [smaller version by Unsloth](https://huggingface.co/unsloth/Qwen3.5-4B-GGUF). Its Apache 2.0 licence allows business use free of charge. It runs on [llama.cpp](https://github.com/ggml-org/llama.cpp), which is part of the installer.
 
 ### Use another server
 
-In **Settings**, choose **Another server** to use any server that has an OpenAI-compatible API and a model that can use tools. For example, with [Ollama](https://ollama.com):
+In **Settings**, choose **Another server** to use any server that has an OpenAI-compatible API and supports structured output (`response_format` with a JSON schema). For example, with [Ollama](https://ollama.com):
 
-1. Run `ollama pull qwen3:4b`.
-2. In the Ollama app's settings, raise the context length to 16k or more. Long lists can be cut off at the default. A longer context uses more memory.
-3. Enter `http://localhost:11434/v1` as the address and `qwen3:4b` as the model, save, and click **Test connection**.
+1. Run `ollama pull qwen3.5:4b`.
+2. Enter `http://localhost:11434/v1` as the address and `qwen3.5:4b` as the model, save, and click **Test connection**.
 
-Your questions, and the ledger data needed to answer them, then go to the server you enter. With another company's server they go to that company.
+Your questions, with the names you type in them, then go to the server you enter. Your ledger does not.
 
 The assistant cannot save, change or delete anything. It drafts an entry and you save it.
 
@@ -117,6 +118,7 @@ npm install
 npm run engine   # assistant engine, once
 npm run dev      # app with live reload
 npm test
+node scripts/assistant-eval/run.mjs <model.gguf> tuning   # check how well a model understands questions
 npm start        # build the pages, then run the app
 npm run package  # installer for your system, in dist/
 ```

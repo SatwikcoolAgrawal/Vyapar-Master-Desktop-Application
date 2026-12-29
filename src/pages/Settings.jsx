@@ -15,8 +15,8 @@ async function testWhatsapp() {
 }
 
 async function testAssistant() {
-  const { reply } = await window.UserAPI.assistant.ask({ messages: [{ role: 'user', content: 'Reply with only the word OK.' }] });
-  return { ok: true, message: `Connected. The model replied: ${reply.slice(0, 100)}` };
+  const { reply } = await window.UserAPI.assistant.ask({ messages: [{ role: 'user', content: 'Who owes me money?' }] });
+  return { ok: true, message: `Connected. Asked who owes you money, it answered: ${reply.slice(0, 100)}` };
 }
 
 function ConnectionForm({ title, settings, urlField, nameField, keyField, test, onUnsaved, children }) {
@@ -150,15 +150,14 @@ function ServerForm({ settings, onUnsaved }) {
       onUnsaved={onUnsaved}
       settings={settings}
       urlField={{ key: 'aiUrl', label: 'AI server address', placeholder: 'http://localhost:11434/v1', hint: 'Any OpenAI-compatible address. It usually ends in /v1' }}
-      nameField={{ key: 'aiModel', label: 'Model', placeholder: 'qwen3:4b', hint: 'The model must be able to use tools' }}
+      nameField={{ key: 'aiModel', label: 'Model', placeholder: 'qwen3.5:4b', hint: 'The server must support replies in a fixed form (JSON schema)' }}
       keyField={{ key: 'aiApiKey', savedFlag: 'hasAiApiKey', hint: 'Not needed for Ollama on this computer' }}
       test={testAssistant}
     >
-      <p>With Ollama, the model runs on this computer and your ledger data stays here. Install Ollama, then download a model:</p>
-      <Command>ollama pull qwen3:4b</Command>
-      <p>Enter http://localhost:11434/v1 as the address and qwen3:4b as the model. The first answer can take a minute while the model loads.</p>
-      <p>In the Ollama app&apos;s settings, raise the context length to 16k or more. The usual 4k can cut off long lists, which gives wrong answers.</p>
-      <p>If you enter another company&apos;s server, your questions and the ledger entries needed to answer them are sent to it.</p>
+      <p>With Ollama, the model runs on this computer. Install Ollama, then download a model:</p>
+      <Command>ollama pull qwen3.5:4b</Command>
+      <p>Enter http://localhost:11434/v1 as the address and qwen3.5:4b as the model. The first answer can take a minute while the model loads.</p>
+      <p>If you enter another company&apos;s server, your questions, with the names you type, are sent to it. Your ledger is not.</p>
     </ConnectionForm>
   );
 }
@@ -208,7 +207,7 @@ function BuiltinSettings() {
         }}
       </Loadable>
       <p className="mt-3 text-xs text-ink-faint">
-        The model is LFM3 by Liquid AI. Its licence allows business use up to a yearly revenue of 10 million US dollars. Larger companies should use another server.
+        The model is Qwen3.5 4B by Alibaba. Its Apache 2.0 licence allows business use free of charge.
       </p>
     </>
   );

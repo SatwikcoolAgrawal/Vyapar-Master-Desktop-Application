@@ -95,6 +95,21 @@ test('downloads once, checks the file and reports ready', async () => {
   expect(existsSync(`${file()}.part`)).toBe(false);
 });
 
+test('a new model replaces the one of an earlier version only once it is complete', async () => {
+  mkdirSync(models, { recursive: true });
+  const old = ['old.gguf', 'older.gguf.part'].map((name) => path.join(models, name));
+  for (const item of old) writeFileSync(item, 'old');
+  respond = (request, response) => response.writeHead(503).end();
+  const item = make();
+  await item.download();
+  await settled(item);
+  expect(old.every((name) => existsSync(name))).toBe(true);
+  respond = sendFile;
+  await item.download();
+  await expect(settled(item)).resolves.toMatchObject({ state: 'ready' });
+  expect(old.some((name) => existsSync(name))).toBe(false);
+});
+
 test('continues a partial download', async () => {
   savePart(4000);
   const item = make();

@@ -7,7 +7,7 @@ import { routes } from '../src/routes';
 
 vi.mock('react-apexcharts', () => ({ default: () => null }));
 
-const MISSING = { state: 'missing', name: 'LFM3 1.7B', receivedBytes: 0, totalBytes: 1258663200 };
+const MISSING = { state: 'missing', name: 'Qwen3.5 4B', receivedBytes: 0, totalBytes: 2590430368 };
 let settings;
 let model;
 
@@ -24,10 +24,10 @@ beforeEach(() => {
   window.UserAPI = {
     settings: { get: vi.fn(async () => settings), save: vi.fn(async (input) => (settings = { ...settings, ...input })) },
     app: { info: vi.fn(async () => ({ name: 'vyapar-master', version: '1.0.0' })) },
-    assistant: { ask: vi.fn(async () => ({ reply: 'Ram Traders owes you ₹100.00', facts: [{ title: 'Ram Traders', rows: [['Owes you', '₹100.00']] }] })) },
+    assistant: { ask: vi.fn(async () => ({ reply: '1 party owes you ₹100.00 in total.', facts: [{ title: 'You will get', rows: [['Ram Traders', '₹100.00']] }], request: '{"intent":"owed"}' })) },
     model: {
       status: vi.fn(async () => model),
-      download: vi.fn(async () => (model = { ...MISSING, state: 'downloading', receivedBytes: 629331600 })),
+      download: vi.fn(async () => (model = { ...MISSING, state: 'downloading', receivedBytes: 1295215184 })),
       cancel: vi.fn(async () => (model = MISSING)),
       remove: vi.fn(async () => (model = MISSING)),
     },
@@ -43,12 +43,12 @@ afterEach(cleanup);
 
 test('the assistant is set up with one download that can be cancelled', async () => {
   open('/assistant');
-  fireEvent.click(await screen.findByRole('button', { name: 'Download the assistant (1.26 GB)' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Download the assistant (2.59 GB)' }));
   const progress = await screen.findByRole('progressbar', { name: 'Downloading…' });
   expect(progress.value / progress.max).toBeCloseTo(0.5);
-  expect(screen.getByText('629 MB of 1.26 GB')).toBeTruthy();
+  expect(screen.getByText('1.30 GB of 2.59 GB')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-  expect(await screen.findByRole('button', { name: 'Download the assistant (1.26 GB)' })).toBeTruthy();
+  expect(await screen.findByRole('button', { name: 'Download the assistant (2.59 GB)' })).toBeTruthy();
 });
 
 test('the chat opens by itself when the download finishes', async () => {
@@ -57,13 +57,32 @@ test('the chat opens by itself when the download finishes', async () => {
   await screen.findByRole('progressbar');
   model = { ...MISSING, state: 'ready', receivedBytes: MISSING.totalBytes };
   fireEvent.click(await screen.findByRole('button', { name: 'Who owes me the most?' }, { timeout: 3000 }));
-  expect(await screen.findByText('Ram Traders owes you ₹100.00')).toBeTruthy();
+  expect(await screen.findByText('1 party owes you ₹100.00 in total.')).toBeTruthy();
   expect(within(screen.getByRole('region', { name: 'From your ledger' })).getByText('₹100.00')).toBeTruthy();
   expect(screen.getByText(/do not leave it/)).toBeTruthy();
 });
 
+test('a follow-up sends back the request instead of the answer, and a draft shows every product', async () => {
+  model = { ...MISSING, state: 'ready' };
+  open('/assistant');
+  fireEvent.click(await screen.findByRole('button', { name: 'Who owes me the most?' }));
+  await screen.findByText('1 party owes you ₹100.00 in total.');
+  const items = [{ productId: 1, productName: 'Cement', unit: 'bag', quantity: 2, unitPricePaise: 40000 }, { productName: 'Marble', quantity: 5, unitPricePaise: 9000 }];
+  const draft = { type: 'sale', partyName: 'Ram Kumar', items, loadingChargePaise: 0, orderDate: '2026-12-29', dueDate: null, deliveryLocation: '', notes: '' };
+  window.UserAPI.assistant.ask.mockResolvedValueOnce({ reply: 'Draft of a sale', draft, request: '{}' });
+  fireEvent.change(screen.getByLabelText('Your question'), { target: { value: 'Sold to Ram Kumar' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Ask' }));
+  const card = within(await screen.findByRole('region', { name: 'Draft entry' }));
+  expect(card.getByText('Ram Kumar (not in your parties yet)')).toBeTruthy();
+  expect(card.getByText('Cement, 2 bag at ₹400.00')).toBeTruthy();
+  expect(card.getByText('Marble (not in your products yet), 5 at ₹90.00')).toBeTruthy();
+  expect(window.UserAPI.assistant.ask).toHaveBeenLastCalledWith({
+    messages: [{ role: 'user', content: 'Who owes me the most?' }, { role: 'assistant', content: '{"intent":"owed"}' }, { role: 'user', content: 'Sold to Ram Kumar' }],
+  });
+});
+
 test('a failed download says why and can continue', async () => {
-  model = { ...MISSING, receivedBytes: 258663200, error: 'The download failed.' };
+  model = { ...MISSING, receivedBytes: 1590430368, error: 'The download failed.' };
   open('/assistant');
   expect((await screen.findByRole('alert')).textContent).toBe('The download failed.');
   expect(screen.getByRole('button', { name: 'Continue download (1.00 GB left)' })).toBeTruthy();
@@ -79,7 +98,7 @@ test('a computer that cannot run the engine is offered another server', async ()
 test('with another server the page says where the data goes', async () => {
   settings = { ...settings, aiProvider: 'server', aiUrl: 'https://ai.example.com/v1', aiModel: 'big' };
   open('/assistant');
-  expect(await screen.findByText('Your questions and the ledger entries needed to answer them are sent to big at ai.example.com.')).toBeTruthy();
+  expect(await screen.findByText('Your questions, with the names you type, are sent to big at ai.example.com. Your ledger is not.')).toBeTruthy();
   expect(window.UserAPI.model.status).not.toHaveBeenCalled();
 });
 
@@ -103,7 +122,7 @@ test('removing the model is confirmed and cannot be interrupted', async () => {
   await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Removing…' }).disabled).toBe(true));
   expect(dialog.getAttribute('closedby')).toBe('none');
   finish();
-  expect(await screen.findByRole('button', { name: 'Download the assistant (1.26 GB)' })).toBeTruthy();
+  expect(await screen.findByRole('button', { name: 'Download the assistant (2.59 GB)' })).toBeTruthy();
   expect(screen.queryByRole('dialog')).toBeNull();
 });
 
