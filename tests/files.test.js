@@ -10,7 +10,7 @@ vi.mock('electron', () => ({ app: {}, dialog: {}, safeStorage: {} }));
 
 let directory;
 beforeAll(() => {
-  directory = mkdtempSync(path.join(tmpdir(), 'vyapar-files-'));
+  directory = mkdtempSync(path.join(tmpdir(), 'vanikkosh-files-'));
 });
 afterAll(() => rmSync(directory, { recursive: true }));
 
@@ -79,7 +79,7 @@ test.each([
   } else {
     writeFileSync(file, 'not a database');
   }
-  expect(() => stageBackup(file, `${file}.staged`, {})).toThrow('not a working Vyapar Master backup');
+  expect(() => stageBackup(file, `${file}.staged`, {})).toThrow('not a working VanikKosh backup');
   expect(existsSync(`${file}.staged`)).toBe(false);
 });
 

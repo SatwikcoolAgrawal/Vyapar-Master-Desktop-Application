@@ -18,7 +18,7 @@ let ledger;
 const at = (name) => path.join(directory, name);
 
 beforeAll(() => {
-  directory = mkdtempSync(path.join(tmpdir(), 'vyapar-backup-'));
+  directory = mkdtempSync(path.join(tmpdir(), 'vanikkosh-backup-'));
   ledger = openLedger(at('live.sqlite3'));
   ledger.saveParty({ name: 'Ram Secretname', phone: '', address: '', gstin: '', state: '' });
   // Saved twice, so an older key value is left in the file's free space.

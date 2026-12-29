@@ -2,13 +2,16 @@
 
 [README](../README.md)
 
-The ledger is one SQLite file, `vyapar.sqlite3`, on your computer:
+The ledger is one SQLite file, `vanikkosh.sqlite3`, on your computer:
 
 | System | Folder |
 | --- | --- |
-| macOS | `~/Library/Application Support/vyapar-master` |
-| Windows | `%APPDATA%\vyapar-master` |
-| Linux | `~/.config/vyapar-master` |
+| macOS | `~/Library/Application Support/vanikkosh` |
+| Windows | `%APPDATA%\vanikkosh` |
+| Windows, from the Microsoft Store | `%USERPROFILE%\vanikkosh` |
+| Linux | `~/.config/vanikkosh` |
+
+The app was called Vyapar Master up to version 1.2.0. The first start of VanikKosh moves the ledger from the old `vyapar-master` folder to the new one.
 
 Open **Backup and files** to keep your data safe or use it in other apps. The app sends none of these files anywhere.
 
@@ -19,6 +22,6 @@ Open **Backup and files** to keep your data safe or use it in other apps. The ap
 
 Before a file without a password goes into a folder that a cloud service copies, such as iCloud Drive or OneDrive, the app asks you. It cannot know every such service.
 
-**Restore from backup** replaces the current ledger and restarts the app. The ledger you had is first saved in the folder above, as `vyapar.sqlite3.before-restore-<time>.sqlite3`.
+**Restore from backup** replaces the current ledger and restarts the app. The ledger you had is first saved in the folder above, as `vanikkosh.sqlite3.before-restore-<time>.sqlite3`.
 
 A restore keeps the WhatsApp, AI and update settings of this computer and ignores those in the backup. On a new computer, enter them again.

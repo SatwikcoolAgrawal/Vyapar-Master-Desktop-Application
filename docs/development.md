@@ -16,7 +16,9 @@ npm start        # build the pages, then run the app
 npm run package  # installer for your system, in dist/
 ```
 
-Development runs use a separate `vyapar-master-dev` data folder, so they never open your real ledger.
+The app was called Vyapar Master up to version 1.2.0. `nsis.guid` and the `deb` options in `package.json` let the installers replace that version, and `electron/oldName.js` moves its ledger. Do not remove them.
+
+Development runs use a separate `vanikkosh-dev` data folder, so they never open your real ledger.
 
 To change the database, edit `models/schema.js`, run `npm run db:generate`, and commit the new files in `models/migrations`. The app applies them when it starts.
 
@@ -50,6 +52,8 @@ If a run fails for a temporary reason, use **Re-run failed jobs** in GitHub Acti
 A version such as `1.2.0-beta.1` becomes a pre-release.
 
 To try the installers before a release, untick **Publish the release** before you run the Release workflow. The installers are kept with that run for 7 days.
+
+To publish in the Microsoft Store, see [store.md](store.md).
 
 ### Signing
 

@@ -49,7 +49,7 @@ const entry = {
 };
 
 const accountsView = (values) => ({
-  basis: 'Made only from the bills and payments in Vyapar Master.',
+  basis: 'Made only from the bills and payments in VanikKosh.',
   summary: { salePaise: 11800, saleCount: 1, purchasePaise: 0, purchaseCount: 0, receivedPaise: 0, paidPaise: 0, receivablePaise: 11800, payablePaise: 0 },
   parts: [{ name: 'Sales register', columns: [{ title: 'Date', type: 'date' }, { title: 'Customer' }, { title: 'Total', type: 'money' }], rows: [['2026-04-02', 'Ram <b>', 11800], { cells: ['', 'Total', 11800], bold: true }], count: 60 }],
   gstReturn: null,
@@ -129,7 +129,7 @@ const emptyApi = () => ({
   whatsapp: { status: vi.fn(async () => ({ configured: true, status: 'WORKING', message: '' })), preview: vi.fn(async () => preview), send: vi.fn(async () => ({})), isLinked: vi.fn(async () => false) },
   assistant: { ask: vi.fn() },
   updates: { status: vi.fn(async () => ({ state: 'none' })), install: vi.fn(async () => {}), openPage: vi.fn(async () => {}) },
-  app: { info: vi.fn(async () => ({ name: 'vyapar-master', version: '1.0.1' })) },
+  app: { info: vi.fn(async () => ({ name: 'vanikkosh', version: '1.0.1' })), report: vi.fn(async () => {}) },
 });
 
 const preview = {
@@ -604,6 +604,20 @@ test('the update check can be turned off in Settings', async () => {
   fireEvent.click(box);
   await waitFor(() => expect(box.checked).toBe(false));
   expect(window.UserAPI.settings.save).toHaveBeenCalledWith({ updateCheck: 'off' });
+});
+
+test('a copy from the Microsoft Store leaves updates to the Store', async () => {
+  window.UserAPI.updates.status.mockResolvedValue({ state: 'store' });
+  open('/settings');
+  expect(await screen.findByText('The Microsoft Store keeps this app up to date.')).toBeTruthy();
+  expect(screen.queryByRole('checkbox', { name: 'Check for new versions' })).toBeNull();
+  expect(screen.queryByRole('region', { name: 'Update' })).toBeNull();
+});
+
+test('a problem or a wrong answer can be reported from Help', async () => {
+  open('/help');
+  fireEvent.click(await screen.findByRole('button', { name: 'Report a problem' }));
+  expect(window.UserAPI.app.report).toHaveBeenCalledTimes(1);
 });
 
 test('a bill design is changed by hand or by the assistant, shown at once, and saved only on request', async () => {

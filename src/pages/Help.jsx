@@ -1,4 +1,4 @@
-import { Card, LinkButton, Loadable, PageHeader } from '../components/ui';
+import { Button, Card, LinkButton, Loadable, PageHeader } from '../components/ui';
 import { TOPICS } from '../../models/help.mjs';
 import { useApi } from '../lib/useApi';
 
@@ -46,12 +46,16 @@ export default function Help() {
         <Card title="Where your data is kept">
           <div className="space-y-2 text-sm text-ink-soft">
             <p>Your ledger is a file on this computer. There is no online account, so nobody else can see it.</p>
-            <p>Your data leaves this computer only when you open a customer's chat to send on WhatsApp, or when you choose another server for the assistant in Settings. The app also asks GitHub for new versions, and sends nothing about you.</p>
+            <p>Your data leaves this computer only when you open a customer's chat to send on WhatsApp, or when you choose another server for the assistant in Settings. The app also asks GitHub for new versions, and sends nothing about you. A copy from the Microsoft Store leaves that to the Store.</p>
             <p>If this computer breaks, only a backup can bring your ledger back. Make one on the Backup and files page and keep it on a pen drive or another computer.</p>
           </div>
         </Card>
         <Card title="About this app">
-          <Loadable request={request}>{({ version }) => <p className="text-sm tabular-nums">Vyapar Master {version}</p>}</Loadable>
+          <Loadable request={request}>{({ version }) => <p className="text-sm tabular-nums">VanikKosh {version}</p>}</Loadable>
+          <p className="mb-3 mt-2 text-sm text-ink-soft">Tell us about a problem, or about a wrong or rude answer from the assistant. The page is public, so leave out customer names and amounts.</p>
+          <Button variant="secondary" onClick={() => window.UserAPI.app.report()}>
+            Report a problem
+          </Button>
         </Card>
       </div>
     </>

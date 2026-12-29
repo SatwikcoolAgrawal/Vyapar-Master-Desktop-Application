@@ -27,6 +27,8 @@ async function install() {
 }
 
 export default async function sign({ path: file }) {
+  // Microsoft signs the Store package itself.
+  if (file.endsWith('.appx')) return;
   const missing = SECRETS.filter((name) => !process.env[name]);
   if (missing.length === SECRETS.length) return;
   if (missing.length) throw new Error(`Windows signing also needs ${missing.join(', ')}`);

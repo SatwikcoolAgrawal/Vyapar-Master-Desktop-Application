@@ -1,4 +1,4 @@
-const REPOSITORY = 'SatwikcoolAgrawal/Vyapar-Master-Desktop-Application';
+const REPOSITORY = 'SatwikcoolAgrawal/VanikKosh';
 const RELEASE_PAGE = `https://github.com/${REPOSITORY}/releases/latest`;
 const LATEST_RELEASE = `https://api.github.com/repos/${REPOSITORY}/releases/latest`;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -21,8 +21,9 @@ async function latestVersion() {
 }
 
 // Without an updater the app only tells the user, because macOS does not let an unsigned app replace itself.
-function createUpdates({ version, config, updater, prepare, reopen, openExternal }) {
-  let current = { state: 'none' };
+function createUpdates({ version, config, fromStore = false, updater, prepare, reopen, openExternal }) {
+  // The Microsoft Store updates its own copy of the app, so that copy never looks for one.
+  let current = { state: fromStore ? 'store' : 'none' };
   let failure = null;
 
   if (updater) {

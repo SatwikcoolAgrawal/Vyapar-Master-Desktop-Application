@@ -26,7 +26,7 @@ const partyNamed = (name) => ledger.listParties().find((party) => party.name ===
 const item = (product, quantity, rate = 0) => ({ product, quantity, rate });
 
 beforeEach(() => {
-  directory = mkdtempSync(path.join(tmpdir(), 'vyapar-'));
+  directory = mkdtempSync(path.join(tmpdir(), 'vanikkosh-'));
   ledger = openLedger(path.join(directory, 'test.sqlite3'));
   seed(ledger);
   before = everything();

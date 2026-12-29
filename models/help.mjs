@@ -104,7 +104,7 @@ export const TOPICS = {
   },
   updates: {
     title: 'Get the newest version',
-    steps: ['The app tells you when a new version is ready. Your ledger stays as it is.', 'To turn this on or off, open Settings and look for Updates.'],
+    steps: ['The app tells you when a new version is ready. Your ledger stays as it is.', 'To see how your copy is updated, open Settings and look for Updates.'],
     to: '/settings',
     action: 'Open Settings',
   },

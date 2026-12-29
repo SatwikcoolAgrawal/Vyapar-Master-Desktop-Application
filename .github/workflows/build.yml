@@ -79,7 +79,7 @@ jobs:
         env:
           SIGNED: ${{ secrets.CSC_LINK != '' }}
         run: |
-          for app in dist/mac-arm64/vyapar-master.app dist/mac/vyapar-master.app; do
+          for app in dist/mac-arm64/VanikKosh.app dist/mac/VanikKosh.app; do
             codesign --verify --deep --strict "$app"
             # Gatekeeper only accepts an app that is both signed and notarised.
             if [ "$SIGNED" = true ]; then spctl --assess --type execute --verbose "$app"; fi
@@ -94,6 +94,17 @@ jobs:
             dist/*.exe.blockmap
             dist/*.deb
             dist/latest*.yml
+          if-no-files-found: error
+          compression-level: 0
+          overwrite: true
+          retention-days: 7
+
+      # Kept apart from the installers, because this file only works through the Store.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: runner.os == 'Windows'
+        with:
+          name: microsoft-store
+          path: dist/*.appx
           if-no-files-found: error
           compression-level: 0
           overwrite: true

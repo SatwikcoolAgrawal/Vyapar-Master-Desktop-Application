@@ -16,7 +16,7 @@ const METHODS = {
   learning: ['remember', 'reject', 'forgetName', 'list', 'remove', 'forget'],
   model: ['status', 'download', 'cancel', 'remove'],
   updates: ['status', 'install', 'openPage'],
-  app: ['info'],
+  app: ['info', 'report'],
 };
 
 const call = (channel) => async (payload) => {

@@ -17,7 +17,7 @@ let web;
 let showInFolder;
 
 beforeEach(() => {
-  directory = mkdtempSync(path.join(tmpdir(), 'vyapar-'));
+  directory = mkdtempSync(path.join(tmpdir(), 'vanikkosh-'));
   ledger = openLedger(path.join(directory, 'test.sqlite3'));
   const party = ledger.saveParty({ name: 'Ram Traders', phone: '98765 43210', address: '' });
   const product = ledger.saveProduct({ name: 'Feruza', unit: 'kg', unitPricePaise: 10000 });

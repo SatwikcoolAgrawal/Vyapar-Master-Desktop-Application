@@ -62,7 +62,7 @@ const sendFile = (request, response) => {
 
 beforeEach(async () => {
   vi.spyOn(console, 'error').mockImplementation(() => {});
-  directory = mkdtempSync(path.join(tmpdir(), 'vyapar-model-'));
+  directory = mkdtempSync(path.join(tmpdir(), 'vanikkosh-model-'));
   models = path.join(directory, 'models');
   writeFileSync(path.join(directory, 'engine'), FAKE_ENGINE, { mode: 0o755 });
   requests = [];

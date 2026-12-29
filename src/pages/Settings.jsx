@@ -325,12 +325,20 @@ function TextSize({ settings }) {
 
 function UpdateSettings({ settings }) {
   const toast = useToast();
+  const { data: update } = useApi(() => window.UserAPI.updates.status());
   const [updateCheck, setUpdateCheck] = useState(settings.updateCheck);
   const change = useAction(async (value) => {
     const next = await window.UserAPI.settings.save({ updateCheck: value });
     setUpdateCheck(next.updateCheck);
   }, toast.error);
 
+  if (update?.state === 'store') {
+    return (
+      <Card title="Updates">
+        <p className="text-sm text-ink-soft">The Microsoft Store keeps this app up to date.</p>
+      </Card>
+    );
+  }
   return (
     <Card title="Updates">
       <label className="flex min-h-10 items-center gap-2 text-sm">

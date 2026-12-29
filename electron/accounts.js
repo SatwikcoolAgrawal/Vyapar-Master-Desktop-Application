@@ -5,7 +5,7 @@ const { askSavePath, writeSafely } = require('./savePath');
 const { writeXlsx } = require('./xlsx');
 
 const METHODS = { cash: 'Cash', upi: 'UPI', bank: 'Bank transfer', cheque: 'Cheque', other: 'Other' };
-const BASIS = 'Made only from the bills and payments in Vyapar Master. Expenses, stock, cash and loans are not in it, so it is not a balance sheet and shows no profit.';
+const BASIS = 'Made only from the bills and payments in VanikKosh. Expenses, stock, cash and loans are not in it, so it is not a balance sheet and shows no profit.';
 const ROWS_ON_SCREEN = 50;
 
 const text = (title, width) => ({ title, width });

@@ -29,7 +29,7 @@ const sends = () => requests.filter((request) => request.method === 'POST');
 const outgoing = (change) => ({ entryId: sale.id, kind: 'bill', text: 'Hello', attachBill: false, askReply: false, ...change });
 
 beforeEach(async () => {
-  directory = mkdtempSync(path.join(tmpdir(), 'vyapar-'));
+  directory = mkdtempSync(path.join(tmpdir(), 'vanikkosh-'));
   ledger = openLedger(path.join(directory, 'test.sqlite3'));
   const party = ledger.saveParty({ name: 'Ram Traders', phone: '098765-43210', address: '' });
   product = ledger.saveProduct({ name: 'Feruza', unit: 'kg', unitPricePaise: 10010 });
