@@ -1,108 +1,177 @@
 {
   "name": "vyapar-master",
-  "version": "1.0.1",
-  "description": "Desktop Application for Entry Management &amp; Whatapp API Integration",
+  "version": "1.1.0",
+  "description": "Desktop ledger for sales, purchases and payments, with WhatsApp reminders and a local AI assistant",
   "private": true,
-  "homepage": "./",
-  "main": "./public/electron.js",
-  "dependencies": {
-    "@testing-library/jest-dom": "^5.17.0",
-    "@testing-library/react": "^13.4.0",
-    "@testing-library/user-event": "^13.5.0",
-    "apexcharts": "^3.45.1",
-    "better-sqlite3": "^9.2.2",
-    "dotenv": "^16.3.1",
-    "localforage": "^1.10.0",
-    "match-sorter": "^6.3.1",
-    "react": "^18.2.0",
-    "react-apexcharts": "^1.4.1",
-    "react-dom": "^18.2.0",
-    "react-icons": "^4.12.0",
-    "react-router-dom": "^6.21.1",
-    "react-scripts": "5.0.1",
-    "sort-by": "^1.2.0",
-    "web-vitals": "^2.1.4"
+  "homepage": "https://github.com/SatwikcoolAgrawal/Vyapar-Master-Desktop-Application",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/SatwikcoolAgrawal/Vyapar-Master-Desktop-Application.git"
   },
+  "author": "Satwik Agrawal <83586546+SatwikcoolAgrawal@users.noreply.github.com>",
+  "license": "SEE LICENSE IN LICENSE",
+  "main": "electron/main.js",
   "scripts": {
-    "package": "npm run build && electron-builder",
-    "start": "react-scripts start",
-    "build": "react-scripts build",
-    "test": "react-scripts test",
-    "eject": "react-scripts eject",
-    "dev:watch": "concurrently -k \"cross-env BROWSER=none npm start\" \"wait-on http://localhost:3000 && electronmon .\"",
-    "electron": "concurrently -k \"cross-env BROWSER=none npm start\" \"wait-on http://localhost:3000 && electron .\"",
-    "postinstall": "electron-builder install-app-deps"
+    "dev": "concurrently -k \"vite\" \"wait-on tcp:127.0.0.1:5173 && electron . --dev\"",
+    "build": "vite build",
+    "start": "npm run build && electron .",
+    "test": "vitest run",
+    "check": "vitest run && vite build && drizzle-kit check && npm audit --audit-level=high",
+    "db:generate": "drizzle-kit generate",
+    "engine": "node scripts/fetch-engine.mjs",
+    "package": "npm run build && electron-builder --publish never",
+    "smoke": "node scripts/smoke.mjs"
   },
-  "eslintConfig": {
-    "extends": [
-      "react-app",
-      "react-app/jest"
-    ]
-  },
-  "browserslist": {
-    "production": [
-      "last 1 electron version"
-    ],
-    "development": [
-      "last 1 electron version"
-    ]
-  },
-  "keywords": [
-    "Electron",
-    "React",
-    "Entry Management"
+  "browserslist": [
+    "last 1 electron version"
   ],
-  "author": "team Enginiggers",
-  "license": "SEE LICENSE IN ./LICENSE",
-  "devDependencies": {
-    "@babel/core": "^7.23.7",
-    "@babel/preset-react": "^7.23.3",
-    "autoprefixer": "^10.4.16",
-    "babel-loader": "^9.1.3",
-    "concurrently": "^8.2.2",
-    "cross-env": "^7.0.3",
-    "electron": "^28.1.1",
-    "electron-builder": "^24.9.1",
-    "electronmon": "^2.0.2",
-    "postcss": "^8.4.32",
-    "tailwindcss": "^3.4.0",
-    "wait-on": "^7.2.0"
-  },
   "build": {
     "appId": "com.enginiggers.vyaparMaster",
     "productName": "vyapar-master",
-    "copyright": "Copyright © 2024 ${author}",
     "files": [
       "build/**/*",
-      "node_modules/**/*",
+      "!build/THIRD-PARTY-NOTICES.txt",
+      "electron/**/*",
       "models/**/*",
-      "!models/*.db"
+      "package.json",
+      "!node_modules/better-sqlite3/{deps,src}/**",
+      "!node_modules/better-sqlite3/binding.gyp",
+      "!node_modules/{drizzle-orm,zod}/**/*.{js,ts,cts,mts,map}",
+      "!node_modules/zod/src/**"
     ],
+    "artifactName": "${productName}-${version}-${os}-${arch}.${ext}",
     "directories": {
       "buildResources": "public",
       "output": "dist"
     },
+    "publish": {
+      "provider": "github",
+      "owner": "SatwikcoolAgrawal",
+      "repo": "Vyapar-Master-Desktop-Application"
+    },
+    "detectUpdateChannel": false,
     "mac": {
       "target": "dmg",
-      "artifactName":"${productName}-setup-mac.${ext}",
-      "category":"public.app-category.finance",
-      "icon": "build/logo512x512.png"
-
+      "files": [
+        "package.json",
+        "!node_modules/better-sqlite3/prebuilds/!(darwin-${arch}).node"
+      ],
+      "category": "public.app-category.finance",
+      "entitlements": "scripts/entitlements.mac.plist",
+      "entitlementsInherit": "scripts/entitlements.mac.plist",
+      "icon": "public/logo512x512.png",
+      "artifactName": "${productName}-${version}-mac-${arch}.${ext}"
     },
     "win": {
-      "target": ["nsis"],
-      "icon": "build/logo512x512.png"
+      "target": [
+        "nsis"
+      ],
+      "files": [
+        "package.json",
+        "!node_modules/better-sqlite3/prebuilds/!(win32-${arch}).node"
+      ],
+      "icon": "public/logo512x512.png",
+      "signtoolOptions": {
+        "sign": "./scripts/sign-windows.mjs",
+        "signingHashAlgorithms": [
+          "sha256"
+        ]
+      }
     },
-    "nsis":{
-      "oneClick":false,
-      "uninstallDisplayName":"vyapar-master-uninstaller",
-      "artifactName":"${productName}-setup-win.${ext}",
-      "license":"../LICENSE",
-      "allowToChangeInstallationDirectory":true
+    "nsis": {
+      "oneClick": false,
+      "license": "LICENSE",
+      "allowToChangeInstallationDirectory": true
     },
     "linux": {
       "target": "deb",
-      "icon": "build/logo512x512.png"
+      "files": [
+        "package.json",
+        "!node_modules/better-sqlite3/prebuilds/!(linux-${arch}).node"
+      ],
+      "category": "Office",
+      "icon": "public/logo512x512.png"
+    },
+    "deb": {
+      "recommends": [
+        "libappindicator3-1",
+        "libssl3",
+        "libgomp1"
+      ]
+    },
+    "npmRebuild": false,
+    "beforePack": "./scripts/fetch-engine.mjs",
+    "extraResources": [
+      {
+        "from": "engine/${os}-${arch}",
+        "to": "engine"
+      },
+      "build/THIRD-PARTY-NOTICES.txt"
+    ],
+    "electronFuses": {
+      "runAsNode": false,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false,
+      "enableEmbeddedAsarIntegrityValidation": true,
+      "onlyLoadAppFromAsar": true,
+      "resetAdHocDarwinSignature": true
+    },
+    "electronLanguages": [
+      "en",
+      "en-GB",
+      "en-US"
+    ],
+    "compression": "maximum",
+    "dmg": {
+      "format": "UDBZ",
+      "writeUpdateInfo": false
+    }
+  },
+  "dependencies": {
+    "better-sqlite3": "^13.2.0",
+    "drizzle-orm": "^0.45.4",
+    "electron-updater": "^6.8.11",
+    "fflate": "^0.8.4",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@fontsource-variable/anek-latin": "^6.0.1",
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/jest-dom": "^8.0.0",
+    "@testing-library/react": "^16.3.3",
+    "@vitejs/plugin-react": "^6.4.0",
+    "apexcharts": "4.7.0",
+    "autoprefixer": "^10.7.1",
+    "concurrently": "^10.1.0",
+    "drizzle-kit": "^0.31.11",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "jsdom": "^31.3.0",
+    "postcss": "^8.5.35",
+    "react": "^19.3.1",
+    "react-apexcharts": "1.7.0",
+    "react-dom": "^19.3.1",
+    "react-icons": "^5.7.0",
+    "react-router-dom": "^7.18.8",
+    "tailwindcss": "^3.4.19",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2",
+    "wait-on": "^9.5.1"
+  },
+  "overrides": {
+    "tar": "^8.2.3",
+    "app-builder-lib": {
+      "semver": "^7.8.6",
+      "minimatch": "^11.0.28"
+    },
+    "electron-updater": {
+      "semver": "^7.8.6"
+    },
+    "@electron/universal": {
+      "minimatch": "^11.0.28"
+    },
+    "@esbuild-kit/core-utils": {
+      "esbuild": "^0.28.2"
     }
   }
 }

@@ -1,3 +1,212 @@
+@font-face {
+  font-family: 'Anek Latin Variable';
+  font-weight: 100 800;
+  font-display: block;
+  src: url('@fontsource-variable/anek-latin/files/anek-latin-latin-wght-normal.woff2') format('woff2-variations');
+  unicode-range: U+0-FF, U+131, U+152-153, U+2BB-2BC, U+2C6, U+2DA, U+2DC, U+2000-206F, U+2122, U+2212, U+2215;
+}
+
+/* The rupee sign is not in the font's latin file. */
+@font-face {
+  font-family: 'Anek Latin Variable';
+  font-weight: 100 800;
+  font-display: block;
+  src: url('@fontsource-variable/anek-latin/files/anek-latin-latin-ext-wght-normal.woff2') format('woff2-variations');
+  unicode-range: U+100-130, U+132-151, U+154-2BA, U+1E00-1EFF, U+20B9;
+}
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+@layer base {
+  :root {
+    --titlebar-height: env(titlebar-area-height, 40px);
+    --gutter: 1.5rem;
+    --color-in: theme('colors.in.DEFAULT');
+    --color-out: theme('colors.out.DEFAULT');
+    --color-rule: theme('colors.rule.DEFAULT');
+    --color-ink-soft: theme('colors.ink.soft');
+  }
+
+  @media (min-width: 1024px) {
+    :root {
+      --gutter: 2.25rem;
+    }
+  }
+
+  body {
+    @apply bg-cover-deep text-ink antialiased;
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  /* Marigold alone is too light to see on paper, so an ink line goes inside it. */
+  :focus-visible {
+    outline: 2px solid theme('colors.ink.DEFAULT');
+    outline-offset: 1px;
+    box-shadow: 0 0 0 6px theme('colors.thread');
+  }
+
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    @apply rounded-full border-2 border-solid border-paper bg-rule-strong/60;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    * {
+      animation: none !important;
+      transition: none !important;
+    }
+  }
+}
+
+@layer components {
+  .titlebar {
+    height: var(--titlebar-height);
+    padding-left: env(titlebar-area-x, 0px);
+    padding-right: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw));
+    user-select: none;
+    -webkit-app-region: drag;
+  }
+
+  .on-cover :focus-visible {
+    outline: 2px solid theme('colors.thread');
+    outline-offset: -2px;
+    box-shadow: none;
+  }
+
+  /* Date inputs are otherwise two pixels taller than the rest of their row. */
+  .control:not(textarea) {
+    height: 2.5rem;
+  }
+
+  .control:focus-visible {
+    outline: none;
+    border-color: theme('colors.ink.DEFAULT');
+    box-shadow: 0 0 0 3px theme('colors.thread');
+  }
+
+  /* Two equal columns when there is room for both, counted from the space on the page and not the window. */
+  .halves {
+    display: grid;
+    align-items: start;
+    gap: 1rem 2.5rem;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, max(22rem, (100% - 2.5rem) / 2)), 1fr));
+  }
+
+  .halves > * {
+    min-width: 0;
+  }
+
+  .spread {
+    container-type: inline-size;
+    margin: 1.5rem calc(var(--gutter) * -1) 0;
+  }
+
+  .spread-pages {
+    display: grid;
+    grid-template: 'get' 'spine' 'give' / minmax(0, 1fr);
+  }
+
+  .spread-get {
+    grid-area: get;
+    padding: 1.5rem var(--gutter);
+  }
+
+  .spread-give {
+    grid-area: give;
+    padding: 1.5rem var(--gutter) 0;
+  }
+
+  .spread-figure {
+    font-size: clamp(2rem, 4.2cqi, 3.5rem);
+    line-height: 1.1;
+  }
+
+  .spread-spine {
+    grid-area: spine;
+    display: flex;
+    align-items: center;
+    gap: 1.25rem;
+    padding: 0.75rem var(--gutter);
+    text-align: center;
+  }
+
+  .spread-stitch {
+    flex: 1;
+    height: 3px;
+  }
+
+  @container (min-width: 46rem) {
+    .spread-pages {
+      grid-template: 'get spine give' 1fr / minmax(0, 1fr) 11rem minmax(0, 1fr);
+    }
+
+    .spread-get {
+      padding: 1.75rem 0 2rem var(--gutter);
+    }
+
+    .spread-give {
+      padding: 1.75rem var(--gutter) 2rem 0;
+    }
+
+    .spread-get :is(li, h2, p) {
+      padding-right: 1.25rem;
+    }
+
+    .spread-give :is(li, h2, p) {
+      padding-left: 1.25rem;
+    }
+
+    .spread-spine {
+      flex-direction: column;
+      gap: 0.875rem;
+      padding: 0 0.5rem;
+      border-inline: 1px solid theme('colors.rule.DEFAULT');
+    }
+
+    .spread-stitch {
+      width: 3px;
+      flex-basis: 2rem;
+      min-height: 2rem;
+      height: 0;
+    }
+
+    .spread-opening .spread-get {
+      animation: open-page 600ms cubic-bezier(0.2, 0.7, 0.2, 1);
+      --folded: inset(0 0 0 100%);
+    }
+
+    .spread-opening .spread-give {
+      animation: open-page 600ms cubic-bezier(0.2, 0.7, 0.2, 1);
+      --folded: inset(0 100% 0 0);
+    }
+  }
+
+  @keyframes open-page {
+    from {
+      clip-path: var(--folded);
+    }
+    to {
+      clip-path: inset(0);
+    }
+  }
+}
+
+/* Outside the layers because Tailwind drops layered classes that it does not find in src. */
+.apexcharts-canvas .apexcharts-tooltip.apexcharts-theme-light {
+  @apply rounded border border-ink bg-paper shadow-none;
+}
+
+.apexcharts-canvas .apexcharts-tooltip.apexcharts-theme-light .apexcharts-tooltip-title {
+  @apply border-rule bg-wash;
+}

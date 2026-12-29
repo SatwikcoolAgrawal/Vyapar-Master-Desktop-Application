@@ -1,80 +1,117 @@
-import React, { useState ,memo} from 'react'
-import './sidebar.css'
+import { useEffect, useState } from 'react';
+import {
+  LuBookOpenText,
+  LuBot,
+  LuBuilding2,
+  LuChartColumn,
+  LuCircleHelp,
+  LuFilePlus2,
+  LuHardDriveDownload,
+  LuHouse,
+  LuPackage,
+  LuPalette,
+  LuPanelLeftClose,
+  LuPanelLeftOpen,
+  LuReceiptText,
+  LuSettings,
+  LuUsers,
+} from 'react-icons/lu';
 import { NavLink } from 'react-router-dom';
-import { BsClipboardData, } from "react-icons/bs";
-import { IoSettingsOutline } from "react-icons/io5";
-import { LiaClipboardListSolid } from "react-icons/lia";
-import { FaRegUser } from "react-icons/fa";
-import { IoIosArrowDropleftCircle } from "react-icons/io";
-import { IoMdAnalytics } from "react-icons/io";
-import { FaSearch } from "react-icons/fa";
-import LogoIcon from '../../assets/logo.svg'
+import LogoIcon from '../../assets/logo.svg';
+import { useApi } from '../../lib/useApi';
+import { shortcutLabel } from '../useShortcut';
 
-function Sidebar() {
-    const [open, setOpen] = useState(false);
+const SECTIONS = [
+  [
+    { to: '/dashboard', label: 'Home', Icon: LuHouse },
+    { to: '/form', label: 'New bill', Icon: LuFilePlus2, end: true, shortcut: 'n' },
+    { to: '/history', label: 'Bills', Icon: LuReceiptText },
+    { to: '/parties', label: 'Parties', Icon: LuUsers },
+    { to: '/products', label: 'Products', Icon: LuPackage },
+    { to: '/analytics', label: 'Reports', Icon: LuChartColumn },
+    { to: '/accounts', label: 'Accounts', Icon: LuBookOpenText },
+    { to: '/assistant', label: 'Assistant', Icon: LuBot },
+  ],
+  [
+    { to: '/user', label: 'Business details', Icon: LuBuilding2 },
+    { to: '/bill-design', label: 'Bill design', Icon: LuPalette },
+    { to: '/files', label: 'Backup and files', Icon: LuHardDriveDownload },
+    { to: '/settings', label: 'Settings', Icon: LuSettings },
+    { to: '/help', label: 'Help', Icon: LuCircleHelp },
+  ],
+];
 
-  const Menus = [
-    { title: "Dashboard", src: BsClipboardData },
-    { title: "Form", src: LiaClipboardListSolid },
-    { title: "History", src: FaSearch },
-    { title: "Analytics", src: IoMdAnalytics },
-    { title: "User", src: FaRegUser, gap: true },
-    { title: "Settings", src: IoSettingsOutline },
-  ];
+// The rows get lower in a short window, so that Settings and Help stay in view.
+const ITEM = 'flex min-h-[clamp(1.5rem,5vh,2.25rem)] w-full items-center gap-3 rounded-r border-l-[3px] px-3 text-sm';
+
+const linkClass = ({ isActive }) =>
+  `${ITEM} ${isActive ? 'border-thread bg-cover-deep font-semibold text-paper' : 'border-transparent text-cover-text hover:bg-cover-deep'}`;
+
+function SidebarLink({ to, label, Icon, end, shortcut, open }) {
   return (
-   
-      <div
-        className={`sidebarContainer ${
-          open ? "min-w-60" : "min-w-20"
-        } p-5 pt-8 `}
-        
+    <li>
+      <NavLink
+        to={to}
+        end={end}
+        title={open ? undefined : label}
+        aria-keyshortcuts={shortcut && `Control+${shortcut.toUpperCase()} Meta+${shortcut.toUpperCase()}`}
+        className={linkClass}
       >
-        <button
-          className={`absolute cursor-pointer -right-3 top-10  bg-white duration-500
-           rounded-full  ${!open && "rotate-180"}` }
-          onClick={() => setOpen(!open) } alt="navbutton"
-        ><IoIosArrowDropleftCircle size="24" className='text-teal-400'/></button>
-        <div className="flex gap-x-4 items-center  duration-200">
-          {
-            open ? 
-            (<>
-            <img className="ml-3" src={LogoIcon}  width={50} alt='Vyapar Master' />
-            <h1
-              className={`text-teal-100 origin-left font-medium text-xl duration-200 ${
-                !open && "scale-0"}`}
-            >
-              <div className='text-sm font-bold'>Hello,</div>
-              <div className='font-light text-2xl'>Satwik</div>
-            </h1></>):
-            (<img src={LogoIcon}  minwidth={45} alt='Vyapar Master' />)
-          }
-          
-        </div>
-        <ul className="mt-6 h-3/4 overflow-auto sidebarMenu">
-          {Menus.map((Menu, index) => (
-            <NavLink to={`/${Menu.title.toLowerCase()}`}    key={index} className={({ isActive, isPending }) => isActive ? "itemActive" : ""}>
-            <li
-            
-              className={`flex  rounded-md p-2 cursor-pointer text-gray-300 text-sm items-center gap-x-4 
-              ${Menu.gap ? "mt-9" : "mt-2"} ${
-                index === 0 && "bg-light-white"
-              } `}
-            >
-                <div className={`flex items-center ${open && "pl-2"}`}>
-                  <Menu.src size="23"/>
-                  <div className={`ml-2 ${!open && "hidden"} origin-left text-base duration-200 ease-out`}>
-                    {Menu.title}
-                  </div>
-                </div>
-            </li>
-              </NavLink>
-          ))}
-        </ul>
-
-      </div>
-     
-    
-  )
+        <Icon size={18} aria-hidden="true" className="shrink-0" />
+        <span className={open ? 'truncate' : 'sr-only'}>{label}</span>
+        {open && shortcut && (
+          <kbd aria-hidden="true" className="ml-auto font-sans text-xs font-normal">
+            {shortcutLabel(shortcut)}
+          </kbd>
+        )}
+      </NavLink>
+    </li>
+  );
 }
 
-export default memo(Sidebar);
+export default function Sidebar() {
+  const [open, setOpen] = useState(true);
+  const { data: settings, reload } = useApi(() => window.UserAPI.settings.get());
+  const toggleLabel = open ? 'Make the menu small' : 'Show the menu names';
+  const ToggleIcon = open ? LuPanelLeftClose : LuPanelLeftOpen;
+
+  useEffect(() => {
+    window.addEventListener('business-profile-saved', reload);
+    return () => window.removeEventListener('business-profile-saved', reload);
+  }, [reload]);
+
+  return (
+    <aside className={`on-cover flex shrink-0 flex-col bg-cover transition-[width] ${open ? 'w-56' : 'w-16'}`}>
+      <div className={`flex shrink-0 items-center gap-3 pb-5 pt-3 ${open ? 'px-5' : 'px-3'}`}>
+        <img src={LogoIcon} alt="" className="h-10 w-10 shrink-0" />
+        {open && settings?.businessName && (
+          <p title={settings.businessName} className="line-clamp-2 min-w-0 break-words text-base font-semibold leading-5 text-paper">
+            {settings.businessName}
+          </p>
+        )}
+      </div>
+      <nav aria-label="Main" className="min-h-0 flex-1 overflow-y-auto pr-2 [scrollbar-color:theme(colors.cover.text)_transparent] [scrollbar-width:thin]">
+        {SECTIONS.map((links) => (
+          <ul key={links[0].to} className="space-y-0.5 border-cover-line [&+&]:mt-4 [&+&]:border-t [&+&]:pt-4">
+            {links.map((link) => (
+              <SidebarLink key={link.to} {...link} open={open} />
+            ))}
+          </ul>
+        ))}
+      </nav>
+      <div className="shrink-0 py-3 pr-2">
+        <button
+          type="button"
+          aria-label={toggleLabel}
+          aria-expanded={open}
+          title={toggleLabel}
+          onClick={() => setOpen(!open)}
+          className={`${ITEM} border-transparent text-cover-text hover:bg-cover-deep`}
+        >
+          <ToggleIcon size={18} aria-hidden="true" className="shrink-0" />
+          {open && 'Smaller menu'}
+        </button>
+      </div>
+    </aside>
+  );
+}

@@ -1,0 +1,31 @@
+import { draft, owed, payments, purchases, sales, top } from './expected.mjs';
+
+// Wordings where a word for one side stands next to a word for the other. Written before the rules were changed, and not tuned on.
+export default [
+  { ask: 'How much did our store sell last month?', expect: sales({ period: 'last_month' }), says: ['56,208'] },
+  { ask: 'What did our shop purchase last month?', expect: purchases({ period: 'last_month' }), says: ['60,000'] },
+  { ask: 'Did my business buy anything from Krishna Steel this month?', expect: purchases({ party: 'Krishna Steel', period: 'this_month' }) },
+  { ask: 'Tell me what was sold to Ram Traders', expect: sales({ party: 'Ram Traders' }), says: ['46,000'] },
+  { ask: 'Mujhe dikhao kal kya becha', expect: sales({ period: 'yesterday' }), says: ['11,784'] },
+  { ask: 'Mujhe bata do pichle mahine kitna maal becha gaya', expect: sales({ period: 'last_month' }), says: ['56,208'] },
+  { ask: 'Hume batao November mein kitna kharida', expect: purchases({ period: { in: 'November' } }), says: ['60,000'] },
+  { ask: 'Mujhe Ramesh Kumar ko becha hua maal dikhao', expect: sales({ party: 'Ramesh Kumar' }) },
+  { ask: 'Mohan Lal ne mujhe kya kya becha hai', expect: purchases({ party: 'Mohan Lal' }), says: ['6,000'] },
+  { ask: 'Ram Traders ne humse kya kharida', expect: sales({ party: 'Ram Traders' }), says: ['46,000'] },
+  { ask: 'Kaun kaun mujhe paisa dega?', expect: owed('they_owe_me'), says: ['Suresh Patel'] },
+  { ask: 'Mujhe kin logon ko paisa dena hai?', expect: owed('i_owe_them'), says: ['Gupta Cement Agency'] },
+  { ask: 'Kis kis party ko mujhe paise dene hain?', expect: owed('i_owe_them'), says: ['Gupta Cement Agency'] },
+  { ask: 'Ram Traders ko mujhe kitne paise dene hai?', expect: [owed('they_owe_me', { party: 'Ram Traders' }), owed('i_owe_them', { party: 'Ram Traders' }), owed('both', { party: 'Ram Traders' })], says: ['16,000'] },
+  { ask: 'Who has not paid what they owe me?', expect: [owed('they_owe_me'), sales({ status: 'pending' })], says: ['Suresh Agarwal'] },
+  { ask: 'Which suppliers say I owe them money?', expect: owed('i_owe_them'), says: ['Sita Stores'] },
+  { ask: 'Does my shop owe Sita Stores anything?', expect: owed('i_owe_them', { party: 'Sita Stores' }), says: ['29,700'] },
+  { ask: 'Do people owe my shop more than I have to pay?', expect: owed('both'), says: ['96,494', '80,700'] },
+  { ask: 'Mujhe ek draft bana do, Mohan Lal ko 5 tiles becha', expect: draft('sale', 'Mohan Lal', [['tiles', 5]]) },
+  { ask: 'Mujhe entry bana ke do: Krishna Steel se 10 rods kharide 75 mein', expect: draft('purchase', 'Krishna Steel', [['rods', 10, 75]]) },
+  { ask: 'Krishna Steel sold 10 rods to me at 75', expect: draft('purchase', 'Krishna Steel', [['rods', 10, 75]]) },
+  { ask: 'Ram Traders bought 5 cement from me', expect: draft('sale', 'Ram Traders', [['cement', 5]]) },
+  { ask: 'Who sells the most to me?', expect: top('purchase', 'party'), says: ['Gupta Cement Agency'] },
+  { ask: 'Which product does Mohan Lal take the most from me?', expect: top('sale', 'product', { party: 'Mohan Lal' }) },
+  { ask: 'Sita Stores se sabse zyada kya kharidte hain?', expect: top('purchase', 'product', { party: 'Sita Stores' }) },
+  { ask: 'How much did Ram Traders pay my shop in total?', expect: payments('received', { party: 'Ram Traders' }), says: ['30,000'] },
+];

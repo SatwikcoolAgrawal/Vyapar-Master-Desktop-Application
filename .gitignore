@@ -1,5 +1,7 @@
 # database
 /models/database.*
+*.sqlite3
+*.sqlite3-*
 
 # Logs
 logs
@@ -131,3 +133,6 @@ dist
 .yarn/build-state.yml
 .yarn/install-state.gz
 .pnp.*
+
+# Assistant engine from scripts/fetch-engine.mjs
+/engine/
