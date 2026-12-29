@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { ModelDownload, formatSize, useModel } from '../components/BuiltinModel';
 import { Button, Card, EmptyState, Field, FormError, LinkButton, Loadable, PageHeader, TypeLabel } from '../components/ui';
 import { useAction } from '../components/useAction';
-import { formatDate, formatMoney, lineTotalPaise } from '../lib/format';
+import { formatDate, formatMoney, formatQuantity } from '../lib/format';
 import { useApi } from '../lib/useApi';
 
 const EXAMPLES = ['Who owes me the most?', 'Which bills are overdue?', 'What did I sell this month?', 'Draft a sale of 10 kg to a customer'];
@@ -12,30 +12,30 @@ const EXAMPLES = ['Who owes me the most?', 'Which bills are overdue?', 'What did
 const MAX_MESSAGES = 29;
 const MAX_LENGTH = 4000;
 
-const toRequest = (messages) => messages.slice(-MAX_MESSAGES).map(({ role, content }) => ({ role, content: content.slice(0, MAX_LENGTH) }));
+// The model gets back the request it made, not the answer, so ledger data never reaches it.
+const toRequest = (messages) => messages.slice(-MAX_MESSAGES).map(({ role, content, request }) => ({ role, content: (request ?? content).slice(0, MAX_LENGTH) }));
 
 function serverNotice({ aiUrl, aiModel }) {
   const { hostname, host } = new URL(aiUrl);
   const isLocal = /^(localhost|127\.\d+\.\d+\.\d+|\[::1\])$/.test(hostname);
   // Ollama passes "-cloud" models on to its own servers even though the address is local.
-  if (isLocal && /[:-]cloud$/.test(aiModel)) return `${aiModel} is a cloud model, so your questions and the ledger entries needed to answer them leave this computer.`;
-  if (isLocal) return `Your questions and ledger data go only to ${aiModel} on this computer.`;
-  return `Your questions and the ledger entries needed to answer them are sent to ${aiModel} at ${host}.`;
+  if (isLocal && /[:-]cloud$/.test(aiModel)) return `${aiModel} is a cloud model, so your questions leave this computer. Your ledger does not.`;
+  if (isLocal) return `Your questions go only to ${aiModel} on this computer.`;
+  return `Your questions, with the names you type, are sent to ${aiModel} at ${host}. Your ledger is not.`;
 }
 
 function DraftCard({ draft }) {
   const navigate = useNavigate();
-  const total = lineTotalPaise(draft.quantity, draft.unitPricePaise) + draft.loadingChargePaise;
   const rows = [
     ['Type', <TypeLabel key="type" type={draft.type} />],
     ['Party', draft.partyId ? draft.partyName : `${draft.partyName} (not in your parties yet)`],
-    ['Product', draft.productId ? draft.productName : `${draft.productName} (not in your products yet)`],
-    ['Quantity', [draft.quantity.toLocaleString('en-IN', { maximumFractionDigits: 3 }), draft.unit].filter(Boolean).join(' ')],
-    ['Rate', formatMoney(draft.unitPricePaise)],
-    ['Loading', formatMoney(draft.loadingChargePaise)],
-    ['Total', formatMoney(total)],
+    ...draft.items.map(({ productId, productName, quantity, unit = '', unitPricePaise }, index) => [
+      draft.items.length > 1 ? `Product ${index + 1}` : 'Product',
+      `${productName}${productId ? '' : ' (not in your products yet)'}, ${formatQuantity(quantity, unit).trim()} at ${formatMoney(unitPricePaise)}`,
+    ]),
+    ['Loading', draft.loadingChargePaise > 0 && formatMoney(draft.loadingChargePaise)],
     ['Order date', formatDate(draft.orderDate)],
-    ['Due date', formatDate(draft.dueDate)],
+    ['Due date', draft.dueDate && formatDate(draft.dueDate)],
     ['Delivery', draft.deliveryLocation],
     ['Notes', draft.notes],
   ].filter(([, value]) => value);
@@ -59,9 +59,8 @@ function DraftCard({ draft }) {
 function LedgerFacts({ facts }) {
   return (
     <section aria-label="From your ledger" className="mt-3 border-l-[3px] border-thread pl-3 text-sm">
-      <h3 className="text-xs font-semibold text-ink-soft">From your ledger</h3>
       {facts.map(({ title, rows }, index) => (
-        <div key={index} className="mt-2">
+        <div key={index} className="mt-2 first:mt-0">
           <p className="break-words font-medium">{title}</p>
           <dl className="mt-1 grid max-w-md grid-cols-[1fr_auto] gap-x-6 gap-y-1">
             {rows.map(([label, value], row) => (
@@ -97,8 +96,8 @@ function Chat() {
   const end = useRef(null);
 
   const answer = useAction(async (history) => {
-    const { reply, draft, facts } = await window.UserAPI.assistant.ask({ messages: toRequest(history) });
-    setMessages([...history, { role: 'assistant', content: reply, draft, facts }]);
+    const { reply, draft, facts, request } = await window.UserAPI.assistant.ask({ messages: toRequest(history) });
+    setMessages([...history, { role: 'assistant', content: reply, draft, facts, request }]);
   });
 
   const send = (text) => {
@@ -134,7 +133,7 @@ function Chat() {
         </ul>
         {answer.busy && (
           <p role="status" className="mt-4 text-sm text-ink-faint">
-            Working on it… This can take a few minutes on an older computer.
+            Working on it… The first answer can take a few minutes on an older computer.
           </p>
         )}
         {answer.error && (
@@ -159,7 +158,7 @@ function Chat() {
           Ask
         </Button>
       </form>
-      <p className="mt-2 text-xs text-ink-faint">The assistant can misread a question. The figures under “From your ledger” come straight from your entries.</p>
+      <p className="mt-2 text-xs text-ink-faint">The figures come straight from your entries, but the assistant can misread a question. Check that the answer is about what you asked.</p>
     </Card>
   );
 }

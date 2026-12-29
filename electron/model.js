@@ -5,11 +5,11 @@ const path = require('path');
 const { promisify } = require('util');
 
 const MODEL = {
-  name: 'LFM3 1.7B',
-  file: 'LFM3-1.7B-Q5_K_M.gguf',
-  url: 'https://huggingface.co/LiquidAI/LFM3-1.7B-GGUF/resolve/cd0c74c575b5c416f3011b5b4c298077f26ca8c2/LFM3-1.7B-Q5_K_M.gguf',
-  size: 1258663200,
-  sha256: '41e51fb0be5f472d323055f2734d986d5a2429570973508fa6322f3f07f6d7f3',
+  name: 'Qwen3.5 4B',
+  file: 'Qwen3.5-4B-Q4_K_S.gguf',
+  url: 'https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/e87f176479d0855a907a41277aca2f8ee7a09523/Qwen3.5-4B-Q4_K_S.gguf',
+  size: 2590430368,
+  sha256: '27caeb0e4b999d92ce0a9fdbdd1a7ba5112908d9de125645883732274be2ea77',
 };
 
 const EXECUTABLE = process.platform === 'win32' ? 'llama-server.exe' : 'llama-server';
@@ -30,15 +30,14 @@ const engineEnv = (extra) => ({
   ...extra,
 });
 
-const engineArguments = (modelFile) => [
+const engineArguments = (modelFile, extra) => [
   ...['--model', modelFile],
   ...['--host', '127.0.0.1', '--port', '0'],
   ...['--ctx-size', '8192', '--parallel', '1', '--cache-ram', '0'],
-  // A short think made the answers clearly more accurate in our trial questions.
-  ...['--reasoning', 'on', '--reasoning-budget', '200', '--reasoning-budget-message', ' Now I call the right tool or answer.', '--sleep-idle-seconds', '300'],
-  // Small models repeat themselves or drift from the figures without these limits.
-  ...['--temp', '0', '--repeat-penalty', '1.05', '--predict', '1024'],
+  ...['--reasoning', 'off', '--sleep-idle-seconds', '300'],
+  ...['--temp', '0', '--predict', '1024'],
   ...['--offline', '--no-ui', '--no-slots'],
+  ...extra,
 ];
 
 async function hashFile(file, signal) {
@@ -58,7 +57,7 @@ function commandOf(pid) {
 
 const sizeOf = (file) => fs.statSync(file, { throwIfNoEntry: false })?.size ?? 0;
 
-function createModel({ directory, model = MODEL, engine = findEngine(), stallMs = 60000, startMs = 180000 }) {
+function createModel({ directory, model = MODEL, engine = findEngine(), stallMs = 60000, startMs = 180000, extraArguments = [] }) {
   const modelFile = path.join(directory, model.file);
   const partFile = `${modelFile}.part`;
   const pidFile = path.join(directory, 'engine.pid');
@@ -68,7 +67,7 @@ function createModel({ directory, model = MODEL, engine = findEngine(), stallMs 
   let server = null;
   let child = null;
 
-  // A crash or a forced quit leaves the engine running, and it holds over a gigabyte of memory.
+  // A crash or a forced quit leaves the engine running, and it holds gigabytes of memory.
   function stopLeftover() {
     if (!fs.existsSync(pidFile)) return;
     const pid = Number(fs.readFileSync(pidFile, 'utf8'));
@@ -78,7 +77,7 @@ function createModel({ directory, model = MODEL, engine = findEngine(), stallMs 
     fs.rmSync(pidFile, { force: true });
   }
 
-  // Running it once finds a missing system library before the user downloads a gigabyte.
+  // Running it once finds a missing system library before the user downloads gigabytes.
   function canRun() {
     supported ??= engine
       ? promisify(execFile)(engine, ['--version'], { timeout: 60000, windowsHide: true, env: engineEnv() }).then(
@@ -147,6 +146,8 @@ function createModel({ directory, model = MODEL, engine = findEngine(), stallMs 
     }
     signal.throwIfAborted();
     fs.renameSync(partFile, modelFile);
+    // Models of earlier versions of the app are of no use any more.
+    for (const file of fs.readdirSync(directory)) if (/\.gguf(\.part)?$/.test(file) && file !== model.file) fs.rmSync(path.join(directory, file), { force: true });
   }
 
   const describe = (error, { signal }) => {
@@ -201,7 +202,7 @@ function createModel({ directory, model = MODEL, engine = findEngine(), stallMs 
 
   function launch() {
     const key = randomBytes(32).toString('hex');
-    const started = spawn(engine, engineArguments(modelFile), { env: engineEnv({ LLAMA_API_KEY: key }), stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+    const started = spawn(engine, engineArguments(modelFile, extraArguments), { env: engineEnv({ LLAMA_API_KEY: key }), stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
     child = started;
     if (started.pid) fs.writeFileSync(pidFile, String(started.pid));
     // app.exit() during a restore skips the quit events, and the engine must not outlive the app.
