@@ -2,48 +2,66 @@ const fs = require('fs');
 const { dialog, nativeImage } = require('electron');
 const { z } = require('../models/validation');
 const { billTotals, canChargeGst } = require('../models/bill.mjs');
-const { COLUMNS, DEFAULT_DESIGN, MAX_FOOTER, MAX_TEXT, OPTIONS, SECTIONS, TEXT_IDS, unknownPlaceholders } = require('../models/design.mjs');
+const { COLUMNS, DEFAULT_DESIGN, MAX_FOOTER, MAX_LOGO_LENGTH, MAX_TEXT, OPTIONS, SECTIONS, TEXT_IDS, unknownPlaceholders } = require('../models/design.mjs');
 const { pdfOf, previewHtml, requireBusinessName, savePdf } = require('./bills');
 const { suggestChanges } = require('./designRequests');
 
 const MAX_IMAGE_FILE = 15 * 1024 * 1024;
-const MAX_LOGO_BYTES = 300 * 1024;
-const LOGO_SIZES = [800, 500, 300, 150];
-const PNG = 'data:image/png;base64,';
 
 const choice = (name) => z.enum(Object.keys(OPTIONS[name].values));
+const part = (rules, fields = {}) => z.strictObject({ id: z.enum(Object.keys(rules)), show: z.boolean(), ...fields });
 // Every part has to be there exactly once, so no section or column can be lost or doubled.
-const complete = (rules, fields) =>
+const complete = (item, rules) =>
   z
-    .array(z.strictObject({ id: z.enum(Object.keys(rules)), show: z.boolean(), ...fields }))
+    .array(item)
     .length(Object.keys(rules).length)
     .refine((list) => new Set(list.map(({ id }) => id)).size === list.length);
 const written = (max) =>
   z.string().max(max).refine((text) => !unknownPlaceholders(text).length, {
     error: ({ input }) => `${unknownPlaceholders(input)[0]} is not something the bill can fill in. Choose one from the list.`,
   });
-const text = z.strictObject({ title: z.string().trim().max(60), text: written(MAX_TEXT) });
+const text = z.strictObject({ title: written(60).trim(), text: written(MAX_TEXT) });
+const section = part(SECTIONS);
+const column = part(COLUMNS, { label: z.string().trim().min(1, 'Every column needs a heading').max(24) });
 
 const design = z.strictObject({
   accent: z.string().regex(/^#[0-9a-f]{6}$/i, 'Choose a colour'),
   ...Object.fromEntries(Object.keys(OPTIONS).map((name) => [name, choice(name)])),
-  sections: complete(SECTIONS, {}),
-  columns: complete(COLUMNS, { label: z.string().trim().min(1, 'Every column needs a heading').max(24) }),
+  sections: complete(section, SECTIONS),
+  columns: complete(column, COLUMNS),
   texts: z.strictObject(Object.fromEntries(TEXT_IDS.map((id) => [id, text]))),
   footer: written(MAX_FOOTER),
   pageNumbers: z.boolean(),
 });
 
-const logo = z.string().max(PNG.length + Math.ceil(MAX_LOGO_BYTES / 3) * 4).regex(/^(data:image\/png;base64,[A-Za-z0-9+/]+={0,2})?$/, 'Choose the logo again');
+const logo = z.string().max(MAX_LOGO_LENGTH).regex(/^(data:image\/png;base64,[A-Za-z0-9+/]+={0,2})?$/, 'Choose the logo again');
 const look = z.strictObject({ design, logo });
 const suggestion = z.strictObject({ design, request: z.string().trim().min(1, 'Write what to change').max(600) });
 
-function read(value, schema, fallback) {
-  try {
-    return schema.parse(value);
-  } catch {
-    return fallback;
+const valid = (schema, value, fallback) => {
+  const { success, data } = schema.safeParse(value);
+  return success ? data : fallback;
+};
+
+function repairList(stored, item, standard) {
+  const known = new Map();
+  for (const value of Array.isArray(stored) ? stored : []) {
+    const { success, data } = item.safeParse(value);
+    if (success && !known.has(data.id)) known.set(data.id, data);
   }
+  return [...known.values(), ...standard.filter(({ id }) => !known.has(id))];
+}
+
+// Another version of the app can have other parts, so each one is checked alone and only a bad one goes back to the standard.
+function repair(stored) {
+  const values = Object(stored);
+  const kept = Object.entries(DEFAULT_DESIGN).map(([key, standard]) => [key, valid(design.shape[key], values[key], standard)]);
+  return {
+    ...Object.fromEntries(kept),
+    sections: repairList(values.sections, section, DEFAULT_DESIGN.sections),
+    columns: repairList(values.columns, column, DEFAULT_DESIGN.columns),
+    texts: Object.fromEntries(TEXT_IDS.map((id) => [id, valid(text, values.texts?.[id], DEFAULT_DESIGN.texts[id])])),
+  };
 }
 
 function parse(json) {
@@ -79,22 +97,11 @@ function sampleBill(settings) {
   return { entry, business };
 }
 
-function shrink(image) {
-  for (const limit of LOGO_SIZES) {
-    const { width, height } = image.getSize();
-    const scale = Math.min(1, limit / Math.max(width, height));
-    const resized = scale < 1 ? image.resize({ width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)), quality: 'best' }) : image;
-    const data = resized.toPNG();
-    if (data.length <= MAX_LOGO_BYTES) return `${PNG}${data.toString('base64')}`;
-  }
-  throw new Error('This picture is too detailed for a logo. Choose a simpler one.');
-}
-
 function createDesign({ ledger, config, askJson, getWindow }) {
   // A restored backup can hold anything, so what is stored is checked again each time.
   function get() {
     const { billDesign, billLogo } = ledger.getSettings();
-    return { design: read(parse(billDesign ?? ''), design, DEFAULT_DESIGN), logo: read(billLogo, logo, '') };
+    return { design: repair(parse(billDesign ?? '')), logo: valid(logo, billLogo, '') };
   }
 
   function save(input) {
@@ -107,13 +114,13 @@ function createDesign({ ledger, config, askJson, getWindow }) {
       properties: ['openFile'],
       filters: [{ name: 'Pictures', extensions: ['png', 'jpg', 'jpeg'] }],
     });
-    if (canceled) return { logo: null };
+    if (canceled) return { picture: null };
     const { size } = await fs.promises.stat(filePaths[0]);
     if (size > MAX_IMAGE_FILE) throw new Error('This picture is larger than 15 MB. Choose a smaller one.');
-    // Drawing the picture again leaves out anything hidden in the file, such as where a photo was taken.
-    const image = nativeImage.createFromBuffer(await fs.promises.readFile(filePaths[0]));
-    if (image.isEmpty()) throw new Error('This file is not a PNG or JPG picture');
-    return { logo: shrink(image) };
+    const data = await fs.promises.readFile(filePaths[0]);
+    if (nativeImage.createFromBuffer(data).isEmpty()) throw new Error('This file is not a PNG or JPG picture');
+    const type = data[0] === 0xff ? 'jpeg' : 'png';
+    return { picture: `data:image/${type};base64,${data.toString('base64')}` };
   }
 
   function preview(input) {

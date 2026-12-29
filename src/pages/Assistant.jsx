@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { ModelDownload, formatSize, useModel } from '../components/BuiltinModel';
 import { Button, Card, EmptyState, Field, FormError, LinkButton, Loadable, PageHeader, TypeLabel } from '../components/ui';
 import { useAction } from '../components/useAction';
+import { remoteServer } from '../lib/aiServer';
 import { formatDate, formatMoney, formatQuantity } from '../lib/format';
 import { useApi } from '../lib/useApi';
 
@@ -15,13 +16,10 @@ const MAX_LENGTH = 4000;
 // The model gets back the request it made, not the answer, so ledger data never reaches it.
 const toRequest = (messages) => messages.slice(-MAX_MESSAGES).map(({ role, content, request }) => ({ role, content: (request ?? content).slice(0, MAX_LENGTH) }));
 
-function serverNotice({ aiUrl, aiModel }) {
-  const { hostname, host } = new URL(aiUrl);
-  const isLocal = /^(localhost|127\.\d+\.\d+\.\d+|\[::1\])$/.test(hostname);
-  // Ollama passes "-cloud" models on to its own servers even though the address is local.
-  if (isLocal && /[:-]cloud$/.test(aiModel)) return `${aiModel} is a cloud model, so your questions leave this computer. Your ledger does not.`;
-  if (isLocal) return `Your questions go only to ${aiModel} on this computer.`;
-  return `Your questions, with the names you type, are sent to ${aiModel} at ${host}. Your ledger is not.`;
+function serverNotice(settings) {
+  const server = remoteServer(settings);
+  if (!server) return `Your questions go only to ${settings.aiModel} on this computer.`;
+  return `Your questions, with the names you type, are sent to ${server}. Your ledger is not.`;
 }
 
 function DraftCard({ draft }) {

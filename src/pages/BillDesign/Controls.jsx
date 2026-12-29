@@ -2,6 +2,7 @@ import { LuArrowDown, LuArrowUp } from 'react-icons/lu';
 import { COLUMNS, MAX_FOOTER, MAX_TEXT, OPTIONS, PLACEHOLDERS, SECTIONS, TEMPLATES, TEXT_IDS, change, move } from '../../../models/design.mjs';
 import { Button, Card, Field, FormError } from '../../components/ui';
 import { useAction } from '../../components/useAction';
+import { toLogo } from '../../lib/logo';
 
 const COLOURS = { Maroon: '#7E1621', Teal: '#0F4C5C', Green: '#14532D', Navy: '#1F2A44', Purple: '#4C1D6B', Brown: '#6B3A12', Black: '#15181E' };
 
@@ -62,8 +63,8 @@ export function LookControls({ design, onChange }) {
 
 export function LogoControls({ design, logo, onChange, onLogo }) {
   const choose = useAction(async () => {
-    const { logo: chosen } = await window.UserAPI.design.chooseLogo();
-    if (chosen) onLogo(chosen);
+    const { picture } = await window.UserAPI.design.chooseLogo();
+    if (picture) onLogo(await toLogo(picture));
   });
   return (
     <Card title="Logo">
@@ -113,10 +114,10 @@ function OrderedList({ label, list, rules, onChange, children }) {
               </span>
             </label>
             {children?.(item)}
-            <Button variant="ghost" className="!px-2" aria-label={`Move ${name} up`} disabled={index === 0} onClick={() => onChange(move(list, item.id, -1))}>
+            <Button variant="ghost" className="!px-2 aria-disabled:opacity-50" aria-label={`Move ${name} up`} aria-disabled={index === 0} onClick={() => onChange(move(list, item.id, -1))}>
               <LuArrowUp aria-hidden="true" />
             </Button>
-            <Button variant="ghost" className="!px-2" aria-label={`Move ${name} down`} disabled={index === list.length - 1} onClick={() => onChange(move(list, item.id, 1))}>
+            <Button variant="ghost" className="!px-2 aria-disabled:opacity-50" aria-label={`Move ${name} down`} aria-disabled={index === list.length - 1} onClick={() => onChange(move(list, item.id, 1))}>
               <LuArrowDown aria-hidden="true" />
             </Button>
           </li>
@@ -174,7 +175,7 @@ export function TextControls({ design, onChange }) {
             </div>
           ))}
         </dl>
-        <p className="mt-2 text-ink-soft">For example: Thank you {'{party}'}, please pay {'{balance}'} by {'{due_date}'}.</p>
+        <p className="mt-2 text-ink-soft">For example: Thank you {'{party}'}, please pay {'{balance}'} by {'{due_date}'}. A line is left out when the bill has nothing to fill in, such as the balance on a paid bill.</p>
       </details>
       <div className="space-y-5">
         {TEXT_IDS.map((id) => (

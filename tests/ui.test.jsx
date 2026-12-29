@@ -8,6 +8,8 @@ import { DEFAULT_DESIGN } from '../models/design.mjs';
 import { routes } from '../src/routes';
 
 vi.mock('react-apexcharts', () => ({ default: () => null }));
+// jsdom cannot draw pictures.
+vi.mock('../src/lib/logo', () => ({ toLogo: async (picture) => picture }));
 
 const party = { id: 3, name: 'Ram Traders', phone: '9876543210', address: '', receivablePaise: 0, payablePaise: 0, entryCount: 1 };
 const product = { id: 4, name: 'Feruza', unit: 'kg', unitPricePaise: 1250, hsn: '', gstRateBp: 500 };
@@ -68,7 +70,7 @@ const emptyApi = () => ({
     get: vi.fn(async () => ({ design: DEFAULT_DESIGN, logo: '' })),
     save: vi.fn(async (look) => look),
     preview: vi.fn(async () => '<p>Sample</p>'),
-    chooseLogo: vi.fn(async () => ({ logo: 'data:image/png;base64,AAAA' })),
+    chooseLogo: vi.fn(async () => ({ picture: 'data:image/png;base64,AAAA' })),
     saveSample: vi.fn(async () => ({ saved: false })),
     suggest: vi.fn(),
   },
@@ -571,10 +573,16 @@ test('a bill design is changed by hand or by the assistant, shown at once, and s
   expect(screen.getByRole('checkbox', { name: /^Totals/ }).disabled).toBe(true);
   await waitFor(() => expect(api.preview).toHaveBeenLastCalledWith({ logo: 'data:image/png;base64,AAAA', design: expect.objectContaining({ header: 'band', footer: 'E&OE', logoPlace: 'right' }) }));
 
-  api.suggest.mockImplementation(async ({ design }) => ({ design: { ...design, accent: '#14532D' }, done: ['Colour: #14532D.'] }));
+  let answer;
+  api.suggest.mockImplementation(({ design }) => new Promise((resolve) => (answer = () => resolve({ design: { ...design, accent: '#14532D' }, done: ['Colour: #14532D.'] }))));
   type(/^Change/, 'green');
   fireEvent.click(screen.getByRole('button', { name: 'Change the design' }));
+  await waitFor(() => expect(answer).toBeDefined());
+  expect(screen.getByLabelText('Footer').matches(':disabled')).toBe(true);
+  expect(screen.getByRole('button', { name: 'Save design' }).disabled).toBe(true);
+  answer();
   await screen.findByText('Colour: #14532D.');
+  expect(screen.getByLabelText('Footer').matches(':disabled')).toBe(false);
   fireEvent.click(screen.getByRole('button', { name: 'Undo these changes' }));
   expect(api.save).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: 'Save design' }));
@@ -582,4 +590,17 @@ test('a bill design is changed by hand or by the assistant, shown at once, and s
   const { design } = api.save.mock.calls[0][0];
   expect(design.accent).toBe('#0F4C5C');
   expect(design.sections.at(-2).id).toBe('signature');
+});
+
+test.each([
+  [{ aiProvider: 'server', aiUrl: 'https://ai.example/v1', aiModel: 'big' }, 'big at ai.example'],
+  [{ aiProvider: 'server', aiUrl: 'http://localhost:11434/v1', aiModel: 'big:cloud' }, 'the cloud model big:cloud'],
+  [{ aiProvider: 'server', aiUrl: 'http://localhost:11434/v1', aiModel: 'small' }, null],
+  [{ aiProvider: 'builtin', aiUrl: 'https://ai.example/v1', aiModel: 'big' }, null],
+])('Bill design says when the bill texts leave this computer: %j', async (settings, server) => {
+  window.UserAPI.settings.get.mockResolvedValue(settings);
+  open('/bill-design');
+  await screen.findByRole('button', { name: 'Bold' });
+  if (server) expect(screen.getByText(/the texts and footer you wrote/).textContent).toContain(`are sent to ${server}.`);
+  else expect(screen.queryByText(/the texts and footer you wrote/)).toBeNull();
 });

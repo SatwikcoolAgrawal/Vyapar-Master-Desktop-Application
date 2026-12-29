@@ -61,6 +61,7 @@ jobs:
       ES_PASSWORD: ${{ secrets.ES_PASSWORD }}
       ES_CREDENTIAL_ID: ${{ secrets.ES_CREDENTIAL_ID }}
       ES_TOTP_SECRET: ${{ secrets.ES_TOTP_SECRET }}
+      ES_PUBLISHER_NAME: ${{ secrets.ES_PUBLISHER_NAME }}
 
   release:
     needs: [build, version]

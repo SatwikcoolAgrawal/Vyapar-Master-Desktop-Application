@@ -189,5 +189,6 @@ The installers are unsigned until you add these secrets in GitHub, under Setting
 | `ES_PASSWORD` | your SSL.com password |
 | `ES_CREDENTIAL_ID` | the credential ID of the certificate |
 | `ES_TOTP_SECRET` | the secret shown with the eSigner QR code |
+| `ES_PUBLISHER_NAME` | the name on the certificate, exactly as written after `CN=` |
 
 Windows can still warn about a signed app until enough people have installed it.

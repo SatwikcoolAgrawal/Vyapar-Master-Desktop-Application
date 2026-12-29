@@ -8,7 +8,7 @@ import path from 'node:path';
 const VERSION = '1.3.2';
 const ARCHIVE = `https://github.com/SSLcom/CodeSignTool/releases/download/v${VERSION}/CodeSignTool-v${VERSION}-windows.zip`;
 const SHA256 = '4afc32e8b7f79bbe1de7e4e7049aaad4e0f754357613b9bbec0e3052f06fd36b';
-const SECRETS = ['ES_USERNAME', 'ES_PASSWORD', 'ES_CREDENTIAL_ID', 'ES_TOTP_SECRET'];
+const SECRETS = ['ES_USERNAME', 'ES_PASSWORD', 'ES_CREDENTIAL_ID', 'ES_TOTP_SECRET', 'ES_PUBLISHER_NAME'];
 const STATUS = '(Get-AuthenticodeSignature -LiteralPath $env:SIGNED_FILE).Status.ToString()';
 
 let tool;

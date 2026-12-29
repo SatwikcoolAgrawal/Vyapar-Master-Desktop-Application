@@ -4,6 +4,7 @@ import { useToast } from '../../components/Toast';
 import { Button, Card, ConfirmModal, Field, FormError, Loadable, PageHeader } from '../../components/ui';
 import UnsavedGuard from '../../components/UnsavedGuard';
 import { useAction } from '../../components/useAction';
+import { remoteServer } from '../../lib/aiServer';
 import { useApi } from '../../lib/useApi';
 import { LogoControls, LookControls, SectionControls, TableControls, TextControls } from './Controls';
 
@@ -12,16 +13,20 @@ const PAPER_PX = { A4: [794, 1123], A5: [559, 794] };
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
-function Describe({ design, onApply }) {
+function Describe({ design, server, onApply, onBusy }) {
   const [request, setRequest] = useState('');
   const [result, setResult] = useState(null);
   const ask = useAction(async () => {
     setResult(null);
-    const before = design;
-    const { design: next, done } = await window.UserAPI.design.suggest({ design, request });
-    onApply(next);
-    setResult({ before, next, done });
-    setRequest('');
+    onBusy(true);
+    try {
+      const { design: next, done } = await window.UserAPI.design.suggest({ design, request });
+      onApply(next);
+      setResult({ before: design, next, done });
+      setRequest('');
+    } finally {
+      onBusy(false);
+    }
   });
 
   return (
@@ -43,6 +48,11 @@ function Describe({ design, onApply }) {
           onChange={(event) => setRequest(event.target.value)}
           hint="The assistant changes the design and can write texts for you. It never sees your ledger, and it cannot change amounts."
         />
+        {server && (
+          <p className="border-l-2 border-warn bg-warn-wash px-3 py-2 text-sm text-warn">
+            Your request, and the texts and footer you wrote for the bill, are sent to {server}. Do not use this if they hold bank details.
+          </p>
+        )}
         <div className="flex flex-wrap gap-x-4 gap-y-1">
           {EXAMPLES.map((example) => (
             <button key={example} type="button" className="text-left text-xs text-ink-soft underline underline-offset-2 hover:text-ink" onClick={() => setRequest(example)}>
@@ -119,11 +129,12 @@ function Preview({ look }) {
   );
 }
 
-function Designer({ saved: loaded }) {
+function Designer({ saved: loaded, server }) {
   const toast = useToast();
   const [saved, setSaved] = useState(loaded);
   const [look, setLook] = useState(loaded);
   const [resetting, setResetting] = useState(false);
+  const [asking, setAsking] = useState(false);
   const unsaved = !same(look, saved);
   const setDesign = (design) => setLook((current) => ({ ...current, design }));
   const change = (values) => setLook((current) => ({ ...current, design: { ...current.design, ...values } }));
@@ -138,19 +149,22 @@ function Designer({ saved: loaded }) {
     const { saved: written, path } = await window.UserAPI.design.saveSample(look);
     if (written) toast.success(`Sample saved to ${path}`);
   });
-  const busy = save.busy || sample.busy;
+  const busy = save.busy || sample.busy || asking;
 
   return (
     <>
       <UnsavedGuard when={unsaved} />
       <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <div className="min-w-0 space-y-2">
-          <Describe design={look.design} onApply={setDesign} />
-          <LookControls design={look.design} onChange={change} />
-          <LogoControls design={look.design} logo={look.logo} onChange={change} onLogo={(logo) => setLook((current) => ({ ...current, logo }))} />
-          <SectionControls design={look.design} onChange={change} />
-          <TableControls design={look.design} onChange={change} />
-          <TextControls design={look.design} onChange={change} />
+          <Describe design={look.design} server={server} onApply={setDesign} onBusy={setAsking} />
+          {/* The answer replaces the design, so nothing can be typed that it would undo. */}
+          <fieldset disabled={asking} className="min-w-0 space-y-2 disabled:opacity-60">
+            <LookControls design={look.design} onChange={change} />
+            <LogoControls design={look.design} logo={look.logo} onChange={change} onLogo={(logo) => setLook((current) => ({ ...current, logo }))} />
+            <SectionControls design={look.design} onChange={change} />
+            <TableControls design={look.design} onChange={change} />
+            <TextControls design={look.design} onChange={change} />
+          </fieldset>
         </div>
         <div className="space-y-3 max-lg:order-first lg:sticky lg:top-0">
           <div className="flex flex-wrap items-center gap-2">
@@ -185,11 +199,14 @@ function Designer({ saved: loaded }) {
 }
 
 export default function BillDesign() {
-  const request = useApi(() => window.UserAPI.design.get());
+  const request = useApi(async () => {
+    const [saved, settings] = await Promise.all([window.UserAPI.design.get(), window.UserAPI.settings.get()]);
+    return { saved, server: remoteServer(settings) };
+  });
   return (
     <>
       <PageHeader title="Bill design" description="How your bills look as a PDF, on paper and on WhatsApp" />
-      <Loadable request={request}>{(saved) => <Designer saved={saved} />}</Loadable>
+      <Loadable request={request}>{({ saved, server }) => <Designer saved={saved} server={server} />}</Loadable>
     </>
   );
 }

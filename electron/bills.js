@@ -112,6 +112,7 @@ const STYLE = `
   td { padding: calc(2.5mm * var(--gap)) 0; vertical-align: top; }
   th + th, td + td { padding-left: calc(6mm * var(--wide)); }
   .number { text-align: right; }
+  .items th { white-space: normal; overflow-wrap: normal; vertical-align: bottom; }
   td.number { white-space: nowrap; }
   tr { break-inside: avoid; }
   .items .item { width: 100%; }
@@ -250,7 +251,8 @@ function totalsHtml(entry) {
 
 const textHtml = ({ title, text }, values) => {
   const filled = fillText(text, values).trim();
-  return filled && `<section class="extra">${title ? `<h2>${escapeHtml(title)}</h2>` : ''}<p>${escapeHtml(filled)}</p></section>`;
+  const heading = fillText(title, values);
+  return filled && `<section class="extra">${heading ? `<h2>${escapeHtml(heading)}</h2>` : ''}<p>${escapeHtml(filled)}</p></section>`;
 };
 
 function sectionsHtml(entry, business, design, values) {
@@ -297,8 +299,8 @@ function valuesOf(entry, business) {
     business: entry.issued.businessName || business.businessName,
     bill_number: numberOf(entry),
     total: money(entry.totalPaise),
-    balance: money(entry.balancePaise),
-    due_date: entry.dueDate ? day(entry.dueDate) : '',
+    balance: entry.balancePaise > 0 ? money(entry.balancePaise) : '',
+    due_date: entry.balancePaise > 0 && entry.dueDate ? day(entry.dueDate) : '',
     upi: business.upiId,
   };
 }

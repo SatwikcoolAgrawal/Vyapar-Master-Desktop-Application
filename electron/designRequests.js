@@ -67,6 +67,7 @@ const PROMPT = [
 ].join('\n');
 
 const ON_TAX_INVOICES = 'Tax invoices will still show it, because GST rules ask for it.';
+
 function moveTo(list, id, to, other) {
   const steps = { first: -list.length, up: -1, down: 1, last: list.length }[to];
   if (steps) return move(list, id, steps);
@@ -76,7 +77,6 @@ function moveTo(list, id, to, other) {
   if (to === 'before') return move(list, id, target > 0 ? target - 1 : target);
   return move(list, id, target > 0 ? target : target + 1);
 }
-
 
 function setPart(list, rules, id, show) {
   const { label, always, taxInvoice } = rules[id];
@@ -132,7 +132,7 @@ function applyChanges(design, changes) {
 
 function readAnswer(value) {
   const parsed = answer.safeParse(value);
-  const invented = parsed.success && parsed.data.changes.some(({ text }) => text && unknownPlaceholders(text).length);
+  const invented = parsed.success && parsed.data.changes.some(({ title = '', text = '' }) => unknownPlaceholders(title + text).length);
   if (!parsed.success || invented) throw new Error('The assistant did not answer in a form the app can use. Ask in other words.');
   return parsed.data.changes;
 }

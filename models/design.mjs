@@ -51,6 +51,8 @@ export const PLACEHOLDERS = {
 export const TEXT_IDS = ['text1', 'text2', 'text3'];
 export const MAX_TEXT = 1000;
 export const MAX_FOOTER = 160;
+// About 300 KB as a picture.
+export const MAX_LOGO_LENGTH = 410000;
 
 const shown = (ids, hidden = []) => ids.map((id) => ({ id, show: !hidden.includes(id) }));
 
@@ -106,7 +108,16 @@ export const textOn = (accent) => (contrast(luminance(accent), 1) >= 4.5 ? '#FFF
 // A light colour is fine for lines and fills, but words in it could not be read on white paper.
 export const readable = (accent) => (contrast(luminance(accent), 1) >= 4.5 ? accent : '#000000');
 
-export const fillText = (text, values) => text.replace(/\{([a-z_]+)\}/g, (match, key) => (Object.hasOwn(PLACEHOLDERS, key) ? (values[key] ?? '') : match));
+const WORD = /\{([a-z_]+)\}/g;
+const isEmpty = (key, values) => Object.hasOwn(PLACEHOLDERS, key) && !values[key];
+
+// A line about something this bill does not have is left out, so a paid bill never asks for money.
+export const fillText = (text, values) =>
+  text
+    .split('\n')
+    .filter((line) => ![...line.matchAll(WORD)].some(([, key]) => isEmpty(key, values)))
+    .map((line) => line.replace(WORD, (match, key) => values[key] ?? match))
+    .join('\n');
 
 export const unknownPlaceholders = (text) => [...text.matchAll(/\{([^{}\n]*)\}/g)].map(([match, key]) => (Object.hasOwn(PLACEHOLDERS, key) ? null : match)).filter(Boolean);
 

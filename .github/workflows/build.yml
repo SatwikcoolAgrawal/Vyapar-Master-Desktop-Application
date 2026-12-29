@@ -22,6 +22,8 @@ on:
         required: false
       ES_TOTP_SECRET:
         required: false
+      ES_PUBLISHER_NAME:
+        required: false
 
 permissions:
   contents: read
@@ -61,6 +63,7 @@ jobs:
           ES_PASSWORD: ${{ runner.os == 'Windows' && secrets.ES_PASSWORD || '' }}
           ES_CREDENTIAL_ID: ${{ runner.os == 'Windows' && secrets.ES_CREDENTIAL_ID || '' }}
           ES_TOTP_SECRET: ${{ runner.os == 'Windows' && secrets.ES_TOTP_SECRET || '' }}
+          ES_PUBLISHER_NAME: ${{ runner.os == 'Windows' && secrets.ES_PUBLISHER_NAME || '' }}
         run: |
           # electron-builder takes an empty CSC_LINK for a certificate file, and only looks for the certificate while discovery is on.
           if [ -z "$CSC_LINK" ]; then
@@ -68,6 +71,8 @@ jobs:
             export CSC_IDENTITY_AUTO_DISCOVERY=false
           fi
           read -ra targets <<< "$TARGETS"
+          # With this name in the app, it refuses an update that someone else signed.
+          if [ -n "$ES_PUBLISHER_NAME" ]; then targets+=("-c.win.signtoolOptions.publisherName=$ES_PUBLISHER_NAME"); fi
           npm run package -- "${targets[@]}"
 
       - name: Install on macOS

@@ -25,10 +25,24 @@ test('a design survives saving, and a damaged one falls back to the standard des
   const { service, store } = setup();
   const design = { ...DEFAULT_DESIGN, ...TEMPLATES.bold.look };
   expect(service.save({ design, logo: LOGO })).toEqual({ design, logo: LOGO });
-  for (const billDesign of ['', '{', '{}', JSON.stringify({ ...design, font: 'x' }), JSON.stringify({ ...design, accent: 'red;}body{' })]) {
+  for (const billDesign of ['', '{', '{}', 'null', '[]', '{"sections":5,"columns":[null],"texts":null}']) {
     store({ billDesign, billLogo: 'https://evil.example/x.png' });
     expect(service.get()).toEqual({ design: DEFAULT_DESIGN, logo: '' });
   }
+  for (const [key, value] of [['font', 'x'], ['accent', 'red;}body{']]) {
+    store({ billDesign: JSON.stringify({ ...design, [key]: value }) });
+    expect(service.get().design).toEqual({ ...design, [key]: DEFAULT_DESIGN[key] });
+  }
+});
+
+test('a design from another version keeps everything this version knows', () => {
+  const { service, store } = setup();
+  const texts = { ...DEFAULT_DESIGN.texts, text1: { title: 'Terms', text: 'No returns.' } };
+  const [first, ...others] = [...DEFAULT_DESIGN.sections].reverse();
+  store({ billDesign: JSON.stringify({ ...DEFAULT_DESIGN, texts, stamp: true, sections: [...others, others[0], { id: 'map', show: true }] }) });
+  const { design } = service.get();
+  expect(design).toEqual({ ...DEFAULT_DESIGN, texts, sections: [...others, first] });
+  expect(lookSchema.safeParse({ design, logo: '' }).success).toBe(true);
 });
 
 test('only complete designs with a PNG logo are accepted', () => {
@@ -68,6 +82,15 @@ test('own texts are filled in, escaped, and left out of orders to suppliers', ()
   expect(body(previewHtml(taxed, business, { design, logo: '' }))).toContain('Shree &lt;i&gt; · Page 1');
 });
 
+test('a line is left out when the bill has nothing to fill in', () => {
+  const texts = { ...DEFAULT_DESIGN.texts, text1: { title: 'Dear {party}', text: 'Thank you.\nPlease pay {balance} by {due_date}.\nTotal {total}' } };
+  const design = { ...DEFAULT_DESIGN, texts, footer: 'Pay {balance}' };
+  expect(print(taxed, design)).toContain('<h2>Dear Patel Construction</h2><p>Thank you.\nPlease pay ₹32,297.74 by 05 Jan 2027.\nTotal ₹42,297.74</p>');
+  expect(print({ ...taxed, balancePaise: 0 }, design)).toContain('<p>Thank you.\nTotal ₹42,297.74</p>');
+  expect(print({ ...taxed, dueDate: null }, design)).not.toMatch(/Please pay/);
+  expect(lookSchema.safeParse({ design: { ...design, texts: { ...texts, text2: { title: '{x}', text: '' } } }, logo: '' }).success).toBe(false);
+});
+
 test.each(['left', 'center', 'right', 'bottom', 'watermark'])('the logo is printed once at %s', (logoPlace) => {
   expect(print(taxed, { ...DEFAULT_DESIGN, logoPlace }, LOGO).match(/<img /g)).toHaveLength(1);
   expect(print(taxed, { ...DEFAULT_DESIGN, logoPlace })).not.toContain('<img');
@@ -105,6 +128,7 @@ test.each([
   [{ changes: [] }, 'not something the design can change'],
   [{ changes: [{ set: 'total', to: 5 }] }, 'Ask in other words'],
   [{ changes: [{ set: 'footer', text: 'Hi {customer}' }] }, 'Ask in other words'],
+  [{ changes: [{ set: 'text', place: 'note', title: 'Hi {customer}', text: 'x' }] }, 'Ask in other words'],
   [null, 'Ask in other words'],
 ])('an unusable answer %j changes nothing', async (answer, message) => {
   await expect(setup(answer).service.suggest({ design: DEFAULT_DESIGN, request: 'x' })).rejects.toThrow(message);
