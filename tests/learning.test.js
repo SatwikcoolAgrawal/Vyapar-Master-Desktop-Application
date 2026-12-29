@@ -117,7 +117,8 @@ test('a picked name is used the next time, a saved name wins, and doubt asks aga
   learnt.learnName('party', 'suresh', partyNamed('Suresh Patel').id);
   expect(run(received('suresh', { amount: 100 }), 'suresh ne 100 diye').choices).toHaveLength(2);
   learnt.learnName('party', 'suresh', partyNamed('Suresh Agarwal').id);
-  expect(learnt.names('party').map(({ words }) => words)).toEqual(['sharma ji']);
+  // A party is now saved with that name, so the pick is not needed any more.
+  expect(learnt.names('party')).toEqual([]);
 });
 
 test('nothing learnt is used when learning is off', async () => {
@@ -254,6 +255,9 @@ test('a wording is kept only when every fact can be put back', () => {
     'Bhai, ₹500.00 bhej do',
     'Ram ji, paise bhej do',
     'Ram ji, ₹5000.00 hua',
+    'Ram ji, ₹500.00. Ramesh bhai ko de dena',
+    'Jai Shri Ram! Ram ji, ₹500.00 baaki hai',
+    'Ram ji, ₹500.00 yahan dijiye: vyapar-pay.xyz/upi',
   ]) {
     expect(templateOf(text, VALUES, RULES), text).toBeNull();
   }
@@ -261,7 +265,7 @@ test('a wording is kept only when every fact can be put back', () => {
   expect(fill({ ...saved, template: '{name} {total} pay thief@okaxis' }, VALUES, RULES.names)).toBeNull();
 });
 
-test('the next reminder is worded the way the owner wrote the last one', async () => {
+test('the next reminder offers the words that the owner wrote in the last one', async () => {
   const sent = [];
   server = createServer(async (request, response) => {
     let body = '';
@@ -281,12 +285,14 @@ test('the next reminder is worded the way the owner wrote the last one', async (
   const rupees = (paise) => `₹${(paise / 100).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`;
   await whatsapp.send({ entryId: first.id, kind: 'reminder', text: `Namaste Mohan Lal ji, ${rupees(first.balancePaise)} baaki hai.`, attachBill: false, askReply: false });
   // Mohan Lal's bill is overdue and this one is not, so the wording does not fit.
-  expect(preview(second).text).toBe(standard);
+  expect(preview(second)).toMatchObject({ text: standard });
+  expect(preview(second)).not.toHaveProperty('yours');
   await whatsapp.send({ entryId: second.id, kind: 'reminder', text: `Namaste Suresh Agarwal ji, ${rupees(second.balancePaise)} baaki hai.`, attachBill: false, askReply: false });
-  const own = preview(second);
-  expect(own.text).toBe(`Namaste Suresh Agarwal ji, ${rupees(second.balancePaise)} baaki hai.`);
-  ledger.learnt.remove({ kind: 'message', id: own.yours });
+  // Offered with a button, never put in by itself.
   expect(preview(second).text).toBe(standard);
+  expect(preview(second).yours).toBe(`Namaste Suresh Agarwal ji, ${rupees(second.balancePaise)} baaki hai.`);
+  ledger.learnt.remove({ kind: 'message', id: ledger.learnt.list().messages[0].id });
+  expect(preview(second)).not.toHaveProperty('yours');
 });
 
 test('one download covers both models, and the assistant is ready without the second', async () => {
@@ -327,4 +333,29 @@ test('a backup keeps what was learnt without vectors, and a database file for ot
   expect(read(shared)).toEqual([]);
   expect(shared.includes('ram ko do bori')).toBe(false);
   expect(shared.includes('_sqliteai_vector')).toBe(false);
+});
+
+test('a party or product saved later is asked about, and never lost to what was picked before', async () => {
+  const learning = createLearning({ ledger, embedder: false });
+  const remember = (kind, words, id) => learning.remember({ words, request: '{}', picked: [{ kind, words, id }] });
+  await remember('party', 'mohan lal ji wale', partyNamed('Mohan Lal').id);
+  await remember('product', 'ambuja cement', productNamed('Cement').id);
+  await remember('product', 'ambuja cement 410', productNamed('Cement').id);
+  expect(ledger.learnt.list().names.map(({ words }) => words)).toEqual(['ambuja cement', 'mohan lal ji wale']);
+  // A change that is not a new name keeps them.
+  ledger.saveProduct({ ...productNamed('Cement'), unitPricePaise: 41000 });
+  expect(ledger.learnt.list().names).toHaveLength(2);
+  ledger.saveProduct({ name: 'Ambuja', unit: 'bag', unitPricePaise: 45000 });
+  ledger.saveParty({ name: 'Lal Ji' });
+  expect(ledger.learnt.list().names).toEqual([]);
+});
+
+test('a card says when a number was not used, a product was lost, or the side is new for the party', async () => {
+  ledger.learnt.learnName('product', 'oil', productNamed('Cement').id);
+  ledger.saveProduct({ name: 'Toilet Cleaner', unit: 'pcs', unitPricePaise: 100 });
+  expect(run(sale('Ram', [['oil', 5]]), 'Ram ko 5 oil aur 5 toilet cleaner diya').reply).toMatch(/Poora bill samajh nahi aaya|did not get the whole bill/);
+  expect(run(sale('Ram', [['ultratech cement 410', 5]]), 'Ram ko 5 ultratech cement 410 ke bhaav').reply).toContain('410');
+  const bought = run({ ...sale('Ramesh Kumar', [['Cement', 7]]), type: 'purchase' }, 'book 7 cement for Ramesh Kumar').reply;
+  expect(bought).toContain('Until now you only sold to Ramesh Kumar.');
+  expect(run(sale('Ramesh Kumar', [['Cement', 7]]), 'sold 7 cement to Ramesh Kumar').reply).not.toContain('Until now');
 });

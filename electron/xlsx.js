@@ -77,6 +77,7 @@ function writeXlsx(sheets) {
   return Buffer.from(zipSync(Object.fromEntries(Object.entries(files).map(([name, xml]) => [name, strToU8(xml)]))));
 }
 
+const CDATA = '<![CDATA[';
 const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
 const unescapeXml = (text) =>
   text.replace(/&(?:#x([0-9a-f]{1,6})|#(\d{1,7})|(\w{2,4}));/gi, (all, hex, decimal, name) => {
@@ -87,11 +88,23 @@ const unescapeXml = (text) =>
 
 const attributesOf = (text) => Object.fromEntries([...text.matchAll(/(?<![\w:])([\w:]{1,60})\s{0,9}=\s{0,9}(?:"([^"]*)"|'([^']*)')/g)].map(([, name, double, single]) => [name.split(':').at(-1), unescapeXml(double ?? single)]));
 
+// Turned into ordinary text first. A search by pattern would start again at every one that is not closed.
+function withoutCdata(xml) {
+  const parts = [];
+  let from = 0;
+  for (let at = xml.indexOf(CDATA); at >= 0; at = xml.indexOf(CDATA, from)) {
+    const end = xml.indexOf(']]>', at);
+    if (end < 0) throw new Error(NOT_EXCEL);
+    parts.push(xml.slice(from, at), escapeXml(xml.slice(at + CDATA.length, end)));
+    from = end + 3;
+  }
+  return parts.length ? parts.join('') + xml.slice(from) : xml;
+}
+
 // One pass over the tags, so a crafted file cannot make it slow. Entities that a file defines itself are never expanded.
 function readXml(xml, { open = () => {}, text = () => {}, close = () => {} }) {
-  for (const [, cdata, slash, name, attributes, empty, content] of xml.matchAll(/<!\[CDATA\[([^\]]*)\]\]>|<(\/?)(?:[\w-]{1,60}:)?([\w-]{1,60})(?![\w-])([^<>]*?)(\/?)>|([^<]+)/g)) {
-    if (cdata !== undefined) text(cdata);
-    else if (content !== undefined) text(unescapeXml(content));
+  for (const [, slash, name, attributes, empty, content] of withoutCdata(xml).matchAll(/<(\/?)(?:[\w-]{1,60}:)?([\w-]{1,60})(?![\w-])([^<>]*?)(\/?)>|([^<]+)/g)) {
+    if (content !== undefined) text(unescapeXml(content));
     else if (slash) close(name);
     else {
       open(name, attributes);
@@ -149,6 +162,7 @@ function readRows(xml, strings) {
         cell = { index: r ? columnIndex(r) : row.cells.length, type: t, value: '' };
       } else if (name === 'f' && cell) cell.formula = true;
       inside = name === 'v' || name === 't';
+      if (inside && cell) cell.hasValue = true;
     },
     text: (value) => {
       if (inside && cell) cell.value += value;
@@ -156,7 +170,7 @@ function readRows(xml, strings) {
     close: (name) => {
       inside = false;
       if (name !== 'c' || !cell) return;
-      if (cell.index >= 0 && cell.index < MAX_COLUMNS) row.cells[cell.index] = cell.formula && cell.value === '' && cell.type !== 'str' ? NO_RESULT : readCell(cell.type, cell.value, strings);
+      if (cell.index >= 0 && cell.index < MAX_COLUMNS) row.cells[cell.index] = cell.formula && (!cell.hasValue || (cell.value === '' && cell.type !== 'str')) ? NO_RESULT : readCell(cell.type, cell.value, strings);
       cell = null;
     },
   });

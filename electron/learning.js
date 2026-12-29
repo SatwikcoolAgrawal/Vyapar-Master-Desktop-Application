@@ -7,6 +7,8 @@ const SIMILAR = 0.86;
 const MAX_EXAMPLES = 3;
 const MAX_EMBEDDED_CHARACTERS = 1000;
 const BATCH = 32;
+// A refusal, or a bill that is known by its number, teaches nothing about the next request.
+const NOT_LEARNT = ['other', 'bill'];
 const PREFIX = 'task: sentence similarity | query: ';
 
 const embeddings = z.object({ data: z.array(z.object({ embedding: z.array(z.number()).length(768) })) });
@@ -81,7 +83,7 @@ function createLearning({ ledger, embedder, timeoutMs = 60000 }) {
       const usable = near.flatMap(({ id, words, request }) => {
         const understood = parseRequest(request);
         // A restored backup can hold anything, so an example is checked again before the model sees it.
-        return words.length <= MAX_LEARNT_WORDS && understood && grounded(understood, words) ? [{ id, words: words.replace(/\s+/g, ' '), request: JSON.stringify(understood) }] : [];
+        return words.length <= MAX_LEARNT_WORDS && understood && !NOT_LEARNT.includes(understood.intent) && grounded(understood, words) ? [{ id, words: words.replace(/\s+/g, ' '), request: JSON.stringify(understood) }] : [];
       });
       if (usable.length) store.touch(usable.map(({ id }) => id));
       return usable.map(({ words, request }) => ({ words, request }));
@@ -115,11 +117,12 @@ function createLearning({ ledger, embedder, timeoutMs = 60000 }) {
     if (!isOn()) return false;
     for (const pick of picked) {
       const said = plainWords(pick.words);
-      if (said) store.learnName(pick.kind, said, pick.id);
+      // A number in such words is more often a rate or a quantity than a part of the name.
+      if (said && !/\d/.test(said)) store.learnName(pick.kind, said, pick.id);
     }
     const understood = parseRequest(request);
     const final = understood && asSaved(understood, saved);
-    if (!final || ['other', 'bill'].includes(final.intent)) return false;
+    if (!final || NOT_LEARNT.includes(final.intent)) return false;
     const kept = await keep(words, final);
     if (wrong) await keep(wrong, final);
     return kept;

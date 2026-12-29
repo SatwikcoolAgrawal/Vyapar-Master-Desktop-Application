@@ -65,4 +65,14 @@ test('very long names in a crafted file do not freeze the reader, and a formula 
   const started = Date.now();
   expect(readXlsx(Buffer.from(zipSync(files))).sheets[0].rows).toEqual([{ number: 1, cells: [NO_RESULT] }]);
   expect(Date.now() - started).toBeLessThan(2000);
+  const read = (cell) => {
+    files['xl/worksheets/sheet1.xml'] = strToU8(`<worksheet><sheetData><row r="1">${cell}</row></sheetData></worksheet>`);
+    return readXlsx(Buffer.from(zipSync(files))).sheets[0].rows[0]?.cells;
+  };
+  expect(read('<c r="A1" t="str"><f>A2</f></c>')).toEqual([NO_RESULT]);
+  expect(read('<c r="A1" t="str"><f>A2</f><v></v></c><c r="B1"><v>1</v></c>')).toEqual(['', 1]);
+  expect(read('<c r="A1" t="inlineStr"><is><t><![CDATA[Verma & <Sons>]]></t></is></c>')).toEqual(['Verma & <Sons>']);
+  const again = Date.now();
+  expect(() => read('<![CDATA['.repeat(400000))).toThrow('not a working Excel file');
+  expect(Date.now() - again).toBeLessThan(2000);
 });

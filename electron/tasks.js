@@ -190,8 +190,8 @@ function createTasks({ listParties, listProducts, previewEntry, splitPayment }, 
     const drafted = items.map((item) => draftItem(item, products));
     // A model can lose a product in a long sentence and give its numbers to another one.
     // Words that mean another product are not a mention of the product inside them.
-    const rest = drafted.reduce((text, { means }) => (means ? text.replace(new RegExp(means.words.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), ' ') : text), question);
-    const lost = namedIn(products, rest).filter(({ id }) => drafted.every(({ item, similar }) => item.productId !== id && !similar.length));
+    const taken = drafted.flatMap(({ means }) => (means ? [{ name: means.words }] : []));
+    const lost = namedIn([...products, ...taken], question).filter(({ id }) => id && drafted.every(({ item, similar }) => item.productId !== id && !similar.length));
     if (lost.length) throw new Unclear(say(`I did not get the whole bill. Write it like this: 2 ${products[0].name} at 400, 5 ${lost[0].name} at 90.`, `Poora bill samajh nahi aaya. Aise likhiye: 2 ${products[0].name} 400 mein, 5 ${lost[0].name} 90 mein.`));
     const input = checked(newEntry, {
       type,
@@ -207,14 +207,18 @@ function createTasks({ listParties, listProducts, previewEntry, splitPayment }, 
     const used = new Set([
       ...items.flatMap(({ quantity, rate }) => [quantity, rate, Number((quantity * rate).toFixed(2))]),
       loading,
-      ...readNumbers([party, date, due, input.deliveryLocation, input.notes, ...drafted.map(({ item, means }) => `${item.productName} ${means?.words ?? ''}`)].join(' ')),
+      ...readNumbers([party, date, due, input.deliveryLocation, input.notes, ...drafted.map(({ item }, index) => (item.productId || items[index].rate ? item.productName : ''))].join(' ')),
     ]);
     const similar = { party: saved ? [] : closeTo(parties, party).slice(0, MAX_CHOICES).map(only), items: drafted.map((line) => line.similar) };
     const means = [learnt && { kind: 'party', words: party, name: learnt.name }, ...drafted.map((line) => line.means)].filter(Boolean);
     const card = { kind: 'bill', ...previewEntry(input), similar, ...(means.length && { means }) };
     const unused = unusedNumbers(used);
+    // The wrong side is the worst mistake of a model, and the past bills of the party show it.
+    const past = saved ? allEntries({ partyId: saved.id }) : [];
+    const isOtherSide = past.length > 0 && past.every((row) => row.type !== type);
     const warning = [
       unused.length && say(`I did not use this number: ${unused.join(', ')}.`, `Yeh number bill mein nahi hai: ${unused.join(', ')}.`),
+      isOtherSide && (type === 'sale' ? say(`Until now you only bought from ${saved.name}.`, `Ab tak aapne ${saved.name} se sirf kharida hai.`) : say(`Until now you only sold to ${saved.name}.`, `Ab tak aapne ${saved.name} ko sirf becha hai.`)),
       PAID.test(question) && say('The payment is not on this bill. After you save, click Add payment.', 'Payment is bill mein nahi hai. Save karke Add payment dabaiye.'),
       DISCOUNT.test(question) && say('The discount is not on this bill. Give me the lower price instead.', 'Discount is bill mein nahi hai. Kam kiya hua rate likhiye.'),
       GST_INCLUDED.test(question) && card.taxPaise > 0 && say('GST is added on top of the price you gave.', 'GST aapke rate ke upar joda gaya hai.'),

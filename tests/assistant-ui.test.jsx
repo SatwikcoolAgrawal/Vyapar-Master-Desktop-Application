@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { StrictMode } from 'react';
 import { RouterProvider, createMemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
@@ -7,6 +7,8 @@ import { ToastProvider } from '../src/components/Toast';
 import { clearChat } from '../src/components/assistant/chat';
 import { routes } from '../src/routes';
 
+// A busy computer can need more than the usual second.
+configure({ asyncUtilTimeout: 4000 });
 vi.mock('react-apexcharts', () => ({ default: () => null }));
 
 const MISSING = { state: 'missing', name: 'Qwen3.5 4B', receivedBytes: 0, totalBytes: 2590430368 };
@@ -285,4 +287,26 @@ test('leaving settings with unsaved text asks first', async () => {
   expect(await screen.findByText('Leave without saving?')).toBeTruthy();
   fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' }));
   expect(screen.getByLabelText('WAHA address').value).toBe('http://localhost:3000');
+});
+
+test('words marked wrong are linked to the next answer only when the owner says so', async () => {
+  const learning = { remember: vi.fn(async () => true), reject: vi.fn(async () => {}), forgetName: vi.fn(async () => {}) };
+  window.UserAPI.learning = learning;
+  window.UserAPI.assistant.ask = vi.fn(async () => ({ reply: 'Ram owes you ₹100.00.', facts: [], request: '{"intent":"owed"}', learns: true }));
+  model = { ...MISSING, state: 'ready' };
+  open('/assistant');
+  const askWords = async (words, count) => {
+    fireEvent.change(await screen.findByLabelText('Your question or task'), { target: { value: words } });
+    fireEvent.click(screen.getByRole('button', { name: 'Ask' }));
+    await waitFor(() => expect(screen.getAllByText('Ram owes you ₹100.00.')).toHaveLength(count));
+  };
+  await askWords('Ram ka galla', 1);
+  fireEvent.click(screen.getByRole('button', { name: 'Not right' }));
+  await askWords('Ram se kitna lena hai', 2);
+  fireEvent.click(screen.getByRole('button', { name: 'That is right' }));
+  expect(learning.remember).toHaveBeenCalledTimes(1);
+  expect(learning.remember.mock.calls[0][0]).not.toHaveProperty('wrong');
+  fireEvent.click(await screen.findByRole('button', { name: 'Yes, remember it' }));
+  expect(learning.remember).toHaveBeenLastCalledWith(expect.objectContaining({ words: 'Ram se kitna lena hai', wrong: 'Ram ka galla' }));
+  expect(screen.queryByRole('button', { name: 'Yes, remember it' })).toBeNull();
 });

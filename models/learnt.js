@@ -9,7 +9,10 @@ const normal = (text) => ` ${(text.toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) ?
 
 // The library keeps its own notes in the file, which a restored backup must not be able to set.
 function clearVectors(database) {
-  if (database.prepare("select 1 from sqlite_master where type = 'table' and name = 'learnt_requests'").get()) database.exec('update learnt_requests set vector = null');
+  if (database.prepare("select 1 from sqlite_master where type = 'table' and name = 'learnt_requests'").get()) {
+    database.exec(`delete from learnt_requests where id not in (select id from learnt_requests order by used_at desc, id desc limit ${MAX_REQUESTS})`);
+    database.exec('update learnt_requests set vector = null');
+  }
   database.exec('drop table if exists _sqliteai_vector');
 }
 
@@ -72,6 +75,14 @@ function createLearnt(db, sqlite, vectorLibrary) {
     });
   }
 
+  // A party or product with a new name may be what such words mean now, so the owner is asked again.
+  function forgetNamesLike(kind, name, id) {
+    const column = nameColumn[kind];
+    const rows = db.select({ id: learntNames.id, words: learntNames.words, target: column }).from(learntNames).where(isNotNull(column)).all();
+    const unclear = rows.filter(({ words, target }) => target !== id && normal(words).includes(normal(name))).map((row) => row.id);
+    if (unclear.length) db.delete(learntNames).where(inArray(learntNames.id, unclear)).run();
+  }
+
   const forgetName = (kind, words) => db.delete(learntNames).where(and(eq(learntNames.words, words), isNotNull(nameColumn[kind]))).run();
 
   const message = (kind) => db.select().from(learntMessages).where(eq(learntMessages.kind, kind)).get();
@@ -106,7 +117,7 @@ function createLearnt(db, sqlite, vectorLibrary) {
     if (gone.length) db.delete(learntRequests).where(inArray(learntRequests.id, gone)).run();
   }
 
-  return { canSearch, saveRequest, nearest, touch, withoutVector, setVector, forgetWords, names, learnName, forgetName, message, saveMessage, list, remove, forgetAll, forgetMentions };
+  return { canSearch, saveRequest, nearest, touch, withoutVector, setVector, forgetWords, names, learnName, forgetNamesLike, forgetName, message, saveMessage, list, remove, forgetAll, forgetMentions };
 }
 
 module.exports = { clearVectors, createLearnt, MAX_REQUESTS };

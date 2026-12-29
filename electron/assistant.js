@@ -64,8 +64,8 @@ const withExamples = (examples) =>
     : PROMPT;
 
 const CARD_INTENTS = ['draft', 'record_payment', 'bill_task', 'add_party', 'add_product'];
-// Which card it is, and on which side of the money and goods.
-const shapeOf = ({ intent, type, direction, action }) => [intent, type, direction, action].join();
+// Which card it is, on which side of the money and goods, and what has no word of its own to check.
+const shapeOf = ({ intent, type, direction, action, full, unit }) => [intent, type, direction, action, full, unit].join();
 
 // The model only turns a question into a request. Every name and amount in the reply comes from the ledger.
 function createAssistant({ ledger, config, model, learning, timeoutMs = 180000, builtinTimeoutMs = 600000 }) {

@@ -9,7 +9,7 @@ import { METHODS } from '../PaymentModal';
 import { useToast } from '../Toast';
 import { Button, Field, FormError, LinkButton, NumberField, TypeLabel } from '../ui';
 import { useAction } from '../useAction';
-import { addReply, forgetMeaning, learnSaved, markRight, markWrong, runCard, savedBill, updateMessage, useChat } from './chat';
+import { addReply, answerSame, forgetMeaning, learnSaved, markRight, markWrong, runCard, savedBill, updateMessage, useChat } from './chat';
 
 function CardFrame({ title, children }) {
   return (
@@ -473,8 +473,23 @@ const LinkCard = ({ card: { to, label } }) => (
 const CARDS = { bill: BillCard, payment: PaymentCard, task: TaskCard, party: PartyCard, product: ProductCard, link: LinkCard };
 
 // "Not right" is on every answer. "That is right" only after it, because a saved card already says so.
-export function Feedback({ id, card, choices, done, saving, learn, marked }) {
-  if (marked === 'wrong') return <p className="mt-2 text-sm text-ink-soft">Say it again in other words. I will remember what you meant.</p>;
+export function Feedback({ id, card, choices, done, saving, learn, marked, sameAs }) {
+  if (sameAs) {
+    return (
+      <div role="group" aria-label="Did you mean the same?" className="mt-2 border-l-2 border-thread pl-3 text-sm">
+        <p className="break-words">Did “{sameAs.wrong}” mean the same as “{sameAs.words}”?</p>
+        <div className="mt-2 flex flex-wrap gap-2">
+          <Button variant="secondary" onClick={() => answerSame(id, true)}>
+            Yes, remember it
+          </Button>
+          <Button variant="ghost" onClick={() => answerSame(id, false)}>
+            No
+          </Button>
+        </div>
+      </div>
+    );
+  }
+  if (marked === 'wrong') return <p className="mt-2 text-sm text-ink-soft">Say it again in other words.</p>;
   if (marked === 'right') return <p className="mt-2 text-sm text-ink-soft">Thank you. I will remember it.</p>;
   if (!learn || done || saving) return null;
   const isSaveable = ['bill', 'payment', 'party', 'product'].includes(card?.kind) || Boolean(choices);

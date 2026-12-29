@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
+import { configure, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import { RouterProvider, createMemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { fillPeriods } from '../src/components/SalesPurchasesChart';
@@ -10,6 +10,8 @@ import { TOPICS } from '../models/help.mjs';
 import { periodsOf } from '../src/pages/Accounts';
 import { routes } from '../src/routes';
 
+// A busy computer can need more than the usual second.
+configure({ asyncUtilTimeout: 4000 });
 vi.mock('react-apexcharts', () => ({ default: () => null }));
 // jsdom cannot draw pictures.
 vi.mock('../src/lib/logo', () => ({ toLogo: async (picture) => picture }));
@@ -329,6 +331,17 @@ test('a payment defaults to the balance and is sent in paise', async () => {
   await waitFor(() =>
     expect(window.UserAPI.payments.add).toHaveBeenCalledWith(expect.objectContaining({ entryId: 5, amountPaise: 435, method: 'cash', note: '' })),
   );
+});
+
+test('the last wording is only put in after a click, and says where it is from', async () => {
+  window.UserAPI.whatsapp.preview = vi.fn(async () => ({ ...preview, yours: 'Namaste, Bill No. 5' }));
+  open('/form/5');
+  fireEvent.click(await screen.findByRole('button', { name: 'Send on WhatsApp' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Use my last wording' }));
+  expect(screen.getByLabelText('Message').value).toBe('Namaste, Bill No. 5');
+  expect(screen.getByText(/wrote to another customer/)).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Use the standard text' }));
+  expect(screen.getByLabelText('Message').value).toBe('Bill No. 5');
 });
 
 test('a WhatsApp message is sent only after Send, with the edited text', async () => {

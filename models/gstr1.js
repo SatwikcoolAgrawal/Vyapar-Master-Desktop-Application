@@ -58,9 +58,12 @@ function documentRows(series, isIncluded, gapAnswer) {
       const before = bills[index - 1];
       const gapBefore = before ? before.gap : bill.gapBefore;
       const cancelledBefore = gapBefore && gapAnswer(gapBefore) === 'cancelled' ? gapBefore : null;
+      const isLast = index === bills.length - 1;
+      const cancelledAfter = isLast && bill.gap && gapAnswer(bill.gap) === 'cancelled' ? bill.gap : null;
       if (!isIncluded(bill)) {
         close();
-        row = null;
+        // The last bill is from an earlier month, but the numbers after it belong to this return.
+        row = cancelledAfter && { from: cancelledAfter.first, to: cancelledAfter.last, totnum: 0, cancel: cancelledAfter.count, net_issue: 0 };
         continue;
       }
       const follows = row && (bill.number === before.number + 1 || cancelledBefore);
@@ -71,10 +74,9 @@ function documentRows(series, isIncluded, gapAnswer) {
       row.cancel += cancelledBefore?.count ?? 0;
       row.net_issue += 1;
       row.to = bill.billNo;
-      const isLast = index === bills.length - 1;
-      if (isLast && bill.gap && gapAnswer(bill.gap) === 'cancelled') {
-        row.cancel += bill.gap.count;
-        row.to = bill.gap.last;
+      if (cancelledAfter) {
+        row.cancel += cancelledAfter.count;
+        row.to = cancelledAfter.last;
       }
     }
     close();
@@ -214,7 +216,7 @@ function buildReturn({ period, range, business, bills, lines, series, gaps, answ
   const gapKey = ({ billYear, first, last }) => `gap:${billYear}:${first}:${last}`;
   // Numbers made from dates have a gap at nearly every bill, so one answer covers them all.
   const areUnused = new Set(
-    [...Map.groupBy(gaps, ({ billYear, prefix }) => `series:${billYear}:${prefix}`)]
+    [...Map.groupBy(gaps, ({ billYear, prefix }) => `series:${period}:${billYear}:${prefix}`)]
       .filter(([, group]) => group.length > MANY_GAPS)
       .filter(([key, group]) => {
         const text = `Bill numbers are missing at ${group.length} places between ${group[0].first} and ${group.at(-1).last}. Was any of these numbers given to a bill that was cancelled or deleted?`;
@@ -237,6 +239,7 @@ function buildReturn({ period, range, business, bills, lines, series, gaps, answ
     notes.push(`The customer of ${listed(nowRegistered.map(nameOf))} has a GSTIN in Parties, but the bill was made without it. It counts as a sale to a customer without a GSTIN.`);
   }
   if (coded.some((line) => line.hsn.length < 6)) notes.push('HSN codes need 6 digits when your sales of last year were above ₹5 crore. The app can only check this for the bills in it.');
+  notes.push('After you file this return, do not delete its bills. The app does not know which bill numbers the portal already has.');
   notes.push('Credit notes, exports, reverse charge, advances and sales through online marketplaces are not in the file, because the app does not record them. Add them on the GST portal.');
 
   const figure = (label, group, rows) => ({ label, bills: group.length, taxablePaise: sumOf(rows, 'taxablePaise'), taxPaise: sumOf(rows, 'taxPaise') });

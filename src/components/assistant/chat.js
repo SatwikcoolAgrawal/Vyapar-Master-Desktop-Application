@@ -84,14 +84,22 @@ export function learnSaved(id, saved) {
     if (!stillMeant) quietly(window.UserAPI.learning?.forgetName({ kind, words }));
   }
   const { type, items, loadingChargePaise, amountPaise } = saved ?? {};
-  quietly(
-    window.UserAPI.learning?.remember({
-      ...learn,
-      ...(items && { saved: { kind: 'bill', type, items, loadingChargePaise } }),
-      ...(amountPaise && { saved: { kind: 'payment', type, amountPaise } }),
-      ...(picked?.length && { picked }),
-    }),
-  );
+  const { wrong, ...confirmed } = learn;
+  const lesson = {
+    ...confirmed,
+    ...(items && { saved: { kind: 'bill', type, items, loadingChargePaise } }),
+    ...(amountPaise && { saved: { kind: 'payment', type, amountPaise } }),
+    ...(picked?.length && { picked }),
+  };
+  quietly(window.UserAPI.learning?.remember(lesson));
+  // The next question can be about something else, so only the owner knows if both meant the same.
+  if (wrong) updateMessage(id, { sameAs: { ...lesson, wrong } });
+}
+
+export function answerSame(id, isSame) {
+  const { sameAs } = state.messages.find((item) => item.id === id);
+  updateMessage(id, { sameAs: undefined, focus: true });
+  if (isSame) quietly(window.UserAPI.learning?.remember(sameAs));
 }
 
 export function markWrong(id) {

@@ -156,7 +156,7 @@ The assistant gets used to your way of working. Everything it learns is kept in 
 
 - **Your requests**: when you save a card, it remembers what you wrote and what you saved. If an answer is wrong, click **Not right** and say it in other words.
 - **Names**: when you pick a party or product for a word such as "sariya", that word means it next time. The card says so.
-- **WhatsApp messages**: if you change a message before you send it, the next one of that kind uses your wording, with the new name and amounts. It does this only when every amount and date can be put back exactly.
+- **WhatsApp messages**: if you change a message before you send it, the next one of that kind has a **Use my last wording** button. It fills in the new name and amounts. Read the message before you send it.
 - **Last rate**: a card says when this party last paid another rate for a product.
 
 The second model, [EmbeddingGemma 2](https://huggingface.co/ggml-org/embeddinggemma-2-GGUF) (310 MB, Apache 2.0), finds earlier requests by meaning. The search runs inside the ledger with [SQLite-Vector](https://github.com/sqliteai/sqlite-vector) (Apache 2.0). Learning adds about a second to each question and 0.5 GB of memory. A card still needs your click, so check it as before.

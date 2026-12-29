@@ -75,13 +75,14 @@ const TABLES = ['__drizzle_migrations', 'entries', 'parties', 'payments', 'produ
 const MIGRATIONS = path.join(__dirname, '../models/migrations');
 const newestVersion = () => Math.max(...readMigrationFiles({ migrationsFolder: MIGRATIONS }).map(({ folderMillis }) => folderMillis));
 
-const NO_SPACE = ['ENOSPC', 'SQLITE_FULL'];
+const NO_SPACE = ['ENOSPC', 'SQLITE_FULL', 'SQLITE_IOERR_SHMSIZE'];
+const FULL = 'There is not enough free space on this computer. Nothing was changed. Make some space, then try again.';
 const UNREADABLE = /^(ENOENT|EACCES|EPERM|EBUSY|EIO|ENODEV|ENXIO|SQLITE_IOERR.*)$/;
 
 // The message for an error of the disk, or null when the file itself is the problem.
 function diskProblem(error) {
   const code = error.code ?? error.cause?.code;
-  if (NO_SPACE.includes(code)) return 'There is not enough free space on this computer. Nothing was changed. Make some space, then try again.';
+  if (NO_SPACE.includes(code)) return FULL;
   if (UNREADABLE.test(code)) return 'The file cannot be read. Check that the pen drive or folder is still there, then choose the file again.';
   return null;
 }
@@ -182,6 +183,10 @@ async function stageProtected(source, password, staged, settings) {
 
 // Everything runs on a private copy, so the chosen file and the live ledger stay untouched until the copy is proven to work.
 function stageBackup(source, staged, settings) {
+  // Asked first, because SQLite gives many different errors when the space runs out half way.
+  const { bavail, bsize } = fs.statfsSync(path.dirname(staged));
+  const bytes = Buffer.isBuffer(source) ? source.length : fs.statSync(source).size;
+  if (bavail * bsize < 3 * bytes + 1024 * 1024) throw new Error(FULL);
   removeDatabase(staged);
   try {
     if (Buffer.isBuffer(source)) fs.writeFileSync(staged, source, { mode: 0o600 });

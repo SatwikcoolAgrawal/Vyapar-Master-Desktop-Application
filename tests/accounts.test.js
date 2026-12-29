@@ -325,7 +325,7 @@ test('cancelled numbers, bills already sent early and large businesses', () => {
     hsn: { hsn_b2b: [{ qty: 4, txval: 400 }] },
     doc_issue: { doc_det: [{ docs: [{ from: '26-27/1', to: '26-27/4', totnum: 4, cancel: 1, net_issue: 3 }, { from: '26-27/6', to: '26-27/6', totnum: 1 }] }] },
   });
-  expect(ask()).toMatchObject({ figures: [{ bills: 2, taxablePaise: 20000 }], notes: [expect.stringContaining('2 bills that you already sent are not in the invoice list'), expect.anything(), expect.anything()] });
+  expect(ask()).toMatchObject({ figures: [{ bills: 2, taxablePaise: 20000 }], notes: [expect.stringContaining('2 bills that you already sent are not in the invoice list'), expect.anything(), expect.stringContaining('do not delete its bills'), expect.anything()] });
   ledger.accounts.answer({ key: 'gap:26-27:26-27/2:26-27/2', value: 'unused' });
   ledger.accounts.answer({ key: 'gap:26-27:26-27/5:26-27/5', value: 'cancelled' });
   ledger.accounts.answer({ key: 'iff:062026', value: 'all_in' });
@@ -467,12 +467,28 @@ test('numbers made from dates need one answer, and a missing first number can be
   const own = ['2026-04-02', '2026-04-03'].map((orderDate) => save({ partyId: party.id, orderDate, items }));
   ledger.removeEntry(own[0].id);
   const ask = () => ledger.accounts.gstReturn(APRIL, LATER);
-  expect(ask().questions.map(({ key }) => key).sort()).toEqual(['gap:26-27:26-27/1:26-27/1', 'series:26-27:INV']);
-  ledger.accounts.answer({ key: 'series:26-27:INV', value: 'each' });
+  expect(ask().questions.map(({ key }) => key).sort()).toEqual(['gap:26-27:26-27/1:26-27/1', 'series:042026:26-27:INV']);
+  ledger.accounts.answer({ key: 'series:042026:26-27:INV', value: 'each' });
   expect(ask().questions).toHaveLength(6);
-  ledger.accounts.answer({ key: 'series:26-27:INV', value: 'unused' });
+  ledger.accounts.answer({ key: 'series:042026:26-27:INV', value: 'unused' });
   ledger.accounts.answer({ key: 'gap:26-27:26-27/1:26-27/1', value: 'cancelled' });
   expect(ask().file.doc_issue.doc_det[0].docs).toContainEqual({ num: expect.any(Number), from: '26-27/1', to: '26-27/2', totnum: 2, cancel: 1, net_issue: 1 });
   ledger.saveSettings({ gstAnswers: 'not json' });
   expect(ask().file).toBeNull();
+});
+
+test('a deleted number after the last bill of the year is reported in March', () => {
+  register();
+  const party = ledger.saveParty({ name: 'Ram' });
+  const items = [itemOf(oneProduct(), 10000)];
+  save({ partyId: party.id, orderDate: '2027-02-20', items });
+  ledger.removeEntry(save({ partyId: party.id, orderDate: '2027-02-21', items }).id);
+  save({ partyId: party.id, orderDate: '2027-03-05', billNo: 'X1', items });
+  ledger.accounts.answer({ key: 'gap:26-27:26-27/2:26-27/2', value: 'cancelled' });
+  const docsOf = (range) => ledger.accounts.gstReturn(range, '2027-05-01').file.doc_issue.doc_det[0].docs;
+  expect(docsOf({ from: '2027-02-01', to: '2027-02-28' })).toEqual([{ num: 1, from: '26-27/1', to: '26-27/1', totnum: 1, cancel: 0, net_issue: 1 }]);
+  expect(docsOf({ from: '2027-03-01', to: '2027-03-31' })).toEqual([
+    { num: 1, from: '26-27/2', to: '26-27/2', totnum: 1, cancel: 1, net_issue: 0 },
+    { num: 2, from: 'X1', to: 'X1', totnum: 1, cancel: 0, net_issue: 1 },
+  ]);
 });

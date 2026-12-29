@@ -91,6 +91,9 @@ test('a backup from a newer version says to update the app, and a full disk does
   });
   expect(() => stageBackup(file, `${file}.staged`, {})).toThrow('not enough free space');
   full.mockRestore();
+  const nearlyFull = vi.spyOn(fs, 'statfsSync').mockReturnValue({ bavail: 100, bsize: 4096 });
+  expect(() => stageBackup(file, `${file}.staged`, {})).toThrow('not enough free space');
+  nearlyFull.mockRestore();
   const database = new Database(file);
   database.exec("insert into __drizzle_migrations (hash, created_at) values ('x', 9999999999999)");
   database.close();

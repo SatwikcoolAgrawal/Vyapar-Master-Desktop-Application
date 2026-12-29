@@ -114,7 +114,9 @@ function createLedger(db, learnt) {
     const rows = db.select({ id: table.id, name: table.name }).from(table).all();
     const isNewName = rows.find(({ id }) => id === input.id)?.name !== input.name;
     if (isNewName && rows.some(({ id, name }) => id !== input.id && name.toLowerCase() === input.name.toLowerCase())) throw new Error(message);
-    return save(table, input, { UNIQUE: message });
+    const row = save(table, input, { UNIQUE: message });
+    if (isNewName) learnt.forgetNamesLike(table === parties ? 'party' : 'product', row.name, row.id);
+    return row;
   }
 
   function remove(table, id, message) {

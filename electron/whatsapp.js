@@ -228,8 +228,9 @@ function createWhatsapp({ ledger, config, bills, timeoutMs = 30000 }) {
     const business = config.getPublic();
     const type = documentKind(entry, kind);
     const own = text.trim();
-    if (!isLearning() || own === TEXTS[type](entry, plain(business.businessName), business)) return;
-    const saved = templateOf(own, factsOf(entry, type, business), { names: knownNames(), required: ['name', type === 'reminder' ? 'balance' : 'total'] });
+    const standard = TEXTS[type](entry, plain(business.businessName), business);
+    if (!isLearning() || own === standard) return;
+    const saved = templateOf(own, factsOf(entry, type, business), { names: knownNames(), required: ['name', type === 'reminder' ? 'balance' : 'total'], standard });
     if (saved) ledger.learnt.saveMessage({ kind: type, ...saved });
   }
 
@@ -242,8 +243,9 @@ function createWhatsapp({ ledger, config, bills, timeoutMs = 30000 }) {
     const own = saved ? fill(saved, factsOf(entry, type, business), knownNames()) : null;
     return {
       to: `+${recipient(entry, business.countryCode)}`,
-      text: own ?? TEXTS[type](entry, plain(business.businessName), business),
-      ...(own && { yours: saved.id }),
+      text: TEXTS[type](entry, plain(business.businessName), business),
+      // Only offered, because a sentence that was meant for one customer cannot be told from the rest.
+      ...(own && { yours: own }),
       fileName: fileNameOf(entry),
       poll: pollFor(entry, kind),
     };
