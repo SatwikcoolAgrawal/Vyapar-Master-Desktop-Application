@@ -1,8 +1,9 @@
 import { useId, useState } from 'react';
 import { useToast } from '../../components/Toast';
-import { Button, Field, FormError, Loadable, Modal } from '../../components/ui';
+import { Button, Field, FormError, LinkButton, Loadable, Loading, Modal } from '../../components/ui';
 import { useAction } from '../../components/useAction';
 import { useApi } from '../../lib/useApi';
+import { whatsappProblem } from '../../lib/whatsapp';
 
 function Choice({ label, hint, checked, disabled, onChange, children }) {
   const id = useId();
@@ -53,6 +54,7 @@ export default function WhatsappModal({ entry, firstKind = 'bill', onClose }) {
   const [attachBill, setAttachBill] = useState(true);
   const [askReply, setAskReply] = useState(true);
   const [warning, setWarning] = useState(null);
+  const problem = useApi(() => whatsappProblem(entry));
   const preview = useApi(() => window.UserAPI.whatsapp.preview({ entryId: entry.id, kind }), [kind]);
   const text = edited ?? preview.data?.text ?? '';
   const ready = !preview.loading && !preview.error && text.trim();
@@ -76,6 +78,26 @@ export default function WhatsappModal({ entry, firstKind = 'bill', onClose }) {
             <Button onClick={onClose}>Close</Button>
           </div>
         </div>
+      </Modal>
+    );
+  }
+
+  if (problem.loading || problem.data) {
+    return (
+      <Modal key="problem" title="Send on WhatsApp" onClose={onClose}>
+        {problem.loading ? (
+          <Loading />
+        ) : (
+          <div className="space-y-4">
+            <p className="text-sm">{problem.data.text}</p>
+            <div className="flex justify-end gap-2">
+              <Button variant="secondary" onClick={onClose}>
+                Close
+              </Button>
+              <LinkButton to={problem.data.to}>{problem.data.action}</LinkButton>
+            </div>
+          </div>
+        )}
       </Modal>
     );
   }

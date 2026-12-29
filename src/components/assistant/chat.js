@@ -26,6 +26,10 @@ export const setQuestion = (question) => update({ question });
 export const updateMessage = (id, change) => update({ messages: state.messages.map((message) => (message.id === id ? { ...message, ...change } : message)) });
 export const addReply = (message) => update({ messages: [...state.messages, { ...message, id: nextId++, role: 'assistant' }] });
 
+export const billOf = ({ id, label, type, partyId, partyName, orderDate, totalPaise, balancePaise }) => ({ id, label, type, partyId, partyName, orderDate, totalPaise, balancePaise });
+// "Send it" in the next question then means this bill, and the model still learns nothing from the ledger.
+export const savedBill = (entry) => ({ done: billOf(entry), request: JSON.stringify({ intent: 'bill', number: 'last' }) });
+
 export function clearChat() {
   chatNumber += 1;
   state = EMPTY;

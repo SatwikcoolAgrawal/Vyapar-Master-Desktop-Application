@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import { RouterProvider, createMemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { fillPeriods } from '../src/components/SalesPurchasesChart';
+import { addReply, useChat } from '../src/components/assistant/chat';
 import { ToastProvider } from '../src/components/Toast';
 import { DEFAULT_DESIGN } from '../models/design.mjs';
 import { TOPICS } from '../models/help.mjs';
@@ -101,7 +102,7 @@ const emptyApi = () => ({
     save: vi.fn(async () => ({})),
   },
   model: { status: vi.fn(async () => ({ state: 'missing', totalBytes: 2e9, receivedBytes: 0 })) },
-  whatsapp: { status: vi.fn(async () => ({})), preview: vi.fn(async () => preview), send: vi.fn(async () => ({})) },
+  whatsapp: { status: vi.fn(async () => ({ configured: true, status: 'WORKING', message: '' })), preview: vi.fn(async () => preview), send: vi.fn(async () => ({})) },
   assistant: { ask: vi.fn() },
   updates: { status: vi.fn(async () => ({ state: 'none' })), install: vi.fn(async () => {}), openPage: vi.fn(async () => {}) },
   app: { info: vi.fn(async () => ({ name: 'vyapar-master', version: '1.0.1' })) },
@@ -661,4 +662,25 @@ test('a larger text size is used at once and saved', async () => {
   fireEvent.click(await screen.findByRole('radio', { name: 'Large' }));
   await waitFor(() => expect(document.documentElement.style.fontSize).toBe('112.5%'));
   expect(window.UserAPI.settings.save).toHaveBeenCalledWith({ textSize: 'large' });
+});
+
+test('a bill from the chat that is saved on the New bill page cannot be saved in the chat again', async () => {
+  addReply({ content: 'Bill', card: { kind: 'bill' } });
+  const { result } = renderHook(() => useChat());
+  const { id } = result.current.messages.at(-1);
+  window.UserAPI.parties.list.mockResolvedValue([party]);
+  window.UserAPI.products.list.mockResolvedValue([product]);
+  const draft = { type: 'sale', partyId: party.id, partyName: party.name, items: [{ productId: product.id, productName: product.name, quantity: 1, unitPricePaise: 100 }], orderDate: '2026-01-10' };
+  open({ pathname: '/form', state: { draft, messageId: id } });
+  fireEvent.click(await screen.findByRole('button', { name: 'Save bill' }));
+  await waitFor(() => expect(result.current.messages.at(-1).done).toBeTruthy());
+});
+
+test('WhatsApp that is not connected is said before a message is written', async () => {
+  window.UserAPI.whatsapp.status.mockResolvedValue({ configured: false, status: null, message: '' });
+  open('/form/5');
+  fireEvent.click(await screen.findByRole('button', { name: 'Send on WhatsApp' }));
+  expect(await screen.findByText(/not connected to this app yet.*Save as PDF/)).toBeTruthy();
+  expect(screen.getByRole('link', { name: 'Open Settings' })).toBeTruthy();
+  expect(screen.queryByLabelText('Message')).toBeNull();
 });

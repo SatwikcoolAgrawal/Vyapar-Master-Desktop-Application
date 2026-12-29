@@ -7,8 +7,8 @@ import { useAction } from './useAction';
 export const METHODS = { cash: 'Cash', upi: 'UPI', bank: 'Bank transfer', cheque: 'Cheque', other: 'Other' };
 
 const SIDES = {
-  sale: { title: 'Money received', who: 'Who paid you?', due: 'receivablePaise', none: 'Nobody has to pay you right now. Every sale is fully paid.', done: 'received from' },
-  purchase: { title: 'Money paid', who: 'Whom did you pay?', due: 'payablePaise', none: 'You do not have to pay anybody right now. Every purchase is fully paid.', done: 'paid to' },
+  sale: { title: 'Money received', who: 'Who paid you?', due: 'receivablePaise', none: 'Nobody has to pay you right now. Every sale is fully paid. For an advance, make the bill first.', done: 'received from' },
+  purchase: { title: 'Money paid', who: 'Whom did you pay?', due: 'payablePaise', none: 'You do not have to pay anybody right now. Every purchase is fully paid. For an advance, make the bill first.', done: 'paid to' },
 };
 
 export default function PaymentModal({ parties, type: firstType, partyId: firstParty, onSaved, onClose }) {

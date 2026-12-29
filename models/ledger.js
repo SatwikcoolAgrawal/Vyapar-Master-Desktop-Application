@@ -38,7 +38,7 @@ function translateConstraint(error, messages) {
   return kind ? new Error(messages[kind], { cause: error }) : error;
 }
 
-const PARTY_EXISTS = { UNIQUE: 'A party with this name already exists' };
+const PARTY_EXISTS = 'A party with this name already exists';
 
 function createLedger(db) {
   const entryColumns = {
@@ -106,6 +106,14 @@ function createLedger(db) {
     } catch (error) {
       throw translateConstraint(error, messages);
     }
+  }
+
+  // "Sunil Shah" and "sunil shah" would be two accounts for one person.
+  function saveNamed(table, input, message) {
+    const rows = db.select({ id: table.id, name: table.name }).from(table).all();
+    const isNewName = rows.find(({ id }) => id === input.id)?.name !== input.name;
+    if (isNewName && rows.some(({ id, name }) => id !== input.id && name.toLowerCase() === input.name.toLowerCase())) throw new Error(message);
+    return save(table, input, { UNIQUE: message });
   }
 
   function remove(table, id, message) {
@@ -252,7 +260,7 @@ function createLedger(db) {
   // Adds the party and the products that are new, and saves the bill. All of it is saved or nothing.
   function createEntry({ partyId, partyName, items, totalPaise, ...input }) {
     return db.transaction(() => {
-      const party = partyId ?? save(parties, { name: partyName }, PARTY_EXISTS).id;
+      const party = partyId ?? saveNamed(parties, { name: partyName }, PARTY_EXISTS).id;
       const added = new Map();
       const productOf = ({ productId, productName, unit, unitPricePaise }) => {
         const key = productName.toLowerCase();
@@ -313,7 +321,7 @@ function createLedger(db) {
     if (current && current.unit !== input.unit && db.select({ id: entryItems.id }).from(entryItems).where(eq(entryItems.productId, input.id)).limit(1).get()) {
       throw new Error('This product is used in bills, so its unit cannot change. Add a new product instead.');
     }
-    return save(products, input, { UNIQUE: 'A product with this name already exists' });
+    return saveNamed(products, input, 'A product with this name already exists');
   }
 
   const listParties = () =>
@@ -486,7 +494,7 @@ function createLedger(db) {
   return {
     listParties,
     partyStatement,
-    saveParty: (input) => save(parties, input, PARTY_EXISTS),
+    saveParty: (input) => saveNamed(parties, input, PARTY_EXISTS),
     removeParty: (id) => remove(parties, id, 'This party has bills, so it cannot be deleted'),
     listProducts: () => db.select().from(products).orderBy(asc(sql`lower(${products.name})`)).all(),
     saveProduct,

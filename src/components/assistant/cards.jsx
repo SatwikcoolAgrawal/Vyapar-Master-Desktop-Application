@@ -1,13 +1,15 @@
 import { useState } from 'react';
 import { LuCheck } from 'react-icons/lu';
 import { useNavigate } from 'react-router-dom';
-import { formatDate, formatMoney, formatQuantity, localDate, toPaise } from '../../lib/format';
+import { formatDate, formatMoney, formatQuantity, localDate, toPaise, toRupees } from '../../lib/format';
+import { useApi } from '../../lib/useApi';
 import WhatsappModal from '../../pages/Form/WhatsappModal';
+import { whatsappProblem } from '../../lib/whatsapp';
 import { METHODS } from '../PaymentModal';
 import { useToast } from '../Toast';
 import { Button, Field, FormError, LinkButton, NumberField, TypeLabel } from '../ui';
 import { useAction } from '../useAction';
-import { addReply, runCard, updateMessage } from './chat';
+import { addReply, runCard, savedBill, updateMessage } from './chat';
 
 function CardFrame({ title, children }) {
   return (
@@ -46,7 +48,7 @@ const Done = ({ children }) => (
 );
 
 const paymentFor = ({ id: entryId, label, type, partyId, partyName, balancePaise }) => ({
-  content: type === 'sale' ? `Payment for bill ${label}. If ${partyName} paid less, write how much, for example: received 500 for bill ${label}` : `Payment for bill ${label}. If you paid less, write how much, for example: paid 500 for bill ${label}`,
+  content: type === 'sale' ? `Payment for bill ${label}. If ${partyName} paid less, change the amount.` : `Payment for bill ${label}. If you paid less, change the amount.`,
   card: {
     kind: 'payment',
     partyName,
@@ -64,13 +66,8 @@ function WhatsappButton({ bill, reminder, variant }) {
     setProblem(null);
     // Read again, because the phone number or the balance may have changed since the card was made.
     const latest = await window.UserAPI.entries.get(bill.id);
-    if (!latest.partyPhone) {
-      setProblem({ text: `${latest.partyName} has no phone number. Click Edit there and add it.`, action: `Open ${latest.partyName}`, to: `/parties/${latest.partyId}` });
-      return;
-    }
-    const { configured, status, message } = await window.UserAPI.whatsapp.status();
-    if (!configured) setProblem({ text: 'WhatsApp is not connected yet. You connect it once in Settings.', action: 'Open Settings', to: '/settings' });
-    else if (status !== 'WORKING') setProblem({ text: message, action: 'Open Settings', to: '/settings' });
+    const found = await whatsappProblem(latest);
+    if (found) setProblem(found);
     else if (reminder && !latest.balancePaise) setProblem({ text: 'This bill is fully paid now, so nothing is due.', action: 'Open bill', to: `/form/${bill.id}` });
     else setEntry(latest);
   });
@@ -143,8 +140,6 @@ function TaskCard({ card: { bill, action } }) {
   );
 }
 
-const billOf = ({ id, label, type, partyId, partyName, orderDate, totalPaise, balancePaise }) => ({ id, label, type, partyId, partyName, orderDate, totalPaise, balancePaise });
-
 // Asks one thing at a time: first about the party, then about each product.
 function nextQuestion({ draft, similar }) {
   if (similar.party.length) return { title: `${draft.partyName} is not in your parties yet. Did you mean:`, name: draft.partyName, options: similar.party, index: -1 };
@@ -188,7 +183,7 @@ function BillCard({ id, card, saving, done, moved, error }) {
   const { draft, amounts, taxPaise, taxName, similar } = card;
   const change = () => {
     updateMessage(id, { moved: true });
-    navigate('/form', { state: { draft } });
+    navigate('/form', { state: { draft, messageId: id } });
   };
   // Saved from the form and once more from here, it would be two bills.
   if (moved) {
@@ -214,12 +209,7 @@ function BillCard({ id, card, saving, done, moved, error }) {
       const items = draft.items.map((item, at) => (at === question.index && option ? { ...item, productId: option.id, productName: option.name } : item));
       return { card: await withDraft(card, { items }, { ...similar, items: similar.items.map((names, at) => (at === question.index ? [] : names)) }) };
     });
-  const save = () =>
-    runCard(id, async () => {
-      const entry = await window.UserAPI.entries.create(draft);
-      // "Send it" in the next question then means this bill, and the model still learns nothing from the ledger.
-      return { done: billOf(entry), request: JSON.stringify({ intent: 'bill', number: 'last' }) };
-    });
+  const save = () => runCard(id, async () => savedBill(await window.UserAPI.entries.create(draft)));
 
   return (
     <CardFrame title={draft.type === 'sale' ? 'New sale, not saved yet' : 'New purchase, not saved yet'}>
@@ -288,7 +278,11 @@ const CardError = ({ error }) =>
     </div>
   );
 
-function PaymentCard({ id, card: { payment, partyName, duePaise, parts }, saving, done, error }) {
+function PaymentCard({ id, card, saving, done, error }) {
+  const { payment, partyName, duePaise } = card;
+  const change = (values) => updateMessage(id, { card: { ...card, payment: { ...payment, ...values } }, error: null });
+  const split = useApi(() => (done ? [] : window.UserAPI.payments.split(payment)), [payment.amountPaise, Boolean(done)]);
+  const parts = split.data ?? card.parts;
   const received = payment.type === 'sale';
   const what = `${formatMoney(payment.amountPaise)} ${received ? 'received from' : 'paid to'} ${partyName}`;
   if (done) {
@@ -313,7 +307,7 @@ function PaymentCard({ id, card: { payment, partyName, duePaise, parts }, saving
     runCard(id, async () => {
       const now = await window.UserAPI.payments.split(payment);
       if (JSON.stringify(now) !== JSON.stringify(parts)) {
-        updateMessage(id, { card: { kind: 'payment', payment, partyName, duePaise, parts: now } });
+        split.reload();
         throw new Error('The bills have changed since. Check the new split and click Save payment again.');
       }
       return { done: { parts: await window.UserAPI.payments.settle(payment) } };
@@ -323,32 +317,36 @@ function PaymentCard({ id, card: { payment, partyName, duePaise, parts }, saving
       <Rows
         rows={[
           [received ? 'From' : 'To', partyName],
-          ['Amount', <strong key="amount">{formatMoney(payment.amountPaise)}</strong>],
           ['Date', formatDate(payment.paidOn)],
-          ...parts.map(({ label, amountPaise }) => [`For bill ${label}`, formatMoney(amountPaise)]),
-          ['Still due', duePaise > payment.amountPaise && formatMoney(duePaise - payment.amountPaise)],
+          ...(split.error ? [] : parts).map(({ label, amountPaise }) => [`For bill ${label}`, formatMoney(amountPaise)]),
+          ['Still due', !split.error && duePaise > payment.amountPaise && formatMoney(duePaise - payment.amountPaise)],
         ]}
       />
-      <Field
-        label="How was it paid?"
-        as="select"
-        className="max-w-48"
-        disabled={saving}
-        value={payment.method}
-        onChange={(event) => updateMessage(id, { card: { kind: 'payment', payment: { ...payment, method: event.target.value }, partyName, duePaise, parts } })}
-      >
-        {Object.entries(METHODS).map(([value, label]) => (
-          <option key={value} value={value}>
-            {label}
-          </option>
-        ))}
-      </Field>
+      <div className="grid max-w-md grid-cols-2 gap-4">
+        <NumberField
+          key={`${payment.type} ${payment.partyId} ${payment.entryId}`}
+          label="Amount (₹)"
+          min="0.01"
+          max={toRupees(duePaise)}
+          disabled={saving}
+          defaultValue={toRupees(payment.amountPaise)}
+          hint={`${formatMoney(duePaise)} is due`}
+          onChange={(event) => change({ amountPaise: toPaise(event.target.value) || 0 })}
+        />
+        <Field label="How was it paid?" as="select" disabled={saving} value={payment.method} onChange={(event) => change({ method: event.target.value })}>
+          {Object.entries(METHODS).map(([value, label]) => (
+            <option key={value} value={value}>
+              {label}
+            </option>
+          ))}
+        </Field>
+      </div>
       <Actions>
-        <Button disabled={saving} onClick={save}>
+        <Button disabled={saving || split.loading || Boolean(split.error)} onClick={save}>
           {saving ? 'Saving…' : 'Save payment'}
         </Button>
       </Actions>
-      <CardError error={error} />
+      <CardError error={split.error ?? error} />
     </CardFrame>
   );
 }

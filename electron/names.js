@@ -59,4 +59,4 @@ const numberMeanings = (text) =>
   });
 const readNumbers = (text) => numberMeanings(text.toLowerCase().replace(/[a-z]+/g, (word) => NUMBER_WORDS[word] ?? word)).flat();
 
-module.exports = { closeTo, findNamed, findProduct, isTypo, namedIn, namesOf, numberMeanings, readNumbers, startsInside, words };
+module.exports = { closeTo, contains, findNamed, findProduct, isTypo, namedIn, namesOf, numberMeanings, readNumbers, startsInside, words };

@@ -155,7 +155,7 @@ const PARTS = [{ entryId: 1, label: '26-27/4', amountPaise: 90000 }, { entryId: 
 
 test('a payment shows its split, and a split that changed is shown again before it is saved', async () => {
   const changed = [{ entryId: 2, label: '26-27/14', amountPaise: 100000 }];
-  window.UserAPI.payments = { split: vi.fn(async () => changed), settle: vi.fn(async () => changed) };
+  window.UserAPI.payments = { split: vi.fn(async () => changed).mockResolvedValueOnce(PARTS), settle: vi.fn(async () => changed) };
   await askFor({ card: { kind: 'payment', payment: PAYMENT, partyName: 'Verma & Sons', duePaise: 150000, parts: PARTS } });
   expect(screen.getByText('For bill 26-27/4')).toBeTruthy();
   fireEvent.change(screen.getByLabelText('How was it paid?'), { target: { value: 'upi' } });
@@ -167,6 +167,25 @@ test('a payment shows its split, and a split that changed is shown again before 
   expect(await screen.findByText(/^Payment saved\./)).toBeTruthy();
   expect(window.UserAPI.payments.settle).toHaveBeenCalledTimes(1);
   expect(window.UserAPI.payments.settle).toHaveBeenCalledWith({ ...PAYMENT, method: 'upi' });
+});
+
+test('the amount on a payment card can be changed, and a wrong one cannot be saved', async () => {
+  const split = vi.fn(async ({ amountPaise }) => {
+    if (amountPaise > 150000) throw new Error('The amount is more than what is due');
+    return [{ entryId: 1, label: '26-27/4', amountPaise }];
+  });
+  window.UserAPI.payments = { split, settle: vi.fn(async ({ amountPaise }) => [{ entryId: 1, label: '26-27/4', amountPaise }]) };
+  await askFor({ card: { kind: 'payment', payment: PAYMENT, partyName: 'Verma & Sons', duePaise: 150000, parts: PARTS } });
+  const save = () => screen.getByRole('button', { name: 'Save payment' });
+  fireEvent.change(screen.getByLabelText(/^Amount/), { target: { value: '9000' } });
+  expect((await screen.findByRole('alert')).textContent).toContain('more than what is due');
+  expect(save().disabled).toBe(true);
+  fireEvent.change(screen.getByLabelText(/^Amount/), { target: { value: '200' } });
+  expect(await screen.findByText('₹200.00')).toBeTruthy();
+  await waitFor(() => expect(save().disabled).toBe(false));
+  fireEvent.click(save());
+  expect(await screen.findByText(/^Payment saved\. ₹200\.00/)).toBeTruthy();
+  expect(window.UserAPI.payments.settle).toHaveBeenCalledWith({ ...PAYMENT, amountPaise: 20000 });
 });
 
 test('a choice replaces the question with its card', async () => {

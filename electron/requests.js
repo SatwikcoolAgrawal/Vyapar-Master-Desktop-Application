@@ -118,6 +118,7 @@ const EXAMPLES = [
   ['Naya customer jodo Kiran Rao 9000000001', { intent: 'add_party', name: 'Kiran Rao', phone: '9000000001', address: '', gstin: '' }],
   ['Add item wheat, 50 per kg, 5% GST', { intent: 'add_product', name: 'wheat', unit: 'kg', rate: 50, gst: 5 }],
   ['How do I put my logo on the bill?', { intent: 'help', topic: 'design' }],
+  ['Galat payment kaise hatau?', { intent: 'help', topic: 'wrong_payment' }],
   ['Bill delete kaise karte hain?', { intent: 'help', topic: 'change' }],
   // Follow-ups: each one changes the request just before it.
   ['12 wheat becha Kiran ko', draft('sale', 'Kiran', [['wheat', 12, 0]])],
@@ -172,6 +173,9 @@ const LEAST = /\bsabse (kam|chh?ot[aei])\b|(?<!at )\b(least|smallest|lowest|fewe
 const MOST = /\bsabse (zyada|jyada|bad[aei])\b|\b(most|largest|biggest|highest)\b/i;
 const LEAST_ORDERS = { owed: 'least', top: 'least', entries: 'smallest' };
 
+const CUSTOMER = /\b(customers?|grahak)\b/i;
+const SUPPLIER = /\bsuppliers?\b/i;
+
 const TOOK_AWAY = /\ble (gay[aei]|gai)\b/i;
 const NEWEST = /\b(last|latest|newest|recent|aakhri|akhri|abhi)\b/i;
 // "Send it" means the bill that was just shown or saved.
@@ -224,6 +228,7 @@ function correct(request, question, previous) {
     ...understood,
     ...(wantsLeast && LEAST_ORDERS[intent] && { order: LEAST_ORDERS[intent] }),
     ...(EVERYONE.test(party ?? '') && { party: '' }),
+    ...(intent === 'top' && CUSTOMER.test(question) !== SUPPLIER.test(question) && { type: CUSTOMER.test(question) ? 'sale' : 'purchase' }),
     ...(type === 'purchase' && isSale && { type: 'sale' }),
     ...(['record_payment', 'payments'].includes(intent) && { direction: directionOf(party, question) ?? understood.direction }),
     // A bill that nobody named would be sent or printed instead of the right one.

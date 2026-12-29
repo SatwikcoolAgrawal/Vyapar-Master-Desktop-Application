@@ -22,7 +22,7 @@ export default function RestoreBackup({ disabled, variant = 'secondary' }) {
       {confirming && (
         <ConfirmModal
           title="Restore from a backup?"
-          message="The backup you choose replaces the current ledger, and the app restarts. Entries added after that backup was made will no longer be in the ledger."
+          message="The backup you choose replaces the current ledger, and the app restarts. Bills and payments added after that backup was made will no longer be in the ledger."
           confirmLabel={restore.busy ? 'Restoring…' : 'Choose backup'}
           busy={restore.busy}
           onConfirm={restore.run}

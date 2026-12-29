@@ -265,3 +265,11 @@ test('a bill switched between sale and purchase does not take the other side\'s 
   expect(sale.billNo).toBe('25-26/1');
   expect(ledger.saveEntry(entry({ id: sale.id, type: 'purchase', billNo: '25-26/1' })).billNo).toBe('');
 });
+
+test('a name that differs only in capitals is refused, and an old pair can still be edited', () => {
+  const sunil = ledger.saveParty({ name: 'Sunil Shah' });
+  expect(() => ledger.saveParty({ name: 'sunil shah' })).toThrow('already exists');
+  expect(ledger.saveParty({ id: sunil.id, name: 'SUNIL Shah' }).name).toBe('SUNIL Shah');
+  ledger.saveProduct({ name: 'Rod', unit: 'pcs' });
+  expect(() => ledger.saveProduct({ name: 'ROD', unit: 'kg' })).toThrow('already exists');
+});

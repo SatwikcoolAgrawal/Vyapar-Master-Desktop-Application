@@ -2,7 +2,7 @@ const { GST_RATES_BP } = require('../models/bill.mjs');
 const { TOPICS } = require('../models/help.mjs');
 const { newEntry, party: partyInput, product: productInput } = require('../models/validation');
 const { day, money } = require('./bills');
-const { closeTo, findNamed, findProduct, namedIn, numberMeanings, readNumbers, startsInside, words } = require('./names');
+const { closeTo, contains, findNamed, findProduct, namedIn, numberMeanings, readNumbers, startsInside, words } = require('./names');
 const { isoDate, readDate } = require('./periods');
 const { NEWEST, UNSAVED } = require('./requests');
 
@@ -12,12 +12,19 @@ const only = ({ id, name }) => ({ id, name });
 
 // Read from the words and not by the model, because there are only a few ways to say it.
 const METHOD_WORDS = {
+  cash: /\b(cash|naq?k?ad)\b/i,
   upi: /\b(upi|g ?pay|google ?pay|phone ?pe|paytm|bhim)\b/i,
   cheque: /\b(cheque|chq|check (se|number)|by check)\b/i,
   bank: /\b(bank|neft|rtgs|imps)\b/i,
 };
-const UNITS = { bag: /^(bags?|bori|boriya?n?|katt[ae])$/, box: /^(box|boxes|peti)$/, kg: /^(kgs?|kilos?)$/, litre: /^(litres?|liters?|ltr)$/, ton: /^(tons?|tonnes?)$/, pcs: /^(pcs?|pieces?|nag)$/, m: /^(met(re|er)s?|mtr)$/, dozen: /^(dozens?|darjan)$/, packet: /^(packets?|pkt)$/ };
+const UNITS = { bag: /^(bags?|bori|boriya?n?|katt[ae])$/, box: /^(box|boxes|peti)$/, kg: /^(kgs?|kilos?)$/, litre: /^(litres?|liters?|ltr)$/, ton: /^(tons?|tonnes?)$/, pcs: /^(pcs?|pieces?|nag)$/, m: /^(met(re|er)s?|mtr)$/, dozen: /^(dozens?|darjan)$/, g: /^(g|gms?|grams?)$/, quintal: /^(quintals?|qtl|kuntal)$/, ml: /^(ml|millilit(re|er)s?)$/, packet: /^(packets?|pkt)$/ };
 const unitNamed = (text) => Object.keys(UNITS).find((unit) => UNITS[unit].test(text));
+// "10 bag diye" is goods, so "diye" counts only right after an amount.
+const PAID = /(?<!not )\b(paid|payments?|received|advance|jama|cash|upi|paytm|g ?pay|phone ?pe)\b|(\d|sau|hazaa?r)\s*(rs|rupa?ye|rupee)?\s*(de )?(diye|mile)\b/i;
+const DISCOUNT = /\b(discount|chh?(oo|u)t)\b|%\s*off\b/i;
+const GST_INCLUDED = /\b(incl(uding|usive|uded)?\.? (of )?(all )?(gst|tax)|(gst|tax) (included|inclusive|ke saa?th|sahit|mila ?kar))\b/i;
+const RETURNED = /\b(returned|returns?|wapas|wapis|lauta\w*)\b/i;
+const KAL = /\b(yesterday|tomorrow|kal|parson?)\b/gi;
 const ALL_OF_IT = /\b(full|fully|all|whole|entire|clear(ed)?|settled?|mark|balance|poor[aei]|pur[aei]|sab|saar[aei]|sar[aei]|baaki|baki|chukt[aeiu]?|chuka|khatam|hisaa?b)\b/i;
 
 // The steps are in models/help.mjs. This says the same for a question in Hindi.
@@ -27,6 +34,7 @@ const HELP_IN_HINDI = {
   owed: 'Home par dikhta hai kitna lena hai aur kitna dena hai. Naam dabane par uska poora hisaab khulta hai.',
   send: 'Pehle Settings mein WhatsApp jodiye. Phir bill kholiye aur Send on WhatsApp dabaiye.',
   pdf: 'Bill kholiye aur Save as PDF dabaiye. Us file ko print kar sakte hain.',
+  wrong_payment: 'Bill kholiye. Payments ke neeche galat payment ke saamne kachre ke dibbe ka nishaan dabaiye, phir Delete dabaiye.',
   change: 'Bills se bill kholiye, galti theek kijiye aur Save changes dabaiye. Hatane ke liye upar Delete dabaiye.',
   party: 'Parties kholiye, Add party dabaiye, naam aur phone likhiye aur Save dabaiye.',
   product: 'Products kholiye aur Add product dabaiye, ya product ke saamne Edit. Rate likhiye aur Save dabaiye.',
@@ -57,6 +65,10 @@ function checked(schema, value) {
 // Works out what the owner wants done and returns a card for it. Only a click on that card saves or sends anything.
 function createTasks({ listParties, listProducts, previewEntry, splitPayment }, { question, said, now, say, findBills, allEntries }) {
   const today = isoDate(now);
+  const NO_ADVANCE = say(' Advances cannot be saved yet. Make the bill first, then add the money.', ' Advance abhi save nahi hota. Pehle bill banaiye, phir paisa jodiye.');
+
+  // The numbers of the question that are not on the card, so nothing is left out in silence.
+  const unusedNumbers = (used) => numberMeanings(question).filter((meanings) => !meanings.some((number) => used.has(number))).map((meanings) => meanings.at(-1));
 
   // Drops what the model filled in by itself. Every number and every other word must come from the user.
   const numbersSaid = new Set(readNumbers(said));
@@ -96,12 +108,12 @@ function createTasks({ listParties, listProducts, previewEntry, splitPayment }, 
   function withParty(name, make) {
     const rows = listParties();
     const partial = rows.filter((row) => startsInside(row, name));
-    const row = findNamed(rows, name) ?? (partial.length === 1 ? partial[0] : undefined);
+    const row = findNamed(rows, name) ?? (partial.length === 1 && contains(partial[0].name, name) ? partial[0] : undefined);
     if (row) return make(row);
     const close = partial.length ? partial : closeTo(rows, name);
     if (!close.length) throw new Unclear(say(`No party is saved as “${name}”. Check the spelling.`, `“${name}” naam se koi party save nahi hai. Spelling dekh lijiye.`));
     return {
-      reply: partial.length
+      reply: partial.length > 1
         ? say(`Which ${name} do you mean?`, `Kaun sa ${name}?`)
         : say(`No party is saved as “${name}”. Did you mean one of these?`, `“${name}” naam se koi party save nahi hai. Kya inme se koi hai?`),
       asked: true,
@@ -122,23 +134,37 @@ function createTasks({ listParties, listProducts, previewEntry, splitPayment }, 
     choices: rows.slice(0, MAX_CHOICES).map((row) => choice(describeBill(row), () => make(row))),
   });
 
+  // The unit written after the quantity. With the same quantity twice, the one next to the product.
+  function saidUnit(quantity, product) {
+    const matches = [...said.matchAll(new RegExp(`(?<![\\d.])${String(quantity).replace('.', '\\.')}\\s*([a-z]+)(?:\\s+(?:of\\s+)?([\\p{L}\\p{N}]+))?`, 'giu'))];
+    const match = matches.length === 1 ? matches[0] : matches.find(([, , next]) => next && words(product).startsWith(words(next)));
+    return match && unitNamed(match[1].toLowerCase());
+  }
+
   function draftItem({ product, quantity, rate }, products) {
     if (!product) throw new Unclear(say('Which product is it for?', 'Kaun sa product?'));
     if (!saidNumber(quantity)) throw new Unclear(say(`How much ${product}?`, `${product} kitna?`));
     const found = findProduct(products, product);
+    const inUnit = saidUnit(quantity, product);
+    if (found && inUnit && inUnit !== (unitNamed(found.unit.toLowerCase()) ?? found.unit)) {
+      throw new Unclear(say(`${found.name} is saved in ${found.unit}, not ${inUnit}. How many ${found.unit} is it?`, `${found.name} ${found.unit} mein save hai, ${inUnit} mein nahi. Kitna ${found.unit} hai?`));
+    }
     const similar = found ? [] : closeTo(products, product).slice(0, MAX_CHOICES).map(only);
     // "10 bags for 4000" is a price for all of them, which a model may already have divided.
     const known = numbersSaid.has(rate) || numbersSaid.has(Number((rate * quantity).toFixed(2)));
     const unitPricePaise = (rate && known ? toPaise(rate) : found?.unitPricePaise) ?? 0;
     // With a similar product the owner first says if it is that one, which may already have a price.
     if (!unitPricePaise && !similar.length) throw new Unclear(say(`What is the price of one ${found?.unit ?? 'unit'} of ${found?.name ?? product}?`, `${found?.name ?? product} ka rate kya hai?`));
-    const unit = found?.unit ?? unitNamed(new RegExp(`(?:^|\\D)${quantity}\\s*([a-z]+)`, 'i').exec(said)?.[1].toLowerCase() ?? '') ?? 'pcs';
+    const unit = found?.unit ?? inUnit ?? 'pcs';
     return { similar, item: { ...(found && { productId: found.id }), productName: found?.name ?? product, unit, quantity, unitPricePaise, gstRateBp: 0 } };
   }
 
   function draft({ type, party, items, loading, date, due, delivery, notes }) {
     if (!party || !isSaid(party)) throw new Unclear(type === 'sale' ? say('Whom did you sell to?', 'Kisko becha?') : say('Whom did you buy from?', 'Kisse kharida?'));
-    const orderDate = pastDay(date, Boolean(due));
+    if (RETURNED.test(question)) throw new Unclear(say('Returned goods cannot be saved from here. Open the bill, lower the quantity and click Save changes.', 'Wapas aaya maal yahan se save nahi hota. Bill kholiye, quantity kam kijiye aur Save changes dabaiye.'));
+    // "Diya, kal paise dega": the only "kal" is the day of the payment, not of the bill.
+    const isDueOnly = due && question.match(KAL)?.length === 1 && due.match(KAL);
+    const orderDate = pastDay(isDueOnly ? '' : date, Boolean(due));
     const parties = listParties();
     const products = listProducts();
     // Only the exact name, because a similar name can be another person.
@@ -163,10 +189,15 @@ function createTasks({ listParties, listProducts, previewEntry, splitPayment }, 
       loading,
       ...readNumbers([party, date, due, delivery, notes, ...items.map(({ product }) => product)].join(' ')),
     ]);
-    const unused = numberMeanings(question).filter((meanings) => !meanings.some((number) => used.has(number))).map((meanings) => meanings.at(-1));
-    const warning = unused.length ? say(` I did not use this number: ${unused.join(', ')}. If it is a payment, add it after you save the bill.`, ` Yeh number bill mein nahi hai: ${unused.join(', ')}. Agar yeh payment hai, to bill save karke jodiye.`) : '';
     const similar = { party: saved ? [] : closeTo(parties, party).slice(0, MAX_CHOICES).map(only), items: drafted.map((line) => line.similar) };
     const card = { kind: 'bill', ...previewEntry(input), similar };
+    const unused = unusedNumbers(used);
+    const warning = [
+      unused.length && say(`I did not use this number: ${unused.join(', ')}.`, `Yeh number bill mein nahi hai: ${unused.join(', ')}.`),
+      PAID.test(question) && say('The payment is not on this bill. After you save, click Add payment.', 'Payment is bill mein nahi hai. Save karke Add payment dabaiye.'),
+      DISCOUNT.test(question) && say('The discount is not on this bill. Give me the lower price instead.', 'Discount is bill mein nahi hai. Kam kiya hua rate likhiye.'),
+      GST_INCLUDED.test(question) && card.taxPaise > 0 && say('GST is added on top of the price you gave.', 'GST aapke rate ke upar joda gaya hai.'),
+    ].filter(Boolean).map((line) => ` ${line}`).join('');
     const { partyName, totalPaise } = card.draft;
     if (similar.party.length || similar.items.some((names) => names.length)) {
       return { card, reply: say('Almost ready. Please answer the question on the bill.', 'Bill lagbhag taiyaar hai. Bill par likhe sawaal ka jawab dijiye.') + warning };
@@ -182,7 +213,10 @@ function createTasks({ listParties, listProducts, previewEntry, splitPayment }, 
 
   function recordPayment({ direction, party, bill, amount, full, date }) {
     const paidOn = pastDay(date);
-    const method = Object.keys(METHOD_WORDS).find((name) => METHOD_WORDS[name].test(said)) ?? 'cash';
+    const methodIn = (text) => Object.keys(METHOD_WORDS).find((name) => METHOD_WORDS[name].test(text));
+    // An answer such as "Ram" or "500" belongs to the question before it. A whole new payment does not.
+    const isWhole = Boolean(party) && ` ${words(question)} `.includes(` ${words(party)} `) && readNumbers(question).includes(amount);
+    const method = methodIn(question) ?? (isWhole ? undefined : methodIn(said)) ?? 'cash';
     const givenPaise = toPaise(saidNumber(amount));
 
     const make = (type, { id: partyId, name, receivablePaise, payablePaise }, row, canSwap = true) => {
@@ -196,7 +230,7 @@ function createTasks({ listParties, listProducts, previewEntry, splitPayment }, 
       };
       if (!duePaise) {
         const reply = received ? say(`${name} owes you nothing, so there is no bill to put this money on.`, `${name} se kuch lena nahi hai, isliye yeh paisa kisi bill par nahi likh sakte.`) : say(`You owe ${name} nothing, so there is no bill to put this money on.`, `${name} ko kuch dena nahi hai, isliye yeh paisa kisi bill par nahi likh sakte.`);
-        if (!swapped) throw new Unclear(reply);
+        if (!swapped) throw new Unclear(reply + NO_ADVANCE);
         const other = received ? say(` You owe ${name} ${money(otherDue)}. Is this what you meant?`, ` ${name} ko ${money(otherDue)} dena hai. Kya aap yeh kehna chahte the?`) : say(` ${name} owes you ${money(otherDue)}. Is this what you meant?`, ` ${name} se ${money(otherDue)} lena hai. Kya aap yeh kehna chahte the?`);
         return { reply: reply + other, asked: true, ...swapped };
       }
@@ -207,8 +241,10 @@ function createTasks({ listParties, listProducts, previewEntry, splitPayment }, 
       const payment = { partyId, type, ...(row && { entryId: row.id }), amountPaise, paidOn, method, note: '' };
       const what = received ? say(`${money(amountPaise)} received from ${name}.`, `${name} se ${money(amountPaise)} mila.`) : say(`${money(amountPaise)} paid to ${name}.`, `${name} ko ${money(amountPaise)} diya.`);
       const tooMuch = givenPaise > duePaise ? say(`You wrote ${money(givenPaise)}, but only ${money(duePaise)} is due. `, `Aapne ${money(givenPaise)} likha, par sirf ${money(duePaise)} baaki hai. `) : '';
+      const unused = unusedNumbers(new Set([amount, ...readNumbers([party, name, date, bill, row?.label].join(' '))]));
+      const warning = (unused.length ? say(` I did not use this number: ${unused.join(', ')}. Tell me one payment at a time.`, ` Yeh number payment mein nahi hai: ${unused.join(', ')}. Ek baar mein ek payment bataiye.`) : '') + (tooMuch && NO_ADVANCE);
       return {
-        reply: tooMuch + what + say(' Check it and click Save payment.', ' Dekh kar Save payment dabaiye.'),
+        reply: tooMuch + what + say(' Check it and click Save payment.', ' Dekh kar Save payment dabaiye.') + warning,
         card: { kind: 'payment', payment, partyName: name, duePaise, parts: splitPayment(payment) },
         ...swapped,
       };

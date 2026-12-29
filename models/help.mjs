@@ -2,13 +2,13 @@
 export const TOPICS = {
   sale: {
     title: 'Make a bill',
-    steps: ['Click New bill and choose Sale, or Purchase when you bought goods.', 'Choose the party and the product, and type the quantity.', 'Check the total and click Save bill.'],
+    steps: ['Click New bill and choose Sale, or Purchase when you bought goods.', 'Choose the customer or supplier and the product, and type the quantity.', 'Check the total and click Save bill.'],
     to: '/form',
     action: 'Make a bill',
   },
   payment: {
     title: 'Record money received or paid',
-    steps: ['On Home, click Money received or Money paid.', 'Choose the party and type the amount.', 'Click Save. The oldest unpaid bills are paid first.'],
+    steps: ['On Home, click Money received or Money paid.', 'Choose who paid or was paid, and type the amount.', 'Click Save. The oldest unpaid bills are paid first.'],
     to: '/dashboard',
     action: 'Go to Home',
   },
@@ -20,7 +20,7 @@ export const TOPICS = {
   },
   send: {
     title: 'Send a bill or a reminder on WhatsApp',
-    steps: ['Connect WhatsApp once in Settings.', 'Open the bill and click Send on WhatsApp.', 'Choose Bill or Payment reminder, read the message and click Send.'],
+    steps: ['Without any setup: open the bill, click Save as PDF, and send that file from WhatsApp on your phone or computer.', 'To send from this app, connect WhatsApp once in Settings. A computer person can help with it.', 'Then open the bill, click Send on WhatsApp, read the message and click Send.'],
     to: '/history',
     action: 'Open your bills',
   },
@@ -33,6 +33,12 @@ export const TOPICS = {
   change: {
     title: 'Change or delete a bill',
     steps: ['Open the bill from Bills.', 'Change what is wrong and click Save changes. To remove the bill, click Delete at the top.'],
+    to: '/history',
+    action: 'Open your bills',
+  },
+  wrong_payment: {
+    title: 'Remove a wrong payment',
+    steps: ['Open the bill from Bills.', 'Under Payments, click the bin next to the wrong payment, and click Delete. The bill stays.'],
     to: '/history',
     action: 'Open your bills',
   },
@@ -74,7 +80,7 @@ export const TOPICS = {
   },
   backup: {
     title: 'Keep your data safe',
-    steps: ['Open Settings and click Back up ledger.', 'Save the file on a pen drive or another computer. Do this every week.', 'To bring it back, click Restore from backup and choose the file.'],
+    steps: ['Open Settings and click Back up ledger.', 'Save the file on a pen drive or another computer. Do this every week.', 'To bring it back, click Restore from backup, then Choose backup.'],
     to: '/settings',
     action: 'Open Settings',
   },

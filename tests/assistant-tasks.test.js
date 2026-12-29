@@ -135,7 +135,7 @@ test('a payment goes on the oldest open bills, and saving it adds up', () => {
 
 test('more than what is due offers the balance', () => {
   const { card, reply } = run('record_payment', { party: 'Ram Traders', amount: 50000 }, 'Ram Traders paid 50000');
-  expect(reply).toBe('You wrote ₹50,000.00, but only ₹16,000.00 is due. ₹16,000.00 received from Ram Traders. Check it and click Save payment.');
+  expect(reply).toBe('You wrote ₹50,000.00, but only ₹16,000.00 is due. ₹16,000.00 received from Ram Traders. Check it and click Save payment. Advances cannot be saved yet. Make the bill first, then add the money.');
   expect(card.payment.amountPaise).toBe(1600000);
 });
 
@@ -196,7 +196,7 @@ test('a product or number that is not on the bill is pointed out', () => {
   const lost = run('draft', { party: 'Verma', items: [item('sand', 2, 30), item('paint', 5, 95)] }, 'Sold 2 ton sand, 30 rods at 95 and 5 litre paint to Verma');
   expect(lost).toEqual({ reply: expect.stringMatching(/^I did not get the whole bill\./), asked: true });
   const { reply } = run('draft', { party: 'Ram', items: [item('cement', 10, 400)] }, 'Sold 10 cement for 4k to Ram, he paid 1500');
-  expect(reply).toBe('Bill for Ram, ₹4,000.00. Check it and click Save bill. I did not use this number: 1500. If it is a payment, add it after you save the bill.');
+  expect(reply).toBe('Bill for Ram, ₹4,000.00. Check it and click Save bill. I did not use this number: 1500. The payment is not on this bill. After you save, click Add payment.');
 });
 
 const fixed = (intent, values, question, previous) => correct({ intent, ...DEFAULTS[intent], ...values }, question, previous);
@@ -258,4 +258,50 @@ test('Hindi is answered in Hindi, and English with a Hindi-looking name in Engli
   const reply = (question) => run('bill_task', { action: 'send', bill: 'not saved' }, question).reply;
   for (const question of ['isko whatsapp kar do', 'Suresh ne 500 diya', 'bill bhejo']) expect(reply(question)).toMatch(/^Pehle/);
   for (const question of ['send it to Diya', 'What is due, and what do I do', 'send the bill']) expect(reply(question)).toMatch(/^Save/);
+});
+
+const bill = (question, values) => run('draft', { party: 'Mohan Lal', items: [item('cement', 10, 400)], ...values }, question);
+
+test('a payment or a discount inside a bill sentence is pointed out, even when its number is on the bill', () => {
+  expect(bill('Sold 10 bags cement to Mohan Lal at 400, he paid 4000').reply).toContain('The payment is not on this bill.');
+  expect(bill('Mohan Lal ko 10 cement 400 mein diya aur 4000 de diye').reply).toContain('Payment is bill mein nahi hai.');
+  expect(bill('Sold 10 bags cement to Mohan Lal at 400, 10% discount').reply).toContain('The discount is not on this bill.');
+  expect(bill('Sold 10 bags cement to Mohan Lal at 400').reply).toMatch(/click Save bill\.$/);
+  expect(bill('Mohan Lal ko 10 bag cement diye 400 mein').reply).toMatch(/Save bill dabaiye\.$/);
+});
+
+test('a price that includes GST is not taxed in silence', () => {
+  const { reply } = run('draft', { party: 'Mohan Lal', items: [item('tiles', 5, 500)] }, 'Sold 5 tiles to Mohan Lal at 500 including GST');
+  expect(reply).toContain('GST is added on top of the price you gave.');
+});
+
+test('another unit than the saved one is asked about', () => {
+  expect(() => bill('sold 10 kg cement to Mohan Lal at 400')).not.toThrow();
+  expect(bill('sold 10 kg cement to Mohan Lal at 400')).toEqual({ reply: 'Cement is saved in bag, not kg. How many bag is it?', asked: true });
+  expect(bill('sold 10 bags of cement to Mohan Lal at 400').card.kind).toBe('bill');
+});
+
+test('returned goods do not become a purchase', () => {
+  expect(bill('Mohan Lal returned 10 bags cement at 400', { type: 'purchase' }).card).toBeUndefined();
+});
+
+test('"kal" about the payment does not move the date of the bill', () => {
+  const { card } = bill('Mohan Lal ko 10 cement 400 mein diya, kal paise dega', { date: 'kal', due: 'kal' });
+  expect(card.draft).toMatchObject({ orderDate: '2026-12-29', dueDate: '2026-12-30' });
+});
+
+test('a payment uses the method of its own sentence and names what it leaves out', () => {
+  const said = 'Ram Traders paid 500 by UPI\nMohan Lal paid 300 cash';
+  const pay = (question, values, all = question) => run('record_payment', values, question, all);
+  expect(pay('Mohan Lal paid 300', { party: 'Mohan Lal', amount: 300 }, said).card?.payment.method).toBe('cash');
+  expect(pay('Ram Traders paid 500 by UPI', { party: 'Ram Traders', amount: 500 }).card.payment.method).toBe('upi');
+  expect(pay('500', { party: 'Ram Traders', amount: 500 }, 'Ram Traders paid by UPI\n500').card.payment.method).toBe('upi');
+  expect(pay('Ram Traders paid 500 and Mohan Lal paid 700', { party: 'Ram Traders', amount: 500 }).reply).toContain('I did not use this number: 700.');
+});
+
+test('money for the start of a longer name is not taken for that party without asking', () => {
+  ledger.saveParty({ name: 'Rajesh Kumar' });
+  const { card, choices } = run('record_payment', { party: 'Raj', amount: 100 }, 'Raj paid 100');
+  expect(card).toBeUndefined();
+  expect(choices.map(({ label }) => label)).toContain('Rajesh Kumar');
 });

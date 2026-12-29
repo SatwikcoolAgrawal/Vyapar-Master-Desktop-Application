@@ -2,6 +2,7 @@ import { useId, useState } from 'react';
 import { FaWhatsapp } from 'react-icons/fa';
 import { LuFileDown } from 'react-icons/lu';
 import { useLocation, useNavigate } from 'react-router-dom';
+import { savedBill, updateMessage } from '../../components/assistant/chat';
 import DeleteModal from '../../components/DeleteModal';
 import Money from '../../components/Money';
 import { useToast } from '../../components/Toast';
@@ -90,6 +91,8 @@ export default function EntryEditor({ partyList, productList, business: profile,
     } else {
       // Stays locked until the saved bill opens, so another click cannot create a second entry.
       setCreated(true);
+      // The card in the chat then shows this bill as saved, so it cannot be saved from there again.
+      if (state?.messageId) updateMessage(state.messageId, savedBill(saved));
       navigate(`/form/${saved.id}`, { replace: true, state: { isNew: true } });
     }
   }, toast.error);
