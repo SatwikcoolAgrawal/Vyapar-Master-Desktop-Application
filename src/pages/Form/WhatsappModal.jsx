@@ -2,6 +2,7 @@ import { useId, useState } from 'react';
 import { useToast } from '../../components/Toast';
 import { Button, Field, FormError, LinkButton, Loadable, Loading, Modal } from '../../components/ui';
 import { useAction } from '../../components/useAction';
+import WhatsappChat from '../../components/WhatsappChat';
 import { useApi } from '../../lib/useApi';
 import { whatsappProblem } from '../../lib/whatsapp';
 
@@ -54,12 +55,20 @@ export default function WhatsappModal({ entry, firstKind = 'bill', onClose }) {
   const [attachBill, setAttachBill] = useState(true);
   const [askReply, setAskReply] = useState(true);
   const [warning, setWarning] = useState(null);
+  const [opened, setOpened] = useState(false);
   const problem = useApi(() => whatsappProblem(entry));
   const preview = useApi(() => window.UserAPI.whatsapp.preview({ entryId: entry.id, kind }), [kind]);
   const text = edited ?? preview.data?.text ?? '';
   const ready = !preview.loading && !preview.error && text.trim();
 
+  const direct = preview.data?.direct;
+
   const { run, busy, error } = useAction(async () => {
+    if (direct) {
+      await window.UserAPI.whatsapp.open({ entryId: entry.id, kind, text, attachBill });
+      setOpened(true);
+      return;
+    }
     const sent = await window.UserAPI.whatsapp.send({ entryId: entry.id, kind, text, attachBill, askReply });
     if (sent.warning) {
       setWarning(sent.warning);
@@ -68,6 +77,8 @@ export default function WhatsappModal({ entry, firstKind = 'bill', onClose }) {
     toast.success('Sent on WhatsApp');
     onClose();
   });
+
+  if (opened) return <WhatsappChat partyName={entry.partyName} hasPdf={attachBill} onOpen={run} onClose={onClose} />;
 
   if (warning) {
     return (
@@ -144,15 +155,17 @@ export default function WhatsappModal({ entry, firstKind = 'bill', onClose }) {
                 </div>
               )}
               <Choice label={entry.type === 'sale' ? 'Attach PDF bill' : 'Attach PDF order'} hint={fileName} checked={attachBill} disabled={busy} onChange={setAttachBill} />
-              <Choice
-                label="Ask for a one-tap reply"
-                hint="Answers appear in WhatsApp on your phone. This app does not read replies."
-                checked={askReply}
-                disabled={busy}
-                onChange={setAskReply}
-              >
-                <PollPreview poll={poll} />
-              </Choice>
+              {!direct && (
+                <Choice
+                  label="Ask for a one-tap reply"
+                  hint="Answers appear in WhatsApp on your phone. This app does not read replies."
+                  checked={askReply}
+                  disabled={busy}
+                  onChange={setAskReply}
+                >
+                  <PollPreview poll={poll} />
+                </Choice>
+              )}
             </>
           )}
         </Loadable>

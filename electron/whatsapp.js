@@ -194,7 +194,7 @@ async function serverMessage(response) {
   return String(body?.exception?.message ?? body?.message ?? body?.error ?? '').slice(0, 200);
 }
 
-function createWhatsapp({ ledger, config, bills, timeoutMs = 30000 }) {
+function createWhatsapp({ ledger, config, bills, outbox, web, timeoutMs = 30000 }) {
   function request(path, options) {
     const key = config.getSecret('whatsappApiKey');
     return fetch(`${config.getPublic().whatsappUrl}${path}`, {
@@ -207,7 +207,7 @@ function createWhatsapp({ ledger, config, bills, timeoutMs = 30000 }) {
 
   async function status() {
     const { whatsappUrl: url, whatsappSession: session } = config.getPublic();
-    if (!url) return { configured: false, status: null, message: 'WhatsApp is not set up. Add the WAHA address in Settings.' };
+    if (!url) return { configured: false, status: null, message: 'Add the WAHA address first.' };
     const response = await request(`/api/sessions/${encodeURIComponent(session)}`).catch((error) => {
       throw networkError(error, url, `WAHA at ${url} did not answer. Check that it is running and try again.`);
     });
@@ -234,6 +234,15 @@ function createWhatsapp({ ledger, config, bills, timeoutMs = 30000 }) {
     if (saved) ledger.learnt.saveMessage({ kind: type, ...saved });
   }
 
+  function keepWording(entry, kind, text) {
+    try {
+      learnWording(entry, kind, text);
+    } catch (error) {
+      // The message is on its way, so a failure here must not look like a failure to send.
+      console.error('The wording was not kept:', error.message);
+    }
+  }
+
   function preview({ entryId, kind }) {
     const entry = ledger.getEntry(entryId);
     const business = config.getPublic();
@@ -243,6 +252,8 @@ function createWhatsapp({ ledger, config, bills, timeoutMs = 30000 }) {
     const own = saved ? fill(saved, factsOf(entry, type, business), knownNames()) : null;
     return {
       to: `+${recipient(entry, business.countryCode)}`,
+      // Without a gateway, the owner sends the message in their own WhatsApp.
+      direct: !business.whatsappUrl,
       text: TEXTS[type](entry, plain(business.businessName), business),
       // Only offered, because a sentence that was meant for one customer cannot be told from the rest.
       ...(own && { yours: own }),
@@ -282,12 +293,7 @@ function createWhatsapp({ ledger, config, bills, timeoutMs = 30000 }) {
     if (current.status !== 'WORKING') throw new Error(current.message);
     const chat = { session: config.getPublic().whatsappSession, chatId: `${number}@c.us` };
     await sendMain(chat, { entryId, text, attachBill });
-    try {
-      learnWording(entry, kind, text);
-    } catch (error) {
-      // The message is sent, so a failure here must not look like a failure to send.
-      console.error('The wording was not kept:', error.message);
-    }
+    keepWording(entry, kind, text);
     const sent = { to: `+${number}` };
     if (!askReply) return sent;
     try {
@@ -299,7 +305,29 @@ function createWhatsapp({ ledger, config, bills, timeoutMs = 30000 }) {
     }
   }
 
-  return { status, preview, send };
+  // Opens the customer's chat out of sight with the message filled in. It goes out when the page is ready and send is called.
+  async function open({ entryId, kind, text, attachBill }) {
+    const entry = ledger.getEntry(entryId);
+    documentKind(entry, kind);
+    const number = recipient(entry, config.getPublic().countryCode);
+    const pdf = attachBill ? await bills.render(entryId) : null;
+    if (pdf) outbox.put(pdf);
+    else outbox.clear();
+    web.open({ number, text, pdf });
+    keepWording(entry, kind, text);
+  }
+
+  async function addPdf() {
+    // Copied only now, so whatever the owner had on the clipboard is not lost for a PDF they never add.
+    if (await outbox.copyFile()) {
+      await web.paste();
+      return { added: true };
+    }
+    outbox.show();
+    return { added: false };
+  }
+
+  return { status, preview, send, open, addPdf };
 }
 
 module.exports = { createWhatsapp, normalisePhone };

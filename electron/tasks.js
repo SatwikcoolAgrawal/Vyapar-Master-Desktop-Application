@@ -32,7 +32,7 @@ const HELP_IN_HINDI = {
   sale: 'New bill kholiye, party aur product chuniye, quantity likhiye, phir Save bill dabaiye.',
   payment: 'Home par Money received ya Money paid dabaiye, party chuniye, rakam likhiye aur Save dabaiye.',
   owed: 'Home par dikhta hai kitna lena hai aur kitna dena hai. Naam dabane par uska poora hisaab khulta hai.',
-  send: 'Pehle Settings mein WhatsApp jodiye. Phir bill kholiye aur Send on WhatsApp dabaiye.',
+  send: 'Bill kholiye aur Send on WhatsApp dabaiye. Message padhkar Send dabaiye. Pehli baar phone se code scan kijiye.',
   pdf: 'Bill kholiye aur Save as PDF dabaiye. Us file ko print kar sakte hain.',
   wrong_payment: 'Bill kholiye. Payments ke neeche galat payment ke saamne kachre ke dibbe ka nishaan dabaiye, phir Delete dabaiye.',
   change: 'Bills se bill kholiye, galti theek kijiye aur Save changes dabaiye. Hatane ke liye upar Delete dabaiye.',

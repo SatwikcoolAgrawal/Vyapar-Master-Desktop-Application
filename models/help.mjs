@@ -20,7 +20,7 @@ export const TOPICS = {
   },
   send: {
     title: 'Send a bill or a reminder on WhatsApp',
-    steps: ['Without any setup: open the bill, click Save as PDF, and send that file from WhatsApp on your phone or computer.', 'To send from this app, connect WhatsApp once in Settings. A computer person can help with it.', 'Then open the bill, click Send on WhatsApp, read the message and click Send.'],
+    steps: ['Open the bill and click Send on WhatsApp.', 'Read the message and click Send. The PDF goes with it.', 'The first time, scan the code with WhatsApp on your phone.'],
     to: '/history',
     action: 'Open your bills',
   },

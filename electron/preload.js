@@ -11,7 +11,7 @@ const METHODS = {
   settings: ['get', 'save'],
   bills: ['save'],
   design: ['get', 'save', 'chooseLogo', 'preview', 'saveSample', 'suggest'],
-  whatsapp: ['status', 'preview', 'send'],
+  whatsapp: ['status', 'preview', 'send', 'open', 'deliver', 'addPdf', 'link', 'page', 'place', 'isLinked', 'unlink'],
   assistant: ['ask', 'prepare'],
   learning: ['remember', 'reject', 'forgetName', 'list', 'remove', 'forget'],
   model: ['status', 'download', 'cancel', 'remove'],

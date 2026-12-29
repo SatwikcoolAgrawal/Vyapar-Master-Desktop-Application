@@ -198,17 +198,17 @@ test('a choice replaces the question with its card', async () => {
   expect(screen.queryByRole('button', { name: 'Suresh Patel' })).toBeNull();
 });
 
-test('WhatsApp without a phone number or a connection says where to fix it', async () => {
+test('WhatsApp without a phone number says where to fix it, and needs no connection', async () => {
   let phone = '';
   window.UserAPI.entries = { get: vi.fn(async () => ({ ...SAVED, partyPhone: phone })) };
-  window.UserAPI.whatsapp = { status: vi.fn(async () => ({ configured: false, status: null, message: '' })) };
+  window.UserAPI.whatsapp = { status: vi.fn(async () => ({ configured: false, status: null, message: '' })), preview: vi.fn(async () => ({ to: '+919876543210', direct: true, text: 'Hello', fileName: 'Bill-1.pdf', poll: { name: '', options: [] } })) };
   await askFor({ card: { kind: 'task', action: 'send', bill: SAVED } });
   fireEvent.click(screen.getByRole('button', { name: 'Send on WhatsApp' }));
   expect((await screen.findByRole('alert')).textContent).toContain('Ram Kumar has no phone number');
   expect(screen.getByRole('button', { name: 'Open Ram Kumar' })).toBeTruthy();
   phone = '9876543210';
   fireEvent.click(screen.getByRole('button', { name: 'Send on WhatsApp' }));
-  expect(await screen.findByRole('button', { name: 'Open Settings' })).toBeTruthy();
+  expect(await screen.findByRole('button', { name: 'Send' })).toBeTruthy();
 });
 
 test('a question from Home is asked once, and waits in the box while the assistant is missing', async () => {

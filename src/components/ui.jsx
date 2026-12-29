@@ -86,7 +86,7 @@ export function NumberField(props) {
   return <Field type="number" inputMode="decimal" min="0" step="0.01" onWheel={blurOnWheel} {...props} />;
 }
 
-export function Modal({ title, busy = false, onClose, children }) {
+export function Modal({ title, busy = false, full = false, actions, onClose, children }) {
   const dialog = useRef(null);
   const titleId = useId();
 
@@ -107,11 +107,16 @@ export function Modal({ title, busy = false, onClose, children }) {
         if (!busy) onClose();
       }}
       onClose={onClose}
-      className="w-[calc(100%-3rem)] max-w-lg rounded border-t-4 border-ink bg-paper p-6 text-ink backdrop:bg-ink/60"
+      className={`rounded border-t-4 border-ink bg-paper text-ink backdrop:bg-ink/60 ${
+        full ? 'mb-2 mt-[calc(var(--titlebar-height)+0.5rem)] flex h-[calc(100%-var(--titlebar-height)-1rem)] max-h-none w-[calc(100%-1rem)] max-w-none flex-col p-4' : 'w-[calc(100%-3rem)] max-w-lg p-6'
+      }`}
     >
-      <h2 id={titleId} className="mb-4 text-xl font-semibold">
-        {title}
-      </h2>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <h2 id={titleId} className="min-w-0 text-xl font-semibold">
+          {title}
+        </h2>
+        {actions}
+      </div>
       {children}
     </dialog>
   );
