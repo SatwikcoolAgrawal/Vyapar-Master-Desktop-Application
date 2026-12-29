@@ -95,7 +95,7 @@ The assistant cannot save, change or delete anything. It drafts an entry and you
 
 ## Develop
 
-You need Node 24.
+You need Node 26.
 
 ```sh
 npm install

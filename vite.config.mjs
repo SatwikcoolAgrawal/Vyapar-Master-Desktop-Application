@@ -38,5 +38,6 @@ export default defineConfig({
   plugins: [react(), contentSecurityPolicy, thirdPartyNotices],
   server: { host: '127.0.0.1', port: 5173, strictPort: true },
   build: { outDir: 'build', chunkSizeWarningLimit: 700 },
-  test: { include: ['tests/**/*.test.{js,jsx}'] },
+  // The tests never start Electron, but loading its package would download it, once in every test file.
+  test: { include: ['tests/**/*.test.{js,jsx}'], env: { ELECTRON_OVERRIDE_DIST_PATH: 'unused' } },
 });
