@@ -1,6 +1,4 @@
-// Starts a packaged app and fails unless it opens its database, shows a page and has a working assistant engine.
-// Without a path it takes the app that electron-builder left in dist/. With --assistant <folder> it also downloads the model, or reuses the one in that folder, and asks a question.
-// With --dates it also types a date, which needs India as the region of this computer on macOS and Windows. Linux only looks at --lang.
+// Starts a packaged app, from dist/ or from a given path, and fails unless it opens its database, shows a page and has a working assistant engine.
 import { execFileSync, spawn } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -13,8 +11,8 @@ const { MODEL } = createRequire(import.meta.url)('../electron/model.js');
 
 const PORT = 9339;
 const MINUTE = 60000;
-// The menu proves the page rendered, and the list proves it can read the database.
-const PAGE_WORKS = "Boolean(document.querySelector('nav a')) && UserAPI.parties.list().then(Array.isArray)";
+// The heading proves the page rendered, and the list proves it can read the database.
+const PAGE_WORKS = "Boolean(document.querySelector('h1')) && UserAPI.parties.list().then(Array.isArray)";
 const LAYOUTS = {
   darwin: [process.arch === 'arm64' ? 'mac-arm64' : 'mac', 'vyapar-master.app/Contents/MacOS/vyapar-master'],
   win32: ['win-unpacked', 'vyapar-master.exe'],
@@ -29,7 +27,15 @@ const DEBTOR = 'Meera Textiles';
 const DEBT_PAISE = 4821735;
 const DEBT = '48,217.35';
 
-const { values: options, positionals } = parseArgs({ allowPositionals: true, options: { assistant: { type: 'string' }, dates: { type: 'boolean' } } });
+const { values: options, positionals } = parseArgs({
+  allowPositionals: true,
+  options: {
+    // A folder that keeps the model between runs, because it is a large download.
+    assistant: { type: 'string' },
+    // Needs India as the region on macOS and Windows. Linux takes it from --lang.
+    dates: { type: 'boolean' },
+  },
+});
 
 async function until(what, limitMs, attempt) {
   const end = Date.now() + limitMs;
@@ -106,17 +112,38 @@ async function checkDates({ send, evaluate, call }, { partyId, productId }) {
     return (await evaluate(`${typed}.value`)) !== today;
   });
   await evaluate("document.querySelector('form').requestSubmit()");
-  const saved = await until('the entry to be saved', MINUTE, async () => (await call('entries.list')).rows.find(({ quantity }) => quantity === 7));
+  const saved = await until('the entry to be saved', MINUTE, async () => (await call('entries.list')).rows.find(({ items }) => items[0].quantity === 7));
   if (saved.orderDate !== '2026-04-05') throw new Error(`05/04/2026 typed in a date box was saved as ${saved.orderDate}, not as 5 April 2026`);
   console.log('A typed date is saved as day, month, year');
+}
+
+async function setUpBusiness({ evaluate, call }) {
+  const press = (title, label) =>
+    until(`"${title}"`, MINUTE, () =>
+      evaluate(`(() => {
+        const button = [...document.querySelectorAll('button')].find(({ textContent }) => textContent.trim() === '${label}');
+        if (document.querySelector('h1')?.textContent !== '${title}' || !button || button.disabled) return false;
+        button.click();
+        return true;
+      })()`),
+    );
+  await until('the setup page', MINUTE, () => evaluate("Boolean(document.querySelector('[name=businessName]'))"));
+  await evaluate(fill('[name=businessName]', 0, 'Shree Stores'));
+  await press('Set up your business', 'Continue');
+  await press('Are you registered for GST?', 'Continue');
+  await press('How do customers pay you?', 'Continue');
+  await press('Your ledger is ready', 'Go to dashboard');
+  await until('the dashboard', MINUTE, () => evaluate("Boolean(document.querySelector('nav a'))"));
+  const { businessName, setup } = await call('settings.get');
+  if (businessName !== 'Shree Stores' || setup !== 'done') throw new Error('The setup was not saved');
+  console.log('The first setup works');
 }
 
 async function seed({ call }) {
   const party = await call('parties.save', { name: DEBTOR });
   const product = await call('products.save', { name: 'Cotton cloth', unit: 'm', unitPricePaise: DEBT_PAISE });
-  const ids = { partyId: party.id, productId: product.id };
-  await call('entries.save', { type: 'sale', ...ids, quantity: 1, unitPricePaise: DEBT_PAISE, orderDate: '2026-01-10' });
-  return ids;
+  await call('entries.save', { type: 'sale', partyId: party.id, items: [{ productId: product.id, quantity: 1, unitPricePaise: DEBT_PAISE }], orderDate: '2026-01-10' });
+  return { partyId: party.id, productId: product.id };
 }
 
 async function checkAssistant({ call }, modelFile) {
@@ -160,6 +187,7 @@ try {
     const connection = existsSync(path.join(userData, 'vyapar.sqlite3')) && (await connect().catch(() => null));
     return connection && (await connection.evaluate(PAGE_WORKS).catch(() => false)) && connection;
   });
+  await setUpBusiness(page);
   const ids = await seed(page);
   if (options.assistant) await checkAssistant(page, path.join(userData, 'models', MODEL.file));
   if (options.dates) await checkDates(page, ids);
