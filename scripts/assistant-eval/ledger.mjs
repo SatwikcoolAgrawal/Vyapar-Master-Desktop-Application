@@ -41,7 +41,7 @@ const ENTRIES = [
 ];
 
 export function seed(ledger) {
-  ledger.saveSettings({ businessGstin: '07AAAAA0000A1Z4' });
+  ledger.saveSettings({ businessGstin: '07AAAAA0000A1Z4', businessState: '07' });
   const products = Object.fromEntries(PRODUCTS.map(([name, unit, rate, gstRateBp]) => [name, ledger.saveProduct({ name, unit, unitPricePaise: rate * 100, gstRateBp }).id]));
   const parties = Object.fromEntries(PARTIES.map(([name, state = '07']) => [name, ledger.saveParty({ name, phone: '', address: '', gstin: '', state }).id]));
   for (const [type, party, lines, loading, orderDate, dueDate, payment] of ENTRIES) {

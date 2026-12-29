@@ -34,6 +34,8 @@ const [file, set] = positionals;
 const { default: questions } = await import(`./${set}.mjs`);
 
 const simple = (text = '') => text.toLowerCase().replaceAll('&', ' and ').replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim();
+// The labels name the ledger's own filters, which are finer than what the model chooses from.
+const STATUSES = { pending: 'not_paid', unpaid: 'not_paid', partial: 'partly_paid' };
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 function matcher(ledger) {
@@ -67,7 +69,7 @@ function matcher(ledger) {
       expected.type === actual.type &&
       expected.direction === actual.direction &&
       expected.by === actual.by &&
-      (expected.status ?? 'any') === (actual.status ?? 'any') &&
+      (STATUSES[expected.status] ?? expected.status ?? 'any') === (actual.status ?? 'any') &&
       (!expected.order || expected.order === actual.order) &&
       (!expected.limit || expected.limit === actual.limit) &&
       resolve(parties, expected.party) === resolve(parties, actual.party) &&
