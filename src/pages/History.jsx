@@ -43,9 +43,11 @@ function Filters({ filters, onChange }) {
       </Field>
       <Field label="From" type="date" max={filters.to || undefined} {...bind('from')} />
       <Field label="To" type="date" min={filters.from || undefined} {...bind('to')} />
-      <Button variant="secondary" onClick={() => onChange(NO_FILTERS)}>
-        Clear filters
-      </Button>
+      {Object.values(filters).some(Boolean) && (
+        <Button variant="secondary" onClick={() => onChange(NO_FILTERS)}>
+          Clear filters
+        </Button>
+      )}
     </div>
   );
 }
