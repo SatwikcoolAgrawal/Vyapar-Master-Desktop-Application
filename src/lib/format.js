@@ -12,4 +12,3 @@ export const toRupees = (paise) => String(paise / 100);
 
 export const localDate = (date = new Date()) =>
   [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0')].join('-');
-export { lineTotalPaise } from '../../models/bill.mjs';
