@@ -199,13 +199,16 @@ const CELLS = {
   amount: (item) => money(item.amountPaise),
 };
 
+// A long word in a heading may break, or it would push the Amount column off the page.
+const breakable = (label) => label.replace(/\S{10}(?=\S)/gu, '$&\u00AD');
+
 function itemsHtml({ type, items, taxPaise }, design) {
   const columns = visible(design.columns, COLUMNS, type === 'sale' && taxPaise > 0).filter(({ id }) => (id !== 'gst' && id !== 'tax') || taxPaise);
   const ownHsn = columns.some(({ id }) => id === 'hsn');
   const itemCell = (item) => `<td class="item">${escapeHtml(item.productName)}${item.hsn && !ownHsn ? `<small>HSN ${escapeHtml(item.hsn)}</small>` : ''}</td>`;
   const cell = (item, index) => ({ id }) => (id === 'item' ? itemCell(item) : `<td class="number">${CELLS[id](item, index)}</td>`);
   const rows = items.map((item, index) => `<tr>${columns.map(cell(item, index)).join('')}</tr>`).join('');
-  const headings = columns.map(({ id, label }) => `<th class="${id === 'item' ? 'item' : 'number'}">${escapeHtml(label)}</th>`).join('');
+  const headings = columns.map(({ id, label }) => `<th class="${id === 'item' ? 'item' : 'number'}">${escapeHtml(breakable(label))}</th>`).join('');
   return `<table class="items items-${design.tableStyle} head-${design.tableHead}"><thead><tr>${headings}</tr></thead><tbody>${rows}</tbody></table>`;
 }
 

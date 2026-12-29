@@ -69,6 +69,8 @@ test('columns and sections follow the chosen order and headings', () => {
   const html = print(taxed, { ...DEFAULT_DESIGN, columns, sections: [...DEFAULT_DESIGN.sections].reverse() });
   expect(html.indexOf('>Amount<')).toBeLessThan(html.indexOf('>Goods<'));
   expect(html).not.toContain('<small>HSN');
+  const long = DEFAULT_DESIGN.columns.map((column) => ({ ...column, label: 'Abcdefghijklmnop' }));
+  expect(print(taxed, { ...DEFAULT_DESIGN, columns: long })).toContain('>Abcdefghij\u00ADklmnop<');
   expect(html.indexOf('Balance due')).toBeLessThan(html.indexOf('Bill to'));
   expect(html.match(/<div class="foot">/g)).toHaveLength(2);
 });
