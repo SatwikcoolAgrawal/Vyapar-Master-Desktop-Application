@@ -1,5 +1,5 @@
 // Asks a model the questions in this folder and checks what it understood and what the app answered.
-// node scripts/assistant-eval/run.mjs <model.gguf> <tuning|held-out> [--cpu] [--threads 4] [--score-only] [--verbose]
+// node scripts/assistant-eval/run.mjs <model.gguf> <tuning|held-out|sides> [--cpu] [--threads 4] [--score-only] [--verbose]
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -91,7 +91,7 @@ const assistant = createAssistant({ ledger, config: { getPublic: () => ({ aiProv
 const matches = matcher(ledger);
 
 const seconds = [];
-let correct = 0;
+const counts = { right: 0, asked: 0, wrong: 0 };
 try {
   const started = performance.now();
   await model.start();
@@ -113,15 +113,17 @@ try {
     } catch (error) {
       problem = error.message;
     }
-    if (!problem) correct += 1;
-    if (options.verbose || (problem && !options['score-only'])) console.log(`${problem ? `WRONG (${problem})` : 'ok'}: ${[...chat, ask].join(' > ')}\n  ${result?.request}\n  ${(options.verbose ? visible(result ?? {}) : (result?.reply ?? '')).replaceAll('\n', '\n  ')}`);
+    // A wrong answer that looks right is worse than one that asks back or refuses.
+    const refused = !result || result.asked || JSON.parse(result.request).intent === 'other';
+    counts[!problem ? 'right' : refused ? 'asked' : 'wrong'] += 1;
+    if (options.verbose || (problem && !options['score-only'])) console.log(`${problem ? `${refused ? 'ASKED' : 'WRONG'} (${problem})` : 'ok'}: ${[...chat, ask].join(' > ')}\n  ${result?.request}\n  ${(options.verbose ? visible(result ?? {}) : (result?.reply ?? '')).replaceAll('\n', '\n  ')}`);
   }
   const pid = readFileSync(path.join(directory, 'engine.pid'), 'utf8');
   const memory = process.platform === 'win32' ? NaN : Number(execFileSync('ps', ['-o', 'rss=', '-p', pid], { encoding: 'utf8' })) / 1e6;
   const [first, ...rest] = seconds;
   rest.sort((a, b) => a - b);
   const at = (share) => rest[Math.floor((rest.length - 1) * share)].toFixed(1);
-  console.log(`${path.basename(file)} ${set}: ${correct} of ${questions.length}; load ${loaded.toFixed(1)} s, first question ${first.toFixed(1)} s, then median ${at(0.5)} s, slowest ${at(1)} s; ${memory.toFixed(1)} GB of memory`);
+  console.log(`${path.basename(file)} ${set}: ${counts.right} of ${questions.length} right, ${counts.asked} asked back or refused, ${counts.wrong} confidently wrong; load ${loaded.toFixed(1)} s, first question ${first.toFixed(1)} s, then median ${at(0.5)} s, slowest ${at(1)} s; ${memory.toFixed(1)} GB of memory`);
 } finally {
   model.stop();
   ledger.close();
