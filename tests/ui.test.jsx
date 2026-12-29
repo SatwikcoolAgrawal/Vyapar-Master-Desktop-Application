@@ -7,6 +7,7 @@ import { addReply, useChat } from '../src/components/assistant/chat';
 import { ToastProvider } from '../src/components/Toast';
 import { DEFAULT_DESIGN } from '../models/design.mjs';
 import { TOPICS } from '../models/help.mjs';
+import { periodsOf } from '../src/pages/Accounts';
 import { routes } from '../src/routes';
 
 vi.mock('react-apexcharts', () => ({ default: () => null }));
@@ -45,6 +46,14 @@ const entry = {
   payments: [{ id: 9, entryId: 5, amountPaise: 1000, paidOn: '2026-01-11', method: 'upi', note: '' }],
 };
 
+const accountsView = (values) => ({
+  basis: 'Made only from the bills and payments in Vyapar Master.',
+  summary: { salePaise: 11800, saleCount: 1, purchasePaise: 0, purchaseCount: 0, receivedPaise: 0, paidPaise: 0, receivablePaise: 11800, payablePaise: 0 },
+  parts: [{ name: 'Sales register', columns: [{ title: 'Date', type: 'date' }, { title: 'Customer' }, { title: 'Total', type: 'money' }], rows: [['2026-04-02', 'Ram <b>', 11800], { cells: ['', 'Total', 11800], bold: true }], count: 60 }],
+  gstReturn: null,
+  ...values,
+});
+
 const emptyApi = () => ({
   parties: { list: vi.fn(async () => []), statement: vi.fn(async () => ({ party, lines: [] })), save: vi.fn(), remove: vi.fn() },
   products: { list: vi.fn(async () => []), save: vi.fn(), remove: vi.fn() },
@@ -77,6 +86,13 @@ const emptyApi = () => ({
     suggest: vi.fn(),
   },
   bills: { save: vi.fn(async () => ({ saved: false })) },
+  accounts: {
+    view: vi.fn(async ({ to }) => accountsView({ period: { to } })),
+    savePdf: vi.fn(async () => ({ saved: true, path: '/tmp/a.pdf' })),
+    saveExcel: vi.fn(async () => ({ saved: false })),
+    saveReturn: vi.fn(async () => ({ saved: false })),
+    answer: vi.fn(async () => true),
+  },
   files: { exportCsv: vi.fn(async () => ({ saved: false })), backup: vi.fn(), restore: vi.fn() },
   settings: {
     get: vi.fn(async () => ({
@@ -683,4 +699,51 @@ test('WhatsApp that is not connected is said before a message is written', async
   expect(await screen.findByText(/not connected to this app yet.*Save as PDF/)).toBeTruthy();
   expect(screen.getByRole('link', { name: 'Open Settings' })).toBeTruthy();
   expect(screen.queryByLabelText('Message')).toBeNull();
+});
+
+test('the periods follow the financial year from April', () => {
+  const january = new Date(2027, 0, 15);
+  expect(periodsOf('year', january)[0]).toEqual({ label: 'April 2026 to March 2027', from: '2026-04-01', to: '2027-03-31' });
+  expect(periodsOf('quarter', january).slice(0, 2)).toEqual([
+    { label: 'Jan to Mar 2027', from: '2027-01-01', to: '2027-03-31' },
+    { label: 'Oct to Dec 2026', from: '2026-10-01', to: '2026-12-31' },
+  ]);
+  expect(periodsOf('month', january)[11]).toEqual({ label: 'February 2026', from: '2026-02-01', to: '2026-02-28' });
+  expect(periodsOf('month', new Date(2028, 1, 29))[0].to).toBe('2028-02-29');
+  expect(periodsOf('year', new Date(2026, 3, 1))[0].from).toBe('2026-04-01');
+  expect(periodsOf('year', new Date(2026, 2, 31))[0].from).toBe('2025-04-01');
+});
+
+test('accounts of a shop without GST show no GST return, and save for the chosen period', async () => {
+  open('/accounts');
+  expect(await screen.findByText(/first 2 of 60 lines/)).toBeTruthy();
+  expect(screen.getByRole('cell', { name: 'Ram <b>', hidden: true })).toBeTruthy();
+  expect(screen.queryByText(/GST return/)).toBeNull();
+  type('Accounts for a', 'month');
+  const { from, to } = periodsOf('month')[0];
+  await waitFor(() => expect(window.UserAPI.accounts.view).toHaveBeenLastCalledWith({ from, to }));
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Save as PDF' }).disabled).toBe(false));
+  fireEvent.click(screen.getByRole('button', { name: 'Save as PDF' }));
+  expect(await screen.findByText('Saved to /tmp/a.pdf')).toBeTruthy();
+  expect(window.UserAPI.accounts.savePdf).toHaveBeenCalledWith({ from, to });
+});
+
+test('the GST return can be saved only when nothing is open', async () => {
+  const gstReturn = {
+    problems: [{ text: 'Cement has no HSN code.', label: 'Products', to: '/products' }],
+    questions: [{ key: 'unit:katta', text: 'Which unit is katta?', options: [['BAG', 'Bags']], answer: '', links: [] }],
+    notes: ['Credit notes are not in the file.'],
+    figures: [{ label: 'B2B', bills: 1, taxablePaise: 10000, taxPaise: 1800 }],
+    ready: false,
+  };
+  window.UserAPI.accounts.view.mockResolvedValue(accountsView({ period: { to: '2026-04-30' }, gstReturn }));
+  open('/accounts');
+  expect((await screen.findByRole('link', { name: 'Open Products' })).getAttribute('href')).toContain('/products');
+  expect(screen.getByRole('button', { name: 'Save GST return file' }).disabled).toBe(true);
+  window.UserAPI.accounts.view.mockResolvedValue(accountsView({ period: { to: '2026-04-30' }, gstReturn: { ...gstReturn, problems: [], ready: true } }));
+  type('Which unit is katta?', 'BAG');
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Save GST return file' }).disabled).toBe(false));
+  expect(window.UserAPI.accounts.answer).toHaveBeenCalledWith({ key: 'unit:katta', value: 'BAG' });
+  fireEvent.click(screen.getByRole('button', { name: 'Save GST return file' }));
+  await waitFor(() => expect(window.UserAPI.accounts.saveReturn).toHaveBeenCalledOnce());
 });

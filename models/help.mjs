@@ -78,6 +78,12 @@ export const TOPICS = {
     to: '/analytics',
     action: 'Open Reports',
   },
+  accounts: {
+    title: 'Make accounts for your accountant, or a GST return file',
+    steps: ['Open Accounts and choose a month, a quarter or a financial year.', 'Click Save as PDF or Save as Excel, and give the file to your accountant.', 'For the GST portal, choose the month or quarter you file for, do what the list asks, and click Save GST return file.'],
+    to: '/accounts',
+    action: 'Open Accounts',
+  },
   backup: {
     title: 'Keep your data safe',
     steps: ['Open Settings and click Back up ledger.', 'Save the file on a pen drive or another computer. Do this every week.', 'To bring it back, click Restore from backup, then Choose backup.'],

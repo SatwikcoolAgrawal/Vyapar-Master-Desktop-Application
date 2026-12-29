@@ -3,6 +3,7 @@ const { pathToFileURL } = require('url');
 const { app, BrowserWindow, dialog, session, shell } = require('electron');
 const { openLedger } = require('../models');
 const { createConfig } = require('./config');
+const { createAccountsFiles } = require('./accounts');
 const { createFiles } = require('./files');
 const { createBills } = require('./bills');
 const { createDesign } = require('./design');
@@ -117,6 +118,7 @@ function start() {
     {
       ledger,
       config,
+      accounts: createAccountsFiles({ ledger, getWindow: () => mainWindow }),
       files: createFiles({ ledger, databaseFile, getWindow: () => mainWindow }),
       whatsapp: createWhatsapp({ ledger, config, bills }),
       assistant,

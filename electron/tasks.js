@@ -42,6 +42,7 @@ const HELP_IN_HINDI = {
   business: 'Business details kholiye, naam, pata, UPI ID ya bank details badliye aur Save details dabaiye.',
   design: 'Bill design kholiye, template, rang aur logo chuniye aur Save design dabaiye.',
   reports: 'Reports kholiye aur upar samay chuniye. Wahan bikri, product aur GST dikhte hain.',
+  accounts: 'Accounts kholiye aur mahina, quarter ya saal chuniye. Save as PDF ya Save as Excel dabaiye aur file apne accountant ko dijiye. GST portal ke liye Save GST return file dabaiye.',
   backup: 'Settings mein Back up ledger dabaiye aur file pen drive par rakhiye. Wapas laane ke liye Restore from backup dabaiye.',
   text_size: 'Settings mein Text size ke neeche bada size chuniye.',
   updates: 'Naya version aane par app khud batata hai. Settings mein Updates dekhiye.',
