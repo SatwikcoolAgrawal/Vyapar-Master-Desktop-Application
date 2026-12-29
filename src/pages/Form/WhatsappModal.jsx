@@ -127,7 +127,8 @@ export default function WhatsappModal({ entry, firstKind = 'bill', onClose }) {
               <Field
                 label="Message"
                 as="textarea"
-                rows={9}
+                // All of it is in view when it has words that were written to someone else.
+                rows={text === yours ? 16 : 9}
                 maxLength={1000}
                 hint="Words between *stars* appear in bold"
                 disabled={preview.loading || busy}
