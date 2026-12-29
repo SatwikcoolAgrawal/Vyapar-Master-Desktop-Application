@@ -56,6 +56,8 @@
         "!node_modules/better-sqlite3/prebuilds/!(darwin-${arch}).node"
       ],
       "category": "public.app-category.finance",
+      "entitlements": "scripts/entitlements.mac.plist",
+      "entitlementsInherit": "scripts/entitlements.mac.plist",
       "icon": "public/logo512x512.png",
       "artifactName": "${productName}-${version}-mac-${arch}.${ext}"
     },
@@ -67,7 +69,13 @@
         "package.json",
         "!node_modules/better-sqlite3/prebuilds/!(win32-${arch}).node"
       ],
-      "icon": "public/logo512x512.png"
+      "icon": "public/logo512x512.png",
+      "signtoolOptions": {
+        "sign": "./scripts/sign-windows.mjs",
+        "signingHashAlgorithms": [
+          "sha256"
+        ]
+      }
     },
     "nsis": {
       "oneClick": false,
